@@ -1,0 +1,236 @@
+# api_gateway — 개발 Agent 지침
+
+tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모듈 (Spring Cloud Gateway WebFlux판). 기존 MSA 코드를 바꾸지 않고 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리함.
+
+- 공통 규약은 루트 `../CLAUDE.md`가 기준. 이 문서와 다르면 루트의 `[중요]` 규칙이 우선
+- 기존 시스템과의 약속 요약 = 4절, 기존 구현 참고 문서 = `../docs/api-gateway/ai-context/` (4절 끝 목록)
+
+## 1. 개요
+
+| 항목 | 값 |
+|---|---|
+| 폴더 · `rootProject.name` | `api_gateway` |
+| 배포·서비스·애플리케이션 이름 | `api-gateway` (Jenkinsfile이 폴더 이름의 `_`를 `-`로 바꿈) |
+| 경로 | `/app/api-gateway` (HTTPRoute가 앞부분 제거 + `X-Forwarded-Prefix`) |
+| 패키지 | `com.tradegene.api_gateway` |
+| 버전 | Java 17 · Spring Boot 3.5.16 · Spring Cloud 2025.0.3 |
+| 포트 | dev 8000 (로컬은 `application.yml`) |
+| 저장 | PostgreSQL (API 목록·권한·정책), Redis (정책 변경 신호·사용량 제한) |
+| 관측 | Prometheus (파드 어노테이션), Loki (표준 출력), Grafana |
+| 화면 | Thymeleaf 내장 관리 화면 (2027-01-08까지), 관리 API(JSON)를 먼저 만듦 |
+| 기간 | 2026-12-11 ~ 2027-01-08, 회사 개발 서버 한정 |
+
+- 흐름: 요청 → 추적 ID 부여 → JWT 검증 → 신원 헤더 교체 → API 권한·정책 확인 → 하위 서비스 전달 → 접근 로그 1줄
+- 앞단(ingress)은 고객사마다 다름 (Envoy·Kong) → 앞단 제품 기능에 기대지 않음
+- Kafka는 쓰지 않음 (접근 로그 = 표준 출력 → Loki, 인스턴스 동기화 = Redis)
+
+## 2. [중요] 범위와 제약
+
+- 범위
+  - 발급처 2곳 JWT 검증, 신원 헤더 교체
+  - API 목록·역할별 API 권한·정책 관리 (관리 API → 관리 화면)
+  - 승인된 범위 안의 사용량 제한·타임아웃·서킷 브레이커
+  - 추적 ID 부여·전파, 접근 로그·지표
+  - 개발 서버 배포·검증, 적용·운영 가이드
+- 하지 않는 일 (예외는 구현 전 사용자 승인)
+  - 기존 MSA 소스, `tradegene-starter`, `tradegene-web` 수정
+  - 기존 Kafka 토픽·consumer 변경
+  - `k8s`·helm 값 수정 (템플릿 작성·첫 설치·Jenkins 잡 = 인프라, 이 모듈은 요청 내용만 정리)
+  - 운영 트래픽을 게이트웨이로 보내는 것
+  - 2027-01-08까지 조회 API 외 연결
+  - 공용 업무 서비스 대상 부하 시험 (부하 시험은 목 서버만)
+  - 기존 경로를 없애는 것 → 기존 경로가 그대로 되돌림 경로
+
+## 3. [중요] 인증·신원 규칙
+
+- 개발 서버 발급처 (12/11 확인)
+  - common: HS512, 클레임 `sub`(사번)·`userId`·`roles`·`iat`·`exp`
+  - auth: HS256, 클레임 `sub`(= common `userId`)·`iss`·`iat`·`exp` → 사번·역할 없음
+  - 헤더 `kid`가 같아 kid로 발급처를 구분할 수 없음
+  - 서명 키가 개발 서버에서 같다는 것은 관찰 결과일 뿐 → 운영 키·클레임이 같다고 가정하지 않음 (발급처별 키 설정을 분리해 둠)
+- 검증: 서명, `exp`, 발급처 판별 규칙(쿠키 이름·클레임), 예상 클레임 구조
+- auth 토큰의 사번·역할 = common-query `/api/user/detail-all` 조회 + 짧은 TTL 캐시 (비동기·타임아웃)
+- 실패하면 거절 (fail closed): 검증 실패·조회 실패·조회 시간 초과에 통과시키지 않음, 대체값 금지 (루트 1절)
+- 신원 헤더 교체
+  - 들어온 `user_id`·`employee_number`를 지우고 검증 결과로 다시 채움
+  - `entity_id`·`portfolio_id`는 그대로 전달 (화면이 바꾸는 작업 대상 값)
+  - API 권한은 업무 데이터 소유 확인을 대신하지 않음 (조직·포트폴리오 권한은 서비스 책임)
+- 기록 금지: JWT, 서명 키, 비밀번호, 요청 본문
+
+## 4. [중요] 기존 시스템과의 약속
+
+| # | 약속 | 값 |
+|---|---|---|
+| 1 | 신원·추적 헤더 이름 | `trace_id`·`user_id`·`entity_id`·`portfolio_id`·`employee_number` (snake_case) |
+| 2 | 숫자 헤더 | `user_id`·`entity_id`·`portfolio_id`는 숫자 문자열 (하위 서비스가 숫자 아니면 0으로 읽음) |
+| 3 | 추적 ID | 게이트웨이 UUID 1개를 `trace_id` 요청 헤더·응답 헤더로, 외부 값은 덮어씀 |
+| 4 | 응답 봉투 | `{"status":"success"\|"error","content":…}` |
+| 5 | 오류 칸 | `content = {errorCode, errorMessage, extraMessage}` (camelCase) |
+| 6 | 성공 본문 칸 | snake_case (`@JsonNaming(SnakeCaseStrategy)`) |
+| 7 | CORS | 모든 origin 패턴, GET·POST, 모든 헤더, credentials 허용. 하위 서비스 CORS 헤더와 중복 제거 |
+| 8 | 로그 한 줄 | `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` (starter `logback-spring.xml`과 같게) |
+| 9 | 지표·헬스 | `/metrics/prometheus`, `/metrics/health/readiness`·`liveness`, 태그 `application` |
+| 10 | 서비스 주소 | `http://<서비스명>:8000` |
+| 11 | 환경 변수 | `SPRING_PROFILES_ACTIVE`, `DB_URL`·`DB_USER`, `REDIS_HOST`·`REDIS_PORT`, `LOG_LEVEL` 계열 |
+| 12 | 관리 API | `POST /api/<자원>/register·modify·cancel`, `GET /api/<자원>/scroll` (keyset) |
+| 13 | 감사 칸 | `created_by`·`created_at`·`last_modified_by`·`last_modified_at` |
+
+- 하위 서비스 응답 본문은 바꾸지 않고 그대로 전달
+- 새 기능 전에 같은 처리를 하는 기존 코드를 먼저 찾음 (루트 6절). 찾은 패턴은 위 분석 문서에 근거(파일)와 함께 더함
+- 근거를 찾지 못한 약속은 만들어 내지 않음 → "모름"으로 적고 사용자에게 원본·권한을 요청
+
+### 기존 구현 참고 문서 (ai-context)
+
+- 위치: `../docs/api-gateway/ai-context/` (모듈 폴더 밖 → 커밋해도 재배포 없음)
+- 기능 구현 전 절차
+  1. 주제 문서(아래 표)와 `patterns.md`(REUSE·ADAPT·AVOID·INVESTIGATE 판정)를 읽음
+  2. 요청 작업과 관련된 기존 구현 패턴을 고름
+  3. 문서에 적힌 파일·클래스·줄을 지금 소스에서 확인
+  4. 확인된 기존 동작과 게이트웨이 설계안을 나눠 적음 (6절 사실 구분 표기)
+  5. 기존 MSA 구현을 그대로 복사하지 않음 → WebFlux·starter 미사용·독립 애플리케이션에 맞는지 먼저 판단
+  6. 모듈마다 구현이 다르면 차이를 설명하고, 근거(파일·줄)와 함께 한 가지 방식을 추천
+  7. 필요한 정보가 없으면 구현을 지어내지 않고 빈 곳을 보고 (`open-questions.md`에 있는 항목인지 먼저 확인)
+- 문서와 소스가 다르면 소스가 기준 → 차이를 보고하고 문서 갱신을 제안
+- 한 모듈의 구현을 저장소 전체 관례로 일반화하지 않음 (문서의 "사용 범위" 확인)
+
+| 주제 | 문서 |
+|---|---|
+| 저장소 구조·빌드·배포 | `repository-overview.md` |
+| 패턴 판정 요약 | `patterns.md` |
+| 인증 (JWT·쿠키·사용자 조회) | `auth.md` |
+| HTTP 헤더·추적 ID·오류 처리 | `http-trace.md` |
+| API 관례 (계층·엔드포인트·DTO) | `api-conventions.md` |
+| PostgreSQL·감사 칸·DDL | `persistence.md` |
+| Redis | `redis.md` |
+| Kafka (게이트웨이 미사용, 참고용) | `kafka.md` |
+| 로그·지표·헬스 | `monitoring.md` |
+| 관리 화면 (Thymeleaf 선례) | `admin-ui.md` |
+| 미해결 질문 | `open-questions.md` |
+
+- 표기 대응: `VERIFIED` = 확인됨(소스), `INFERRED`·`UNCONFIRMED` = 가정(확인 전), `[제안]` = 제안. 옮겨 적을 때 등급을 올리지 않음
+- `../proposals/api_gateway_existing_patterns.md`와 다르면 ai-context가 더 최근 분석 (둘 다 소스보다 아래)
+
+## 5. [중요] 표준과 다른 점 (승인된 예외만 유효)
+
+| 항목 | 표준 | 이 모듈 | 사유 |
+|---|---|---|---|
+| 실행 방식 | Spring MVC | Spring Cloud Gateway WebFlux판 | 전달·검사 위주, 하위 서비스 대기 중 스레드를 붙잡지 않음 (API별 장애 격리) |
+| starter | 사용 | 사용 안 함 | MVC 전용 + JPA·Kafka·Feign 자동 설정, starter 커밋 = 재배포. 4절 약속을 직접 맞춤 |
+| DB 접근 | Hibernate JPA | 미결정 → R2DBC와 JDBC 격리(`boundedElastic`)를 비교한 뒤 결정. 결정 전 저장소·트랜잭션 경계·연결 풀을 정하지 않음 | 요청 경로의 블로킹 금지. 비교 기준 = 기존 PostgreSQL 패턴·트랜잭션 일관성·블로킹 격리·구현 복잡도·장애 대응 (ai-context `open-questions.md` Q8) |
+| 모듈 분리 | command / query | 한 모듈 | 관리 데이터가 작고 본체와 같은 표를 읽음 |
+| 화면 | tradegene-web | Thymeleaf 내장 (2027-01-08까지) | exture 선례, 기존 화면 변경 없음 |
+| 하위 호출 | Feign | WebClient | 비동기 |
+| 커밋 | 시험 통과 시 자동 커밋 | 사용자 지시가 있을 때만 | 신규 모듈, 커밋 = 개발 서버 배포 |
+
+- 리뷰어 승인 상태: (승인일·리비전 기입)
+- 선례: `algorithm_matching_engine`·`exture` (WebFlux, starter 미사용)
+
+## 6. 작업 절차
+
+1. 요구와 완료 기준을 다시 적음
+2. 관련 ai-context 문서와 기존 코드를 읽음 (이 모듈·다른 MSA·starter, 4절 끝 절차)
+3. 바뀔 파일·의존을 정리
+4. 구현 계획 제시
+5. 보안·데이터·동시성·운영 위험을 적음
+6. 넓은 변경·삭제·표준 이탈은 구현 전에 승인받음
+7. 일관된 가장 작은 단위로 구현
+8. 관련 시험을 돌리고 실제 결과를 보고
+9. diff를 다시 보고 의도하지 않은 변경 제거
+10. 문서·작업 기록 갱신
+
+- 구현 전 게이트웨이 확인 (5단계에서 적음, 못 정한 항목은 가정하지 않고 보고)
+  - 이벤트 루프 블로킹 가능성 (7절)
+  - 신원 헤더·토큰의 신뢰 경계 (3절)
+  - 인스턴스 여러 대에서의 상태 공유·동시성
+  - 실패·타임아웃·재시도 동작
+
+- 실행하지 않은 빌드·시험·배포·성능 측정을 성공으로 보고하지 않음. 서버에서 확인하지 않은 것은 "서버 미확인"
+- 사실 구분 표기 (문서·보고 공통)
+  - 확인됨: 직접 확인. 근거 종류를 붙임 → 확인됨(소스): 소스·설정, 확인됨(실행): 시험·서버 결과
+  - 결정됨: 사용자 승인을 받은 설계
+  - 제안: 승인 전 후보
+  - 가정: 확인이 필요한 임시 전제
+  - 모름: 근거 부족
+  - 가정을 확인 없이 사실로 바꿔 적지 않음
+
+## 7. 코드 규칙
+
+- 패키지 뼈대 = 루트 12절 표준 그대로 (`commandservice/{application,domain,infrastructure}`)
+  - 게이트웨이 필터: `infrastructure/adapter/gateway`
+  - 관리 API: `adapter/web`, 하위·사용자 조회 호출: `adapter/proxy`, 저장: `adapter/database`, Redis 신호: `adapter/messaging`
+  - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입
+- 인증·라우팅·정책 관리·관측은 서로 다른 필터·서비스로 나눔
+- [중요] 이벤트 루프에서 블로킹 호출 금지
+  - 하위 HTTP 호출은 WebClient, Redis는 reactive 클라이언트
+  - JDBC·JPA·`block()`·`Thread.sleep`·동기 파일 I/O를 요청 경로에 두지 않음. 불가피하면 검토된 설계로 `Schedulers.boundedElastic()`에 격리하고 이유를 주석에 적음
+  - 시험에 BlockHound 설치 → 블로킹 검출 시 실패
+- 정책 동기화: Redis Pub/Sub 신호를 놓쳐도 맞도록 주기적 재적재를 함께 둠. 원천은 DB
+- 저장 데이터의 불변 조건은 DB 제약(NOT NULL·UNIQUE·FK)으로도 지킴 (DDL은 참고 초안까지, 작성·실행 = 사용자)
+- 요청 처리는 상태를 두지 않음 (인스턴스 여러 대 기준, 공유 상태는 Redis·DB)
+- 하위 서비스 호출 자동 재시도는 GET만. 주문·변경 요청(POST 등)은 재시도하지 않음
+- 외부 호출은 타임아웃 필수
+- 로그: MDC 대신 메시지에 `trace_id`를 넣거나 Reactor context-propagation 사용. 접근 로그 전용 logger만 INFO
+- 오류 코드: 게이트웨이 전용 체계 (아래 표, 정의 후 기입), starter `ErrorInfo`에 추가하지 않음
+
+| 코드 | HTTP | 뜻 |
+|---|---|---|
+| (정의 후 기입) | | |
+
+- 설정 파일 `.yml`. 비밀 값(서명 키·DB 비밀번호)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음
+- 시각: 기록 = 실제 시각, 표시 = 한국 시각 (루트 6절)
+- 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값은 원문. 주석·시험 이름에 버전·날짜를 적지 않음
+
+## 8. 빌드·시험
+
+```bash
+cd api_gateway
+./gradlew --offline build          # 시험 포함
+./gradlew test --tests '*<시험 이름>*'
+./gradlew bootRun --args='--spring.profiles.active=local'
+```
+
+- `tradegene-starter` jar 선행 빌드 불필요 (starter 미사용)
+- Jenkins는 `build -x test` → 커밋 전 로컬 시험 결과가 유일한 검증
+- 밖으로 나가는 통신 없음: 하위 서비스·사용자 조회는 가짜 서버, `RANDOM_PORT`, Redis·DB는 로컬 대체
+- 형태: `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@AutoConfigureWebTestClient` + `@DynamicPropertySource`
+- 결함은 재현 시험 먼저 (수정 전 실패 확인)
+- 범위: 커밋 전 = 바뀐 부분과 관련 시험, 묶음마다 전체 1회. gradle은 한 번에 하나
+- 보안·실패 경우를 시험에 포함: 토큰 없음·만료·서명 불일치·발급처 불명, 신원 헤더 위조, 사용자 조회 실패·시간 초과, 하위 서비스 장애
+- 시험용 토큰은 시험 안에서 만든 시험 키로 서명 (실제 서명 키 사용 금지)
+- 공용 개발 서버에서 신원 헤더 위조 시험을 하지 않음 → 로컬 시험으로만 확인
+- 시험 뒤 생기는 `logs/`는 지움
+
+## 9. 문서
+
+- 모듈 폴더 안 문서 커밋 = 재배포 → 이 폴더에는 `CLAUDE.md`·README만 둠. 설계·결정·작업 기록은 폴더 밖에 둠
+
+| 문서 | 위치 |
+|---|---|
+| 기존 구현 참고 (주제별, 최신) | `../docs/api-gateway/ai-context/` |
+| 기존 시스템과의 약속 (첫 패턴 분석) | `../proposals/api_gateway_existing_patterns.md` |
+| 설계·결정 기록·작업 기록 | 작성자 관리 문서 |
+| 적용·운영 가이드 | (작성 후 위치 기입) |
+
+- 결정·동작·확인된 사실·운영 절차가 바뀌면 해당 문서를 함께 고침 (6절 사실 구분 표기)
+
+## 10. [중요] 커밋 정책 (SVN)
+
+- SVN이 회사 반영 경로. 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터). 이 폴더 안 문서 커밋도 재배포
+- SVN 커밋은 사용자 지시가 있을 때만 (5절 예외). 배포·kubectl·helm 반영은 하지 않음 (루트 1절)
+- 이 `CLAUDE.md`는 리뷰어 등록 대상 (루트 3절). 루트 2절 읽기쓰기 모듈 목록·8절 표에 한 줄 추가 요청
+- 커밋 전 `svn status -u`, 경로를 명시해 이 모듈만. 관계없는 파일은 넣지도 고치지도 않음
+- 메시지 형식
+  - 첫 줄: `[api_gateway] 무엇을 (작업 N)`
+  - 본문 `- ` 목록: 종전·지금, 결정 근거, 마지막 줄 `- 시험 : 건수 / 실패 0 (로컬)`
+  - 끝: `Co-Authored-By:` 줄 (Claude 작업분)
+  - UTF-8 파일로 작성 → `svn commit -F <파일> --encoding UTF-8 <경로>` (콘솔 인코딩으로 메시지가 깨진 선례 있음)
+- 넣지 않음 (`svn:ignore`): `.git`, `CLAUDE.local.md`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
+
+## 11. 완료 기준
+
+- 승인된 요구와 구현이 맞음
+- 관련 시험을 실제로 돌렸고 결과·한계를 적음
+- 관계없는 파일 변경 없음 (diff 확인)
+- 보안·실패 경우를 검토함
+- 관련 문서·작업 기록 갱신
+- 남은 위험·후속 작업을 목록으로 적음

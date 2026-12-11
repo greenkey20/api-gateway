@@ -1,0 +1,32 @@
+# 개인 작업 규칙 (git·svn 모두 제외)
+CLAUDE.local.md
+
+# 빌드·실행 산출물
+build/
+.gradle/
+out/
+bin/
+logs/
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 회사 배포 설정 (SVN이 기준, git에 두지 않음)
+Jenkinsfile
+helm/
+values*.yaml
+
+# 비밀·운영·로컬 설정
+.env
+*.env
+application-local*.properties
+application-local*.yml
+application-prod*.properties
+application-prod*.yml
+*.pem
+*.key
+*.p12
+*.jks
