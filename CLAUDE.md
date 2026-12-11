@@ -331,11 +331,12 @@ cd api_gateway
 |---|---|
 | 코드 수정·로컬 시험 | 승인된 계획 범위 안에서 AI가 수행 |
 | 변경 파일·diff 보고, 커밋 메시지 제안 (Git·SVN) | AI가 수행 |
-| Git commit·push·merge | 사용자가 검토한 뒤 사용자가 실행 (AI는 실행하지 않음) |
+| Git commit·push·merge | 사용자가 명시적으로 지시한 경우에만 AI가 실행 (지시 범위만, 지시가 없으면 메시지 제안까지). push는 WSL에 GitHub 인증이 없어 Windows Git(`/mnt/c/Program Files/Git/cmd/git.exe`)으로 |
 | SVN commit | 사용자가 명시적으로 지시한 경우에만 |
 | 서버 배포 (Jenkins·kubectl·helm) | 하지 않음 (루트 1절) |
 
-- 테스트 성공 뒤 AI가 알아서 Git commit하지 않음 → AI의 수정 품질·범위 통제를 먼저 확인하기 위함
+- 테스트 성공 뒤 AI가 지시 없이 알아서 Git commit하지 않음 → AI의 수정 품질·범위 통제를 먼저 확인하기 위함
+- 지시를 받아 실행할 때도 10-3절 확인(diff·관계없는 파일·비밀 값)을 거치고, 커밋한 파일·해시·push 결과를 보고
 - 루트 2절 읽기쓰기 모듈 목록·8절 표에 `api_gateway` 추가는 사용자가 직접 처리 (맨 위 예외)
 
 ### 10-3. 커밋 전 확인
