@@ -5,6 +5,8 @@ CLAUDE.local.md
 docs/ai-context/
 docs/verification/
 docs/proposals/
+docs/adr/
+docs/검증답변_*.md
 
 # 빌드·실행 산출물
 build/
