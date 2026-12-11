@@ -197,7 +197,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 - 설정 파일 `.yml`. 비밀 값(서명 키·DB 비밀번호)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음
 - 시각: 기록 = 실제 시각, 표시 = 한국 시각 (루트 6절)
-- 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값은 원문. 주석·시험 이름에 버전·날짜를 적지 않음
+- 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값과 커밋 종류 표시(`feat`·`docs` 등)는 영어 (10-4·10-5절). 주석·시험 이름에 버전·날짜를 적지 않음
 
 ## 8. 빌드·시험
 
@@ -221,32 +221,104 @@ cd api_gateway
 
 ## 9. 문서
 
-- 모듈 폴더 안 문서 커밋 = 재배포 → SVN에 올리는 문서는 `CLAUDE.md`·README만. 그 밖의 문서는 `docs/`에 둠 (`svn:ignore`라 커밋·재배포 없음)
+- 모듈 폴더 안 문서 커밋 = 재배포 → SVN에 올리는 문서는 README만. `CLAUDE.md`는 Git으로만 관리 (`svn:ignore`, 10절). 그 밖의 문서는 `docs/`에 둠 (`svn:ignore`라 커밋·재배포 없음)
 - `docs/ai-context/`는 회사 소스 분석이라 `.gitignore`로 개인 GitHub에서도 뺌
 - `docs/verification/`은 ai-context 검증 질문지·정답 기준 → 검증받는 세션은 열지 않음 (`.gitignore`)
 - `docs/proposals/`는 첫 제안·분석 기록 (회사 자료, `.gitignore`)
+- 용어집·학습 문서
+  - 용어집 = `docs/glossary.md` (용어·정의·이 프로젝트에서의 의미·학습 문서), 학습 문서 = `docs/learning/<주제>.md` (정의·존재 이유·작동 원리·적용·관련 코드·대안·실패 시나리오·면접 설명·관련 용어)
+  - 갱신 시점
+    - 설계·ADR·코드에 새 기술 용어를 처음 쓸 때 → 용어집에 행 추가
+    - 그 개념을 쓰는 코드를 구현한 작업에서 → 학습 문서의 관련 코드(클래스·메서드·설정·시험)와 실패 시나리오를 채움 (작업 완료 조건에 포함)
+    - 학습 문서는 설계 판단에 쓰인 개념만 (우선순위 P0 → P1 → P2, `docs/glossary.md` 2절)
+  - 작업 완료 보고에 "용어집: 추가·갱신한 용어 또는 없음" 한 줄
+  - 정의는 공식 문서 기준으로 쓰고 출처를 붙임. 확인하지 못한 설명은 6절 표기(가정·모름)
+  - GitHub에 올라가는 문서 → 회사 소스 경로·고객사 설정·구체적 보안 약점을 쓰지 않음
 
 | 문서 | 위치 |
 |---|---|
 | 기존 구현 참고 (주제별, 최신) | `docs/ai-context/` |
+| 용어집·학습 문서 | `docs/glossary.md`·`docs/learning/` |
+| 설계 결정 기록 (ADR) | `docs/adr/` (`.gitignore`) |
 | (대체됨) 첫 패턴 분석 기록 | `docs/proposals/api_gateway_existing_patterns.md` |
 | 설계·결정 기록·작업 기록 | 작성자 관리 문서 |
 | 적용·운영 가이드 | (작성 후 위치 기입) |
 
 - 결정·동작·확인된 사실·운영 절차가 바뀌면 해당 문서를 함께 고침 (6절 사실 구분 표기)
 
-## 10. [중요] 커밋 정책 (SVN)
+## 10. [중요] 형상 관리 (SVN·Git)
 
-- SVN이 회사 반영 경로. 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터). 이 폴더 안 문서 커밋도 재배포
-- SVN 커밋은 사용자 지시가 있을 때만 (5절 예외). 배포·kubectl·helm 반영은 하지 않음 (루트 1절)
+### 10-1. 역할
+
+| 항목 | SVN | Git |
+|---|---|---|
+| 저장소 | 회사 SVN `tradegene_woori/api_gateway` | 개인 GitHub private `greenkey20/api-gateway` |
+| 목적 | 회사 개발 서버 반영·공식 형상 관리 (기준) | 개인 개발 이력·AI 작업 추적·문서 |
+| 추적 범위 | 모듈 소스·빌드 설정. `CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더). 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
+| 커밋 단위 | 검토·반입 가능한 단위 | 작고 자주 |
+| 브랜치 | 회사 운영 규칙 준수 | `main` + `feature/`·`fix/`·`docs/` 등 (도입 예정) |
+| 배포 | 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터) | 배포와 무관 |
+
+- 개인 GitHub에 회사 소스 원본·회사 소스 분석·고객사 설정을 올리지 않음 → 신규 코드와 독립적으로 쓴 설계·학습 문서만 (`docs/ai-context/`·`docs/proposals/`·`docs/verification/`은 `.gitignore`)
+- 두 저장소 모두 서명 키·토큰·비밀번호·고객 데이터·운영 설정을 넣지 않음 (private 저장소여도 같음)
+
+### 10-2. AI 권한
+
+| 작업 | 정책 |
+|---|---|
+| 코드 수정·로컬 시험 | 승인된 계획 범위 안에서 AI가 수행 |
+| 변경 파일·diff 보고, 커밋 메시지 제안 (Git·SVN) | AI가 수행 |
+| Git commit·push·merge | 사용자가 검토한 뒤 사용자가 실행 (AI는 실행하지 않음) |
+| SVN commit | 사용자가 명시적으로 지시한 경우에만 |
+| 서버 배포 (Jenkins·kubectl·helm) | 하지 않음 (루트 1절) |
+
+- 테스트 성공 뒤 AI가 알아서 Git commit하지 않음 → AI의 수정 품질·범위 통제를 먼저 확인하기 위함
 - 루트 2절 읽기쓰기 모듈 목록·8절 표에 `api_gateway` 추가는 사용자가 직접 처리 (맨 위 예외)
-- 커밋 전 `svn status -u`, 경로를 명시해 이 모듈만. 관계없는 파일은 넣지도 고치지도 않음
-- 메시지 형식
-  - 첫 줄: `[api_gateway] 무엇을 (작업 N)`
-  - 본문 `- ` 목록: 종전·지금, 결정 근거, 마지막 줄 `- 시험 : 건수 / 실패 0 (로컬)`
-  - 끝: `Co-Authored-By:` 줄 (Claude 작업분)
-  - UTF-8 파일로 작성 → `svn commit -F <파일> --encoding UTF-8 <경로>` (콘솔 인코딩으로 메시지가 깨진 선례 있음)
-- 넣지 않음 (`svn:ignore`): `.git`, `CLAUDE.local.md`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
+
+### 10-3. 커밋 전 확인
+
+- `git status`·`git diff`·`svn status -u` 모두 확인
+- 경로를 명시해 이 모듈만. 관계없는 파일은 넣지도 고치지도 않음
+
+### 10-4. SVN 커밋 메시지 (종류만 영어, 내용 한글)
+
+- 첫 줄: `[api_gateway] <type>: 무엇을 (작업 N)` — type은 10-5절 표. 예 `[api_gateway] feat: common JWT 서명·만료 검증 (작업 3)`
+- 본문 `- ` 목록: 종전·지금, 결정 근거, 마지막 줄 `- 시험 : 건수 / 실패 0 (로컬)`
+- 끝: `Co-Authored-By:` 줄 (Claude 작업분)
+- GitHub 주소·이슈 번호를 넣지 않음
+- UTF-8 파일로 작성 → `svn commit -F <파일> --encoding UTF-8 <경로>` (콘솔 인코딩으로 메시지가 깨진 선례 있음)
+
+### 10-5. Git 커밋 메시지 (종류만 영어, 내용 한글)
+
+- 형식: `<type>(<scope>): <한글 요약>`, 본문 `- ` 목록(한글), 끝에 `#이슈번호`·`Co-Authored-By:` 줄 (Claude 작업분)
+
+| type | 의미 | 예시 |
+|---|---|---|
+| feat | 기능 추가 | `feat(auth): common JWT 검증 추가` |
+| fix | 결함 수정 | `fix(auth): 만료 토큰 거절` |
+| refactor | 구조 개선 | `refactor(policy): 정책 판정기 분리` |
+| test | 테스트 추가 | `test(auth): 서명 불일치 경우 추가` |
+| docs | 문서 작성 | `docs(architecture): 게이트웨이 흐름 기록` |
+| build | 빌드·의존성 | `build: 게이트웨이 의존성 설정` |
+| chore | 기타 유지보수 | `chore: gitignore 갱신` |
+
+- 좋은 예
+
+  ```
+  feat(auth): JWT 서명·만료 검증
+
+  - common 발급처 토큰 검증 추가
+  - 만료(exp) 클레임 검사
+  - 형식이 틀린 토큰 거절
+  - 서명 불일치 단위 시험 추가
+  ```
+
+- 쓰지 않음: `update`·`fix`·`test`·`수정`·`최종`·`진짜최종`처럼 무엇을 바꿨는지 알 수 없는 메시지
+
+### 10-6. 넣지 않는 것
+
+- SVN (`svn:ignore`): `.git`, `.gitignore`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
+- Git (`.gitignore`): `CLAUDE.local.md`, `docs/ai-context/`·`docs/proposals/`·`docs/verification/`·`docs/검증답변_*.md`, 빌드 산출물, Jenkinsfile·helm values, 비밀·운영·로컬 설정
 
 ## 11. 완료 기준
 

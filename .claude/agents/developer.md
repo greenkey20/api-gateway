@@ -67,7 +67,8 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 5. 테스트별 성공·실패 결과
 6. 미검증 사항 및 알려진 위험
 7. 승인된 계획과 실제 구현의 차이
-8. Reviewer에게 전달할 자료:
+8. 용어집·학습 문서 갱신: 구현한 개념의 `docs/learning/<주제>.md` 관련 코드(클래스·메서드·설정·시험)·실패 시나리오, 새 용어는 `docs/glossary.md` 행 추가 (없으면 "없음")
+9. Reviewer에게 전달할 자료:
    - 승인된 요구사항
    - 승인된 구현 계획
    - 실제 변경 diff
