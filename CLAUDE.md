@@ -139,7 +139,13 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 7. 일관된 가장 작은 단위로 구현
 8. 관련 시험을 돌리고 실제 결과를 보고
 9. diff를 다시 보고 의도하지 않은 변경 제거
-10. 문서·작업 기록 갱신
+10. 문서·작업 기록 갱신 (문서 동기화)
+    - 이번 작업으로 바뀐 것을 확인: 구조·동작·API·DB 표·설정·운영 절차·결정
+    - 9절 "문서 갱신 트리거" 표에 해당하는 문서만 고침 (모든 문서를 매번 고치지 않음)
+    - 같은 설명을 여러 문서에 쓰지 않음 → 9절 "기준 문서"에 쓰고 나머지는 링크
+    - 결정이 바뀌면 새 ADR을 쓰고 이전 ADR 상태를 "대체됨 (ADR-xxx)"으로 바꿈 (이전 내용은 지우지 않음)
+    - 예상 결과가 아니라 실제 시험 결과만 적음
+    - 완료 보고에 "문서: 갱신한 문서·절 목록 또는 없음" 한 줄 (용어집·인계 문서 포함)
 
 - 하위 agent를 쓰는 경우 (나누는 기준·순서·기록은 메인 세션이 맡음)
 
@@ -221,7 +227,39 @@ cd api_gateway
 
 ## 9. 문서
 
-- 모듈 폴더 안 문서 커밋 = 재배포 → SVN에 올리는 문서는 README만. `CLAUDE.md`는 Git으로만 관리 (`svn:ignore`, 10절). 그 밖의 문서는 `docs/`에 둠 (`svn:ignore`라 커밋·재배포 없음)
+- 모듈 폴더 안 문서 커밋 = 재배포 → SVN에 올리는 문서는 README·인계 문서(`guide/`)만. `CLAUDE.md`는 Git으로만 관리 (`svn:ignore`, 10절). 그 밖의 문서는 `docs/`에 둠 (`svn:ignore`라 커밋·재배포 없음)
+- [중요] 인계 문서 (제3자용, 2026-12-11 사용자 결정)
+  - 목적: 프로젝트가 끝난 뒤 소스를 인계받는 회사 개발자가 문서만 보고 아래 질문에 답할 수 있게 함
+  - 위치: README = 모듈 폴더, 나머지 = `guide/`. SVN에 올림, `.gitignore` (회사 정보 → 개인 GitHub 제외)
+  - 커밋: 문서만 따로 커밋하지 않고 코드 커밋에 함께 넣음 (문서 커밋 = 재배포)
+
+  | 문서 | 내용 | 원천 | 작성 시점 (WBS) |
+  |---|---|---|---|
+  | `README.md` | 개요·업무 배경·주요 기능·스택·실행·빌드·시험 실행·문서 목록 (상세는 다른 문서로 연결) | 이 문서 1·8절 | P2-1 초안, 1/8 마무리 |
+  | `guide/architecture.md` | 구성·요청 흐름·기존 MSA와의 약속·핵심 결정 요약 | Notion 설계 문서, 이 문서 4절, ADR 결론 | P2-2 |
+  | `guide/authentication.md` | 발급처·Claim·검증 순서·신원 헤더 교체(제거·유지)·사용자 조회 | 이 문서 3절, 완료 조건 AUTH | P3-1 ~ P3-5 |
+  | `guide/api.md` | 관리 API 규격·요청/응답 예시·오류 코드표·DB 표·DDL·인덱스 | 완료 조건 REG, 이 문서 7절 오류 코드 | P1-2·P1-3, P4-2 |
+  | `guide/configuration.md` | 환경 변수·`application.yml`·정책 설정 값 | helm 요청 내용 | P2-4, P4-6 ~ P4-8 |
+  | `guide/runbook.md` | 배포(helm·HTTPRoute·Jenkins)·기동·종료·장애 대응·우회·원복·자주 나는 문제 | 적용·운영 가이드 (P6-3) | P2-4 초안, P6-3 완성 |
+
+  - 묶은 것: Database → `api.md`, Deployment·Troubleshooting → `runbook.md`, Testing → 완료 조건(GitHub 이슈, 첫판 = Notion 2.2)·시험 결과 + README 시험 실행 방법, Glossary → `docs/glossary.md` (인계용이 필요하면 회사 소스 내용 없는 사본을 `guide/`에)
+  - 인계 점검표 (1/8 검토 때 새 세션이 문서만 읽고 답하는지 시험)
+
+  | 질문 | 답할 문서 |
+  |---|---|
+  | 이 모듈은 왜 존재하는가 / 어떻게 실행하는가 | README |
+  | 기존 MSA와 어떤 방식으로 통신하는가 | architecture |
+  | JWT는 어느 발급처의 어떤 Claim을 검증하는가 / 어떤 헤더를 제거·유지하는가 | authentication |
+  | API 정책을 바꾸려면 / 새 API를 추가하려면 | api (관리 API) + runbook (절차) |
+  | Redis 장애 때 / Gateway 장애 때 우회 | runbook |
+
+  - 작성 규칙
+    - 문서 갱신은 해당 작업의 완료 조건에 포함 (예 P3-1 완료 = `authentication.md` 해당 절 포함)
+    - 같은 내용은 한 문서에만 쓰고 다른 문서는 링크 (설계 = architecture, 사용 = api, 운영 = runbook, 개념 = glossary)
+    - 확인됨·결정됨만 적음. 미결은 "미결"로 표시 (6절 표기)
+    - 비밀 값·IP를 적지 않음 → 환경 변수 이름만
+    - 원천 순위: 인계 문서 = 구현·운영 기준, Notion 설계 문서 = 설계 배경 (링크). Notion은 인계자가 못 볼 수 있어 핵심 결정은 architecture에 요약
+  - 작업 완료 보고에 "인계 문서: 갱신한 문서·절 또는 없음" 한 줄
 - `docs/ai-context/`는 회사 소스 분석이라 `.gitignore`로 개인 GitHub에서도 뺌
 - `docs/verification/`은 ai-context 검증 질문지·정답 기준 → 검증받는 세션은 열지 않음 (`.gitignore`)
 - `docs/proposals/`는 첫 제안·분석 기록 (회사 자료, `.gitignore`)
@@ -242,9 +280,34 @@ cd api_gateway
 | 설계 결정 기록 (ADR) | `docs/adr/` (`.gitignore`) |
 | (대체됨) 첫 패턴 분석 기록 | `docs/proposals/api_gateway_existing_patterns.md` |
 | 설계·결정 기록·작업 기록 | 작성자 관리 문서 |
-| 적용·운영 가이드 | (작성 후 위치 기입) |
+| 인계 문서 (README 외, SVN) | `guide/` (`.gitignore`) |
+| 적용·운영 가이드 | `guide/runbook.md` |
 
 - 결정·동작·확인된 사실·운영 절차가 바뀌면 해당 문서를 함께 고침 (6절 사실 구분 표기)
+- 문서 갱신 트리거 (6절 10단계, 해당하는 행만)
+
+| 바뀐 것 | 갱신 문서 |
+|---|---|
+| 구성·요청 흐름 | `guide/architecture.md` + ADR(새 결정이면) + 노션 설계 문서(사용자 확인 뒤) |
+| 기술적 결정 | ADR (`docs/adr/`) + 노션 작업 일지 "결정 기록" 1행 (요약·ADR 번호만) |
+| 관리 API·오류 코드 | `guide/api.md` (+ README 기능 목록이 바뀌면) |
+| JWT·인증·신원 헤더 정책 | `guide/authentication.md` + ADR(결정이면) + 용어집(새 용어면). 규칙이 바뀌면 이 문서 3절 (사용자 확인 뒤) |
+| DB 표·DDL·인덱스 | `guide/api.md` DB 절 + DDL 참고 초안 (작성·실행 = 사용자) |
+| 설정·환경 변수 | `guide/configuration.md` |
+| 배포·기동·장애 대응·우회·원복 | `guide/runbook.md` |
+| 빌드·실행·시험 실행 방법 | `README.md` |
+| 시험 시나리오·완료 조건 | GitHub 이슈 본문의 완료 조건 |
+| 작업 완료 | 이슈 체크·보드 상태 + 노션 Work Log 페이지 (단계가 끝나면 "작업 프로세스 정의" 행) |
+| 새 기술 개념 | `docs/glossary.md` + `docs/learning/` |
+| 기존 시스템 사실을 새로 확인 | `docs/ai-context/` (+ PAT 카드) |
+
+- 기준 문서 (같은 내용은 여기에만 쓰고 나머지는 링크·요약)
+  - 결정 근거 = ADR. 노션 결정 기록 = 한 줄 요약 + ADR 번호, `guide/architecture.md` = 결론 요약, 노션 설계 문서 = 회사용 배경
+  - 완료 조건·시험 시나리오 = GitHub 이슈. 노션 작업 일지 2.2 = 첫판 기록
+  - 일정 = 노션 작업 일지 2.1, 진행 상태 = GitHub 프로젝트 보드
+  - 기존 시스템 사실 = `docs/ai-context/`. 이 문서 4절 = 요약
+  - 사용·운영 방법 = `guide/`
+- ADR 규칙 = `docs/adr/README.md` (한 ADR = 한 결정, 템플릿·상태 값·목록)
 
 ## 10. [중요] 형상 관리 (SVN·Git)
 
@@ -254,7 +317,7 @@ cd api_gateway
 |---|---|---|
 | 저장소 | 회사 SVN `tradegene_woori/api_gateway` | 개인 GitHub private `greenkey20/api-gateway` |
 | 목적 | 회사 개발 서버 반영·공식 형상 관리 (기준) | 개인 개발 이력·AI 작업 추적·문서 |
-| 추적 범위 | 모듈 소스·빌드 설정. `CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더). 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
+| 추적 범위 | 모듈 소스·빌드 설정·README·인계 문서(`guide/`). `CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더). 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
 | 커밋 단위 | 검토·반입 가능한 단위 | 작고 자주 |
 | 브랜치 | 회사 운영 규칙 준수 | `main` + `feature/`·`fix/`·`docs/` 등 (도입 예정) |
 | 배포 | 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터) | 배포와 무관 |
@@ -318,7 +381,7 @@ cd api_gateway
 ### 10-6. 넣지 않는 것
 
 - SVN (`svn:ignore`): `.git`, `.gitignore`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
-- Git (`.gitignore`): `CLAUDE.local.md`, `docs/ai-context/`·`docs/proposals/`·`docs/verification/`·`docs/검증답변_*.md`, 빌드 산출물, Jenkinsfile·helm values, 비밀·운영·로컬 설정
+- Git (`.gitignore`): `CLAUDE.local.md`, `docs/ai-context/`·`docs/proposals/`·`docs/verification/`·`docs/검증답변_*.md`, 인계 문서 `guide/`, 빌드 산출물, Jenkinsfile·helm values, 비밀·운영·로컬 설정
 
 ## 11. 완료 기준
 
