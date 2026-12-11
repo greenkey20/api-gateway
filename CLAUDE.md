@@ -4,7 +4,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 - 공통 규약은 루트 `../CLAUDE.md`가 기준. 이 문서와 다르면 루트의 `[중요]` 규칙이 우선
 - 예외: 루트 3절 "규약 문서는 리뷰어만 고치고 커밋"·10절 멀티 에이전트 운영은 이 모듈에 적용하지 않음 (리뷰어·하위 agent·handoff 연결 금지, 2026-12-11 사용자 결정). 모듈 문서 승인·루트 목록 등록·커밋 판단은 사용자가 직접 함
-- 기존 시스템과의 약속 요약 = 4절, 기존 구현 참고 문서 = `../docs/api-gateway/ai-context/` (4절 끝 목록)
+- 기존 시스템과의 약속 요약 = 4절, 기존 구현 참고 문서 = `docs/ai-context/` (4절 끝 목록)
 
 ## 1. 개요
 
@@ -44,7 +44,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 ## 3. [중요] 인증·신원 규칙
 
-- 개발 서버 발급처 (12/11 확인)
+- 개발 서버 발급처 (확인됨(소스) + 보고됨(12/11 사용자 PowerShell 토큰 확인), ai-context PAT-019·020)
   - common: HS512, 클레임 `sub`(사번)·`userId`·`roles`·`iat`·`exp`
   - auth: HS256, 클레임 `sub`(= common `userId`)·`iss`·`iat`·`exp` → 사번·역할 없음
   - 헤더 `kid`가 같아 kid로 발급처를 구분할 수 없음
@@ -73,7 +73,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 9 | 지표·헬스 | `/metrics/prometheus`, `/metrics/health/readiness`·`liveness`, 태그 `application` |
 | 10 | 서비스 주소 | `http://<서비스명>:8000` |
 | 11 | 환경 변수 | `SPRING_PROFILES_ACTIVE`, `DB_URL`·`DB_USER`, `REDIS_HOST`·`REDIS_PORT`, `LOG_LEVEL` 계열 |
-| 12 | 관리 API | `POST /api/<자원>/register·modify·cancel`, `GET /api/<자원>/scroll` (keyset) |
+| 12 | 관리 API | `POST /api/<자원>/register·modify·cancel`, `GET /api/<자원>/scroll` (keyset: `last_<키>` 요청·`has_next` 응답, PAT-011) |
 | 13 | 감사 칸 | `created_by`·`created_at`·`last_modified_by`·`last_modified_at` |
 
 - 하위 서비스 응답 본문은 바꾸지 않고 그대로 전달
@@ -82,7 +82,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 ### 기존 구현 참고 문서 (ai-context)
 
-- 위치: `../docs/api-gateway/ai-context/` (모듈 폴더 밖 → 커밋해도 재배포 없음)
+- 위치: `docs/ai-context/` (`docs/`는 `svn:ignore` → SVN 커밋·재배포 없음, `docs/ai-context/`는 `.gitignore` → 개인 GitHub에도 올리지 않음)
 - 기능 구현 전 절차
   1. 주제 문서(아래 표)와 `patterns.md`(REUSE·ADAPT·AVOID·INVESTIGATE 판정)를 읽음
   2. 요청 작업과 관련된 기존 구현 패턴을 고름
@@ -108,8 +108,9 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 관리 화면 (Thymeleaf 선례) | `admin-ui.md` |
 | 미해결 질문 | `open-questions.md` |
 
-- 표기 대응: `VERIFIED` = 확인됨(소스), `INFERRED`·`UNCONFIRMED` = 가정(확인 전), `[제안]` = 제안. 옮겨 적을 때 등급을 올리지 않음
-- `../proposals/api_gateway_existing_patterns.md`와 다르면 ai-context가 더 최근 분석 (둘 다 소스보다 아래)
+- 표기 대응: `VERIFIED-SRC` = 확인됨(소스), `VERIFIED-RUN` = 확인됨(실행), `REPORTED` = 보고됨(사용자·문서), `INFERRED`·`UNCONFIRMED` = 가정(확인 전), `[제안]` = 제안. 옮겨 적을 때 등급을 올리지 않음
+- 패턴은 `patterns.md`의 `PAT-###`으로 가리킴 (이슈·계획·커밋 본문)
+- `docs/proposals/api_gateway_existing_patterns.md`는 대체됨 (첫 분석 기록, 갱신 안 함) → 참고하지 말고 ai-context를 씀. 근거 순위 = 소스 > ai-context
 
 ## 5. [중요] 표준과 다른 점 (승인된 예외만 유효)
 
@@ -148,6 +149,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 실행하지 않은 빌드·시험·배포·성능 측정을 성공으로 보고하지 않음. 서버에서 확인하지 않은 것은 "서버 미확인"
 - 사실 구분 표기 (문서·보고 공통)
   - 확인됨: 직접 확인. 근거 종류를 붙임 → 확인됨(소스): 소스·설정, 확인됨(실행): 시험·서버 결과
+  - 보고됨: 사용자 실행 결과·담당자 설명·문서로만 확인, 직접 재현 안 함 → 출처를 함께 적음 (예: 보고됨(12/11 사용자 DevTools)). 확인됨으로 올리려면 직접 다시 확인
   - 결정됨: 사용자 승인을 받은 설계
   - 제안: 승인 전 후보
   - 가정: 확인이 필요한 임시 전제
@@ -203,12 +205,15 @@ cd api_gateway
 
 ## 9. 문서
 
-- 모듈 폴더 안 문서 커밋 = 재배포 → 이 폴더에는 `CLAUDE.md`·README만 둠. 설계·결정·작업 기록은 폴더 밖에 둠
+- 모듈 폴더 안 문서 커밋 = 재배포 → SVN에 올리는 문서는 `CLAUDE.md`·README만. 그 밖의 문서는 `docs/`에 둠 (`svn:ignore`라 커밋·재배포 없음)
+- `docs/ai-context/`는 회사 소스 분석이라 `.gitignore`로 개인 GitHub에서도 뺌
+- `docs/verification/`은 ai-context 검증 질문지·정답 기준 → 검증받는 세션은 열지 않음 (`.gitignore`)
+- `docs/proposals/`는 첫 제안·분석 기록 (회사 자료, `.gitignore`)
 
 | 문서 | 위치 |
 |---|---|
-| 기존 구현 참고 (주제별, 최신) | `../docs/api-gateway/ai-context/` |
-| 기존 시스템과의 약속 (첫 패턴 분석) | `../proposals/api_gateway_existing_patterns.md` |
+| 기존 구현 참고 (주제별, 최신) | `docs/ai-context/` |
+| (대체됨) 첫 패턴 분석 기록 | `docs/proposals/api_gateway_existing_patterns.md` |
 | 설계·결정 기록·작업 기록 | 작성자 관리 문서 |
 | 적용·운영 가이드 | (작성 후 위치 기입) |
 
