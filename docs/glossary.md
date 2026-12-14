@@ -34,7 +34,11 @@
 | Blocking (블로킹) | 결과가 올 때까지 스레드가 멈춰 기다리는 호출 | 요청 경로에서 금지 (JDBC·`block()`·동기 I/O) | P0 | — | — |
 | BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 시험에 설치 → 검출 시 시험 실패, 블로킹 재현 검증 | P0 | — | reactor/BlockHound |
 | Backpressure | 받는 쪽이 처리할 수 있는 만큼만 요청해 생산·소비 속도를 맞추는 것 | Reactor 기본 동작. 게이트웨이에서 직접 다루는 곳은 아직 없음 | P1 | — | Reactive Streams 명세 |
-| R2DBC | 관계형 DB용 논블로킹 접근 표준 | DB 접근 방식 후보 (ADR-002에서 결정) | P1 | — | — |
+| R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | — | R2DBC 명세 |
+| Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | — | Spring Data R2DBC 문서 |
+| Reactive Transaction (`TransactionalOperator`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (ADR-002, PAT-014) | P1 | — | Spring Framework 문서 |
+| `Schedulers.boundedElastic()` | 블로킹 작업을 이벤트 루프 밖에서 돌리기 위한, 상한이 있는 Reactor 스레드 풀 | 불가피한 블로킹의 격리 수단 (모듈 `CLAUDE.md` 7절). DB에는 쓰지 않기로 함 (ADR-002 대안 B) | P1 | — | Project Reactor 문서 |
+| Connection Pool (HikariCP·r2dbc-pool) | DB 연결을 미리 만들어 두고 빌려 쓰는 저장소. 크기·대기 시간이 장애 동작을 정함 | r2dbc-pool `maxSize`·`maxAcquireTime`을 명시 (값 미결, ADR-002 U9) | P1 | — | 각 라이브러리 문서 |
 
 ### 트래픽 제어·장애 격리
 
@@ -55,6 +59,10 @@
 | Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트, 미등록 경로 차단 | P1 | — | — |
 | Policy Cache (정책 캐시) | 매 요청마다 DB를 읽지 않도록 정책을 메모리에 두는 것 | 원천은 DB, 인스턴스마다 메모리 사본 | P1 | — | — |
 | Redis Pub/Sub | Redis로 메시지를 구독자 전체에 방송하는 기능. 받지 못한 메시지는 다시 오지 않음 | 정책 변경 신호. 유실 대비 주기적 재적재를 함께 둠 | P1 | — | Redis 문서 |
+| Transaction Isolation (`READ COMMITTED`·`REPEATABLE READ`) | 동시에 실행되는 트랜잭션이 서로의 변경을 어디까지 보는지 정하는 수준. PostgreSQL 기본 `READ COMMITTED`는 문장마다, `REPEATABLE READ`는 트랜잭션 전체가 한 스냅샷을 봄 | 정책 재적재가 여러 표를 한 시점 기준으로 읽도록 `REPEATABLE READ` [제안] (ADR-002) | P1 | — | PostgreSQL 문서 "Transaction Isolation" |
+| Last-known-good Snapshot | 재적재가 실패했을 때 유지하는 마지막 정상 정책 사본 | 재적재 실패 때 유지 여부·최대 경과 시간은 미결 (ADR-002 U3) | P1 | — | — |
+| Keyset Pagination | 마지막으로 본 키보다 큰 행을 읽어 다음 페이지를 만드는 방식 (offset 미사용) | 관리 API `scroll` (`last_<키>`·`has_next`, PAT-011) | P1 | — | — |
+| Optimistic Locking | 버전 값 비교로 동시 수정 충돌을 감지하고 한쪽을 거절하는 방식 | 관리 API 동시 수정 규칙 후보 (ADR-002 U5) | P1 | — | — |
 
 ### 관측성
 
@@ -73,6 +81,8 @@
 | Kubernetes Gateway API·HTTPRoute | 쿠버네티스 트래픽 진입 표준. HTTPRoute = 경로별로 어느 서비스로 보낼지 정하는 설정 | `/app/api-gateway` 경로 등록 (작성은 인프라) | P2 | — | Gateway API 공식 문서 |
 | URLRewrite·X-Forwarded-Prefix | 앞단이 경로 앞부분을 떼고 전달하면서 뗀 경로를 헤더로 알려 주는 방식 | 내장 관리 화면 링크 경로 유지 | P2 | — | — |
 | Helm | 쿠버네티스 배포 설정을 템플릿·값 파일로 관리하는 도구 | 게이트웨이 템플릿·값 추가는 인프라에 요청 | P2 | — | — |
+| Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 첫 정책 적재 전 DOWN 후보 (ADR-002 U4) | P1 | — | Kubernetes 문서 |
+| Testcontainers | 시험 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 로컬 PostgreSQL 시험 후보 (Docker 가능 여부 미결, ADR-002 U7) | P2 | — | Testcontainers 문서 |
 | Thymeleaf | 서버가 HTML을 만들어 보내는 템플릿 엔진 | 1/8까지 내장 관리 화면 | P2 | — | — |
 
 ## 2. 학습 우선순위

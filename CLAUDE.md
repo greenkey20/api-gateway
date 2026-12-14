@@ -127,14 +127,14 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 |---|---|---|---|
 | 실행 방식 | Spring MVC | Spring Cloud Gateway WebFlux판 | 전달·검사 위주, 하위 서비스 대기 중 스레드를 붙잡지 않음 (API별 장애 격리) |
 | starter | 사용 | 사용 안 함 | MVC 전용 + JPA·Kafka·Feign 자동 설정, starter 커밋 = 재배포. 4절 약속을 직접 맞춤 |
-| DB 접근 | Hibernate JPA | 미결정 → R2DBC와 JDBC 격리(`boundedElastic`)를 비교한 뒤 결정. 결정 전 저장소·트랜잭션 경계·연결 풀을 정하지 않음 | 요청 경로의 블로킹 금지. 비교 기준 = 기존 PostgreSQL 패턴·트랜잭션 일관성·블로킹 격리·구현 복잡도·장애 대응 (ai-context `open-questions.md` Q8) |
+| DB 접근 | Hibernate JPA | Spring Data R2DBC + `r2dbc-postgresql` + `r2dbc-pool` (ADR-002 채택, 2026-12-14). JPA·JDBC starter 미사용 | WebFlux 이벤트 루프 블로킹 방지. 접속 URL·테이블·트랜잭션 세부는 ADR-002 U2~U12 결정에 따름 |
 | 모듈 분리 | command / query | 한 모듈 | 관리 데이터가 작고 본체와 같은 표를 읽음 |
 | 화면 | tradegene-web | Thymeleaf 내장 (2027-01-08까지) | exture 선례, 기존 화면 변경 없음 |
 | 하위 호출 | Feign | WebClient | 비동기 |
 | 커밋 | 시험 통과 시 자동 커밋 | 사용자 지시가 있을 때만 | 신규 모듈, 커밋 = 개발 서버 배포 |
 
 - 사용자 승인 상태: (승인일·리비전 기입)
-- 선례: `algorithm_matching_engine`·`exture` (WebFlux, starter 미사용)
+- 기존 구현 참고 모듈: `bond_market_making_order`·`risk_management` (2026-12-14 사용자 결정)
 
 ## 6. 작업 절차
 
