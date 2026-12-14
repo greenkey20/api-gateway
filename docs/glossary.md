@@ -62,7 +62,7 @@
 | Transaction Isolation (`READ COMMITTED`·`REPEATABLE READ`) | 동시에 실행되는 트랜잭션이 서로의 변경을 어디까지 보는지 정하는 수준. PostgreSQL 기본 `READ COMMITTED`는 문장마다, `REPEATABLE READ`는 트랜잭션 전체가 한 스냅샷을 봄 | 정책 재적재가 여러 표를 한 시점 기준으로 읽도록 `REPEATABLE READ` [제안] (ADR-002) | P1 | — | PostgreSQL 문서 "Transaction Isolation" |
 | Last-known-good Snapshot | 재적재가 실패했을 때 유지하는 마지막 정상 정책 사본 | 재적재 실패 때 유지 여부·최대 경과 시간은 미결 (ADR-002 U3) | P1 | — | — |
 | Keyset Pagination | 마지막으로 본 키보다 큰 행을 읽어 다음 페이지를 만드는 방식 (offset 미사용) | 관리 API `scroll` (`last_<키>`·`has_next`, PAT-011) | P1 | — | — |
-| Optimistic Locking | 버전 값 비교로 동시 수정 충돌을 감지하고 한쪽을 거절하는 방식 | 관리 API 동시 수정 규칙 후보 (ADR-002 U5) | P1 | — | — |
+| Optimistic Locking | 버전 값 비교로 동시 수정 충돌을 감지하고 한쪽을 거절하는 방식 | 관리 API 동시 수정 규칙 후보였으나 쓰지 않기로 함 → 마지막 저장 우선 (ADR-002 U5, P1-2 결정 1B) | P1 | — | — |
 
 ### 관측성
 
@@ -81,6 +81,8 @@
 | Kubernetes Gateway API·HTTPRoute | 쿠버네티스 트래픽 진입 표준. HTTPRoute = 경로별로 어느 서비스로 보낼지 정하는 설정 | `/app/api-gateway` 경로 등록 (작성은 인프라) | P2 | — | Gateway API 공식 문서 |
 | URLRewrite·X-Forwarded-Prefix | 앞단이 경로 앞부분을 떼고 전달하면서 뗀 경로를 헤더로 알려 주는 방식 | 내장 관리 화면 링크 경로 유지 | P2 | — | — |
 | Helm | 쿠버네티스 배포 설정을 템플릿·값 파일로 관리하는 도구 | 게이트웨이 템플릿·값 추가는 인프라에 요청 | P2 | — | — |
+| Harbor | 컨테이너 이미지·Helm 차트(OCI)를 보관하는 사설 레지스트리 | 빌드된 배포 차트를 보관하는 곳 (인프라 소관) | P2 | — | Harbor 공식 문서 |
+| ArgoCD | Git·레지스트리에 있는 원하는 상태를 쿠버네티스에 맞춰 적용하는 GitOps 배포 도구 | 개발 서버 차트 설치를 맡는 도구로 추정 (가정). 차트 설치는 인프라 소관 | P2 | — | Argo CD 공식 문서 |
 | Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 첫 정책 적재 전 DOWN 후보 (ADR-002 U4) | P1 | — | Kubernetes 문서 |
 | Testcontainers | 시험 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 로컬 PostgreSQL 시험 후보 (Docker 가능 여부 미결, ADR-002 U7) | P2 | — | Testcontainers 문서 |
 | Thymeleaf | 서버가 HTML을 만들어 보내는 템플릿 엔진 | 1/8까지 내장 관리 화면 | P2 | — | — |
