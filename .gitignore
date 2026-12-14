@@ -7,6 +7,7 @@ docs/verification/
 docs/proposals/
 docs/adr/
 docs/검증답변_*.md
+docs/reviews/
 
 # 인계 문서 (회사 정보, SVN에만)
 guide/

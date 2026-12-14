@@ -42,6 +42,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 2027-01-08까지 조회 API 외 연결
   - 공용 업무 서비스 대상 부하 시험 (부하 시험은 목 서버만)
   - 기존 경로를 없애는 것 → 기존 경로가 그대로 되돌림 경로
+  - 배포 명령(kubectl 상태 변경·helm 설치/변경·Jenkins 빌드)은 `.claude/settings.json`의 PreToolUse Hook이 차단(deny)하고, `git commit`·`git push`·`svn commit`은 확인창(ask)을 띄움 → 규칙의 원천은 이 절과 10-2절, Hook은 강제 장치
 
 ## 3. [중요] 인증·신원 규칙
 
@@ -161,6 +162,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - `REQUEST CHANGES` → developer 수정 → 재검토. 같은 작업에서 3회를 넘으면 멈추고 사용자에게 보고
   - reviewer의 `APPROVE`는 사용자 승인·커밋 승인·배포 승인이 아님
   - 1~2개 파일의 작은 수정은 agent 없이 메인 세션이 직접 함 (사용자가 지정하면 그대로)
+  - Skill (명시 호출만, 절차의 원천은 이 절): `/gateway-feature` = 위 표 순서 진행(`design-review` 인자 = 외부 설계안·ADR 초안을 코드 수정 없이 검증) · `/gateway-security-audit` = 3·4·7·8절 기준 읽기 전용 보안 감사. 수동 Acceptance Test = `.claude/skills/<이름>/evals/cases.md`
 
 - 구현 전 게이트웨이 확인 (5단계에서 적음, 못 정한 항목은 가정하지 않고 보고)
   - 이벤트 루프 블로킹 가능성 (7절)
@@ -276,6 +278,7 @@ cd api_gateway
 | 문서 | 위치 |
 |---|---|
 | 기존 구현 참고 (주제별, 최신) | `docs/ai-context/` |
+| 설계 검토·보안 감사 보고서 | `docs/reviews/` (`.gitignore`) |
 | 용어집·학습 문서 | `docs/glossary.md`·`docs/learning/` |
 | 설계 결정 기록 (ADR) | `docs/adr/` (`.gitignore`) |
 | (대체됨) 첫 패턴 분석 기록 | `docs/proposals/api_gateway_existing_patterns.md` |
