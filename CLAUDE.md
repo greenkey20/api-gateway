@@ -2,8 +2,8 @@
 
 tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모듈 (Spring Cloud Gateway WebFlux판). 기존 MSA 코드를 바꾸지 않고 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리함.
 
-- 공통 규약은 루트 `../CLAUDE.md`가 기준. 이 문서와 다르면 루트의 `[중요]` 규칙이 우선
-- 예외: 루트 3절 "규약 문서는 리뷰어만 고치고 커밋"·10절 멀티 에이전트 운영은 이 모듈에 적용하지 않음 (알고리즘 개발용 리뷰어 세션·handoff·자동 순환과 연결 금지, 2026-12-11 사용자 결정). 모듈 문서 승인·루트 목록 등록·커밋 판단은 사용자가 직접 함
+- [중요] 상위 폴더의 알고리즘 개발용 문서(`../CLAUDE.md`·그 안에서 가져오는 `bond_algorithm/CLAUDE.md`·다른 모듈 `CLAUDE.md`, 작업 공간 `../../CLAUDE.md`)는 읽지 않음 (2026-12-14 사용자 결정: 이 모듈과 무관). `.claude/settings.local.json`의 `claudeMdExcludes`가 자동 적재를 끄고 `Read` deny가 직접 열람을 막음. 이 모듈에 필요한 공통 규칙은 2절 "공통 규칙"에 옮겨 둠 → 규칙의 기준은 이 문서
+- 알고리즘 개발용 멀티 에이전트 체계(리뷰어 세션·handoff·자동 순환)와 연결하지 않음 (2026-12-11 사용자 결정). 모듈 문서 승인·커밋 판단은 사용자가 직접 함
 - 이 모듈 전용 하위 agent 3개 = `.claude/agents/` architect·developer·reviewer (2026-12-11 사용자 결정). 쓰는 방식은 6절
 - 기존 시스템과의 약속 요약 = 4절, 기존 구현 참고 문서 = `docs/ai-context/` (4절 끝 목록)
 
@@ -43,6 +43,13 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 공용 업무 서비스 대상 부하 시험 (부하 시험은 목 서버만)
   - 기존 경로를 없애는 것 → 기존 경로가 그대로 되돌림 경로
   - 배포 명령(kubectl 상태 변경·helm 설치/변경·Jenkins 빌드)은 `.claude/settings.json`의 PreToolUse Hook이 차단(deny)하고, `git commit`·`git push`·`svn commit`은 확인창(ask)을 띄움 → 규칙의 원천은 이 절과 10-2절, Hook은 강제 장치
+- 공통 규칙 (상위 `tradegene_woori/CLAUDE.md` 1·2·6절 중 이 모듈에 적용되는 것, 2026-12-14 옮김)
+  - 커밋 = 회사 개발 서버 자동 배포 (Jenkins 잡 생성 뒤). 모듈 폴더 안 문서 커밋도 재배포 → 9·10절
+  - DDL·DML은 사용자가 만들고 실행. AI는 참고 초안만 쓰고, 개발·운영 DB에 DDL·DML을 실행하지 않음 (쓰기 계정 안 씀)
+  - 접속은 회사 개발 서버만. 개발 서버 API·개발 DB 조회 계정 조회는 건마다 승인 없이 하되 무엇을 조회·호출했는지 보고에 적음. 상태를 바꾸는 호출은 하기 전에 한 줄 알림. 은행 개발·운영 환경과 운영 DB·브로커·Redis에는 접속하지 않음
+  - 대체값 금지: 값이 없거나 읽지 못하면 기본값·대체값·다른 원천 값으로 대신하지 않고 사유와 함께 거부. 대체가 필요해 보이면 구현 전에 사용자에게 물음
+  - 미결 사항·확인 필요 항목을 임의로 확정하지 않음
+  - `exture`·`k8s`는 읽기만. 다른 작업의 미커밋 변경에는 손대지 않음
 
 ## 3. [중요] 인증·신원 규칙
 
@@ -53,7 +60,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 서명 키가 개발 서버에서 같다는 것은 관찰 결과일 뿐 → 운영 키·클레임이 같다고 가정하지 않음 (발급처별 키 설정을 분리해 둠)
 - 검증: 서명, `exp`, 발급처 판별 규칙(쿠키 이름·클레임), 예상 클레임 구조
 - auth 토큰의 사번·역할 = common-query `/api/user/detail-all` 조회 + 짧은 TTL 캐시 (비동기·타임아웃)
-- 실패하면 거절 (fail closed): 검증 실패·조회 실패·조회 시간 초과에 통과시키지 않음, 대체값 금지 (루트 1절)
+- 실패하면 거절 (fail closed): 검증 실패·조회 실패·조회 시간 초과에 통과시키지 않음, 대체값 금지 (2절 공통 규칙)
 - 신원 헤더 교체
   - 들어온 `user_id`·`employee_number`를 지우고 검증 결과로 다시 채움
   - `entity_id`·`portfolio_id`는 그대로 전달 (화면이 바꾸는 작업 대상 값)
@@ -79,7 +86,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 13 | 감사 칸 | `created_by`·`created_at`·`last_modified_by`·`last_modified_at` |
 
 - 하위 서비스 응답 본문은 바꾸지 않고 그대로 전달
-- 새 기능 전에 같은 처리를 하는 기존 코드를 먼저 찾음 (루트 6절). 찾은 패턴은 위 분석 문서에 근거(파일)와 함께 더함
+- 새 기능 전에 같은 처리를 하는 기존 코드를 먼저 찾음. 기존 패턴과 다르게 해야 하면 구현 전에 사유와 함께 보고. 찾은 패턴은 위 분석 문서에 근거(파일)와 함께 더함
 - 근거를 찾지 못한 약속은 만들어 내지 않음 → "모름"으로 적고 사용자에게 원본·권한을 요청
 
 ### 기존 구현 참고 문서 (ai-context)
@@ -131,7 +138,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 ## 6. 작업 절차
 
-1. 요구와 완료 기준을 다시 적음
+1. 요구와 완료 기준을 다시 적음 → 목표와 풀려는 문제를 AI가 자기 말로 되풀이해 적고, 사용자가 맞다고 확인하기 전에는 조사·수정을 시작하지 않음 (요구가 분명한 1~2개 파일 작은 수정은 생략 가능)
 2. 관련 ai-context 문서와 기존 코드를 읽음 (이 모듈·다른 MSA·starter, 4절 끝 절차)
 3. 바뀔 파일·의존을 정리
 4. 구현 계획 제시
@@ -160,6 +167,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
   - reviewer에게는 승인된 요구·계획·실제 diff·시험 자료를 넘김. developer의 자기평가는 넘기지 않음
   - `REQUEST CHANGES` → developer 수정 → 재검토. 같은 작업에서 3회를 넘으면 멈추고 사용자에게 보고
+  - reviewer가 같은 종류의 문제를 두 번째 지적하면 → 지침(CLAUDE.md·Skill) 문장을 늘리지 않고, 그 문제를 잡는 시험·정적 검사(ArchUnit·BlockHound 등) 추가를 다음 작업 후보로 사용자에게 보고
   - reviewer의 `APPROVE`는 사용자 승인·커밋 승인·배포 승인이 아님
   - 1~2개 파일의 작은 수정은 agent 없이 메인 세션이 직접 함 (사용자가 지정하면 그대로)
   - Skill (명시 호출만, 절차의 원천은 이 절): `/gateway-feature` = 위 표 순서 진행(`design-review` 인자 = 외부 설계안·ADR 초안을 코드 수정 없이 검증) · `/gateway-security-audit` = 3·4·7·8절 기준 읽기 전용 보안 감사. 수동 Acceptance Test = `.claude/skills/<이름>/evals/cases.md`
@@ -182,7 +190,9 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 ## 7. 코드 규칙
 
-- 패키지 뼈대 = 루트 12절 표준 그대로 (`commandservice/{application,domain,infrastructure}`)
+- 패키지 뼈대 = 기존 command 모듈 표준 (`com.tradegene.api_gateway.commandservice` 아래)
+  - `application/{dto, service, ports/{in, out}}` · `domain/{code, dto, model, service}` · `infrastructure/{config, adapter/{web, proxy, database, messaging/{in, out}, dto}}`
+  - 의존 방향: adapter(web) → UseCase(ports/in) → application service → domain service → Reader/Store 포트(ports/out) → adapter(database·proxy·messaging). domain은 infrastructure에 의존하지 않음 (ArchUnit 시험으로 강제, P2-1 SKEL-010)
   - 게이트웨이 필터: `infrastructure/adapter/gateway`
   - 관리 API: `adapter/web`, 하위·사용자 조회 호출: `adapter/proxy`, 저장: `adapter/database`, Redis 신호: `adapter/messaging`
   - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입
@@ -204,7 +214,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | (정의 후 기입) | | |
 
 - 설정 파일 `.yml`. 비밀 값(서명 키·DB 비밀번호)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음
-- 시각: 기록 = 실제 시각, 표시 = 한국 시각 (루트 6절)
+- 시각: 기록 = 실제 시각, 표시·업무 문자열 = 한국 시각. 컨테이너는 UTC → 모듈 단독으로 JVM 시간대를 바꾸지 않음
 - 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값과 커밋 종류 표시(`feat`·`docs` 등)는 영어 (10-4·10-5절). 주석·시험 이름에 버전·날짜를 적지 않음
 
 ## 8. 빌드·시험
@@ -336,11 +346,11 @@ cd api_gateway
 | 변경 파일·diff 보고, 커밋 메시지 제안 (Git·SVN) | AI가 수행 |
 | Git commit·push·merge | 사용자가 명시적으로 지시한 경우에만 AI가 실행 (지시 범위만, 지시가 없으면 메시지 제안까지). push는 WSL에 GitHub 인증이 없어 Windows Git(`/mnt/c/Program Files/Git/cmd/git.exe`)으로 |
 | SVN commit | 사용자가 명시적으로 지시한 경우에만 |
-| 서버 배포 (Jenkins·kubectl·helm) | 하지 않음 (루트 1절) |
+| 서버 배포 (Jenkins·kubectl·helm) | 하지 않음 (2절) |
 
 - 테스트 성공 뒤 AI가 지시 없이 알아서 Git commit하지 않음 → AI의 수정 품질·범위 통제를 먼저 확인하기 위함
 - 지시를 받아 실행할 때도 10-3절 확인(diff·관계없는 파일·비밀 값)을 거치고, 커밋한 파일·해시·push 결과를 보고
-- 루트 2절 읽기쓰기 모듈 목록·8절 표에 `api_gateway` 추가는 사용자가 직접 처리 (맨 위 예외)
+- 상위 `tradegene_woori/CLAUDE.md`의 모듈 목록에 `api_gateway`를 넣는 일은 사용자가 직접 처리 (AI는 그 문서를 읽지 않음)
 
 ### 10-3. 커밋 전 확인
 
