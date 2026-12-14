@@ -399,7 +399,7 @@ cd api_gateway
 
 ### 10-6. 넣지 않는 것
 
-- SVN (`svn:ignore`): `.git`, `.gitignore`, `CLAUDE.md`, `CLAUDE.local.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
+- SVN (`svn:ignore`): `.git`, `.gitignore`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
 - Git (`.gitignore`): `CLAUDE.local.md`, `docs/ai-context/`·`docs/proposals/`·`docs/verification/`·`docs/검증답변_*.md`, 인계 문서 `guide/`, 빌드 산출물, Jenkinsfile·helm values, 비밀·운영·로컬 설정
 
 ## 11. 완료 기준

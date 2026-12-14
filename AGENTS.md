@@ -1,0 +1,26 @@
+# api_gateway — Codex 등 다른 AI 도구용 지침
+
+이 파일은 안내판만 둔다. 규칙을 여기에 다시 쓰지 않는다.
+
+## 규칙의 원천 (먼저 읽음)
+
+1. `CLAUDE.md` — 모듈 개발 지침 (범위·인증 규칙·기존 시스템과의 약속·작업 절차·코드 규칙·형상 관리)
+2. `CLAUDE.local.md` — 개인 작업 규칙 (노션 작업 일지 기록·보안·하지 않는 일)
+3. 부딪치면 `CLAUDE.md`의 `[중요]` → `CLAUDE.md` 나머지 → `CLAUDE.local.md` 순. 애매하면 사용자에게 물음
+
+- 상위 폴더 문서(`../CLAUDE.md`, `../AGENTS.md`, 다른 모듈의 `CLAUDE.md`·`AGENTS.md`)는 읽지 않음 → 이 모듈과 무관한 알고리즘 개발용 문서
+- 작업 위치는 이 폴더 한 곳만. 그 밖은 읽기만
+
+## GitHub 이슈로 작업을 시작할 때
+
+- 절차 = `.claude/skills/gateway-issue/SKILL.md` (Claude Code Skill 파일이지만 절차는 그대로 따름)
+  - 이슈 읽기 → 노션 "API Gateway 개발 일지" DB에 페이지 찾기/만들기 → 1절(목표·배경)·1-1 계획 기록 → 되풀이 확인에서 멈춤 → 조사·계획 → 승인 게이트 → 구현·시험 → 검토 → 문서
+- 노션 도구가 없으면 1절·1-1 계획을 마크다운 초안으로 보이고 "노션 미반영"이라고 적음 (반영했다고 하지 않음)
+- 이후 단계 순서·보고 양식 = `.claude/skills/gateway-feature/SKILL.md` A 모드, 역할 구분 = `.claude/agents/` (architect = 읽기만, developer = 승인된 범위만, reviewer = 읽기만)
+
+## 절대 하지 않는 일 (요약, 상세 = CLAUDE.md 2절·10-2절)
+
+- 배포 명령 (kubectl 상태 변경·helm 설치/변경·Jenkins 빌드)
+- 사용자 지시 없는 `git commit`·`git push`·`svn commit` (SVN 커밋 = 개발 서버 자동 배포)
+- 기존 MSA·`tradegene-starter`·`tradegene-web` 수정, DB에 DDL·DML 실행
+- 서명 키·토큰·비밀번호·내부 IP 출력·기록
