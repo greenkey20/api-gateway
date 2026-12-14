@@ -202,7 +202,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - JDBC·JPA·`block()`·`Thread.sleep`·동기 파일 I/O를 요청 경로에 두지 않음. 불가피하면 검토된 설계로 `Schedulers.boundedElastic()`에 격리하고 이유를 주석에 적음
   - 시험에 BlockHound 설치 → 블로킹 검출 시 실패
 - 정책 동기화: Redis Pub/Sub 신호를 놓쳐도 맞도록 주기적 재적재를 함께 둠. 원천은 DB
-- 저장 데이터의 불변 조건은 DB 제약(NOT NULL·UNIQUE·FK)으로도 지킴 (DDL은 참고 초안까지, 작성·실행 = 사용자)
+- DDL은 팀 `0.etc` 관례를 따름 (칸 NULL·NOT NULL·CHECK·FK 생략, 2026-12-14 사용자 결정). 불변 조건은 애플리케이션 검증과 시험으로 지킴 (DDL은 참고 초안까지, 작성·실행 = 사용자)
 - 요청 처리는 상태를 두지 않음 (인스턴스 여러 대 기준, 공유 상태는 Redis·DB)
 - 하위 서비스 호출 자동 재시도는 GET만. 주문·변경 요청(POST 등)은 재시도하지 않음
 - 외부 호출은 타임아웃 필수
