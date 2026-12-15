@@ -79,6 +79,8 @@
 | Micrometer | JVM 애플리케이션 지표 수집 API | 경로별 요청 수·지연 지표 | P1 | — | — |
 | Prometheus | 지표를 주기적으로 긁어 가는(scrape) 시계열 DB | 파드 어노테이션으로 수집 대상 등록 | P1 | — | — |
 | Loki·Grafana | Loki = 로그 저장소, Grafana = 로그·지표 조회·대시보드 | 접근 로그 조회, 추적 ID 검색, 대시보드 | P1 | — | — |
+| Spring Boot Actuator | 헬스·지표 등 운영용 엔드포인트를 제공하는 Boot 모듈. 노출 목록(`management.endpoints.web.exposure.include`)으로 웹 공개 범위를 정함 | 기준 경로 `/metrics`, 노출은 `health`·`prometheus`만 (P2-1). 그 밖의 경로(`restart`·`env` 등)는 404 | P1 | — | Spring Boot 문서 "Actuator" |
+| Health Group | Actuator 헬스 지표 가운데 일부만 묶어 별도 경로로 내보내는 설정. readiness·liveness 그룹이 대표적 | `/metrics/health/readiness`·`liveness`. readiness에 정책 적재 상태를 넣을지는 ADR-002 U4 미결 | P1 | — | Spring Boot 문서 "Kubernetes Probes" |
 
 ### 배포·화면
 
@@ -90,8 +92,17 @@
 | Harbor | 컨테이너 이미지·Helm 차트(OCI)를 보관하는 사설 레지스트리 | 빌드된 배포 차트를 보관하는 곳 (인프라 소관) | P2 | — | Harbor 공식 문서 |
 | ArgoCD | Git·레지스트리에 있는 원하는 상태를 쿠버네티스에 맞춰 적용하는 GitOps 배포 도구 | 개발 서버 차트 설치를 맡는 도구로 추정 (가정). 차트 설치는 인프라 소관 | P2 | — | Argo CD 공식 문서 |
 | Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 첫 정책 적재 전 DOWN 후보 (ADR-002 U4) | P1 | — | Kubernetes 문서 |
+| Liveness Probe | 컨테이너가 살아 있는지 쿠버네티스가 확인하는 검사. 실패가 이어지면 컨테이너를 재시작 | `/metrics/health/liveness`. DB·정책 상태는 넣지 않음 [제안] (재시작 반복 방지) | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
+| Startup Probe | 컨테이너 기동이 끝날 때까지 다른 검사를 미루고, 정한 횟수 안에 성공하지 못하면 재시작시키는 검사 | 기존 배포 템플릿은 readiness 경로를 씀 (확인됨(소스)). 게이트웨이 설정은 인프라 소관이라 모름 → U4와 관련 | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
 | Testcontainers | 시험 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 로컬 PostgreSQL 시험 후보 (Docker 가능 여부 미결, ADR-002 U7) | P2 | — | Testcontainers 문서 |
 | Thymeleaf | 서버가 HTML을 만들어 보내는 템플릿 엔진 | 1/8까지 내장 관리 화면 | P2 | — | — |
+
+### 빌드·시험
+
+| 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
+|---|---|---|---|---|---|
+| ArchUnit | 패키지·클래스 의존 규칙을 단위 시험으로 검사하는 Java 라이브러리 | 패키지 뼈대·의존 방향을 시험으로 강제 (ADR-015, SKEL-010) | P1 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
+| Gradle Toolchain | Gradle을 실행하는 JDK와 별개로 컴파일·시험에 쓸 JDK 버전을 고정하는 기능 | Java 17 고정. 로컬 WSL에 JDK 17을 설치해 자동 감지로 씀 (P2-1) | P2 | — | Gradle 문서 "Toolchains for JVM projects" |
 
 ## 2. 학습 우선순위
 
