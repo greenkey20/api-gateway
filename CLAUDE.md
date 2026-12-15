@@ -313,7 +313,7 @@ cd api_gateway
 | 바뀐 것 | 갱신 문서 |
 |---|---|
 | 구성·요청 흐름 | `guide/architecture.md` + ADR(새 결정이면) + 노션 설계 문서(사용자 확인 뒤) |
-| 기술적 결정 | ADR (`docs/adr/`) + 노션 작업 일지 "결정 기록" 1행 (요약·ADR 번호만) |
+| 기술적 결정 | ADR (`docs/adr/`) + 노션 tasks 해당 행 "결정" 절 1줄 (요약·ADR 번호만) |
 | 관리 API·오류 코드 | `guide/api.md` (+ README 기능 목록이 바뀌면) |
 | JWT·인증·신원 헤더 정책 | `guide/authentication.md` + ADR(결정이면) + 용어집(새 용어면). 규칙이 바뀌면 이 문서 3절 (사용자 확인 뒤) |
 | DB 표·DDL·인덱스 | `guide/api.md` DB 절 + DDL 참고 초안 (작성·실행 = 사용자) |
@@ -321,14 +321,14 @@ cd api_gateway
 | 배포·기동·장애 대응·우회·원복 | `guide/runbook.md` |
 | 빌드·실행·시험 실행 방법 | `README.md` |
 | 시험 시나리오·완료 조건 | GitHub 이슈 본문의 완료 조건 |
-| 작업 완료 | 이슈 체크·보드 상태 + 노션 Work Log 페이지 (단계가 끝나면 "작업 프로세스 정의" 행) |
+| 작업 완료 | 이슈 체크·보드 상태 + 노션 tasks 행 상태·완료일 + 그날 작업일지 |
 | 새 기술 개념 | `docs/glossary.md` + `docs/learning/` |
 | 기존 시스템 사실을 새로 확인 | `docs/ai-context/` (+ PAT 카드) |
 
 - 기준 문서 (같은 내용은 여기에만 쓰고 나머지는 링크·요약)
-  - 결정 근거 = ADR. 노션 결정 기록 = 한 줄 요약 + ADR 번호, `guide/architecture.md` = 결론 요약, 노션 설계 문서 = 회사용 배경
-  - 완료 조건·시험 시나리오 = GitHub 이슈. 노션 작업 일지 2.2 = 첫판 기록
-  - 일정 = 노션 작업 일지 2.1, 진행 상태 = GitHub 프로젝트 보드
+  - 결정 근거 = ADR. 노션 tasks "결정" 절 = 한 줄 요약 + ADR 번호, `guide/architecture.md` = 결론 요약, 노션 설계 문서 = 회사용 배경
+  - 완료 조건·시험 시나리오 = GitHub 이슈. 노션 tasks 본문 "완료 조건" = 사본
+  - 일정 = 노션 tasks (계획일·완료일), 진행 상태 = GitHub 프로젝트 보드
   - 기존 시스템 사실 = `docs/ai-context/`. 이 문서 4절 = 요약
   - 사용·운영 방법 = `guide/`
 - ADR 규칙 = `docs/adr/README.md` (한 ADR = 한 결정, 템플릿·상태 값·목록)

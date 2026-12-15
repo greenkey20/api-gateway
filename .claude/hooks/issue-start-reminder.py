@@ -52,7 +52,8 @@ def main():
     context = (
         f"[api_gateway Hook] 이슈 #{number} 작업 시작 요청으로 보임 → 다른 일보다 먼저 "
         f"gateway-issue Skill 절차(.claude/skills/gateway-issue/SKILL.md)를 따를 것: "
-        f"이슈 읽기 → 노션 'API Gateway 개발 일지' 페이지 찾기/만들기 → 1절·1-1 계획 기록 → 되풀이 확인에서 멈춤. "
+        f"이슈 읽기 → 노션 팀 스페이스 tasks 행 찾기/만들기(notion-team) → 목표·배경 기록 → 그날 작업일지 연결 → 되풀이 확인에서 멈춤. "
+        f"팀 노션에는 GitHub·이슈 번호·URL·라벨을 쓰지 않고 tasks ID(P?-?)로 적음. "
         f"이슈를 단순히 묻는 요청이면 무시."
     )
     print(json.dumps({
