@@ -15,8 +15,8 @@ guide/
 # 빌드·실행 산출물
 build/
 .gradle/
-out/
-bin/
+/out/
+/bin/
 logs/
 *.log
 

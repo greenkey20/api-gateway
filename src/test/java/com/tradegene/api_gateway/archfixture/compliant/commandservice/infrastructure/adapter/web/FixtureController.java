@@ -1,0 +1,6 @@
+package com.tradegene.api_gateway.archfixture.compliant.commandservice.infrastructure.adapter.web;
+
+/** 규칙 자체 시험용 준수 고정 클래스: web 어댑터 → ports.in (허용). */
+public class FixtureController {
+	private com.tradegene.api_gateway.archfixture.compliant.commandservice.application.ports.in.FixtureUseCase useCase;
+}
