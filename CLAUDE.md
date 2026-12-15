@@ -50,6 +50,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 대체값 금지: 값이 없거나 읽지 못하면 기본값·대체값·다른 원천 값으로 대신하지 않고 사유와 함께 거부. 대체가 필요해 보이면 구현 전에 사용자에게 물음
   - 미결 사항·확인 필요 항목을 임의로 확정하지 않음
   - `exture`·`k8s`는 읽기만. 다른 작업의 미커밋 변경에는 손대지 않음
+- Superpowers 사용 범위 (2026-12-15 결정): Claude Code에서만 사용하고 Codex에는 추가 설치하지 않음. 사용자 지시와 이 모듈 규칙(범위·승인·보안·작업 위치·커밋 제한)이 Superpowers 일반 워크플로보다 우선함. 충돌하면 해당 흐름을 멈추고 사용자에게 확인함.
 
 ## 3. [중요] 인증·신원 규칙
 
@@ -172,6 +173,19 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - reviewer의 `APPROVE`는 사용자 승인·커밋 승인·배포 승인이 아님
   - 1~2개 파일의 작은 수정은 agent 없이 메인 세션이 직접 함 (사용자가 지정하면 그대로)
   - Skill (명시 호출만, 절차의 원천은 이 절): `/gateway-feature` = 위 표 순서 진행(`design-review` 인자 = 외부 설계안·ADR 초안을 코드 수정 없이 검증) · `/gateway-security-audit` = 3·4·7·8절 기준 읽기 전용 보안 감사. 수동 Acceptance Test = `.claude/skills/<이름>/evals/cases.md`
+
+- Superpowers 허용 범위 (보조 단계만). 이슈 시작·기능 개발의 주 흐름은 `gateway-issue`·`gateway-feature`와 이 문서임.
+
+  | Superpowers 흐름 | 이 모듈에서의 처리 |
+  |---|---|
+  | `brainstorming`·`writing-plans` | 요구 확인·계획 초안에 활용 가능. 사용자 확인·승인 게이트를 건너뛰지 않음 |
+  | `using-git-worktrees` | 사용하지 않음. 작업 위치가 이 모듈 한 곳으로 제한됨 |
+  | `subagent-driven-development` | 일반 자동 분할·병렬 위임은 사용하지 않음. `.claude/agents/`의 architect·developer·reviewer 역할만 따름 |
+  | `test-driven-development` | 승인된 계획·시험 범위 안에서 적용. 시험 추가·실행은 작업 지시·승인 범위에 포함된 경우에만 함 |
+  | `requesting-code-review` | 자료·심각도·재검토 방식은 이 절의 reviewer 절차를 따름 |
+  | `finishing-a-development-branch` | 자동 커밋·병합·푸시는 하지 않음. 사용자가 명시적으로 지시한 경우에만 수행 |
+
+  - 표에 없는 Superpowers 흐름은 자동 적용하지 않음. 적용 여부가 애매하거나 모듈 규칙과 충돌하면 멈추고 사용자에게 확인함.
 
 - 구현 전 게이트웨이 확인 (5단계에서 적음, 못 정한 항목은 가정하지 않고 보고)
   - 이벤트 루프 블로킹 가능성 (7절)

@@ -8,6 +8,8 @@
 2. `CLAUDE.local.md` — 개인 작업 규칙 (노션 팀 스페이스 tasks·작업일지 기록·보안·하지 않는 일)
 3. 부딪치면 `CLAUDE.md`의 `[중요]` → `CLAUDE.md` 나머지 → `CLAUDE.local.md` 순. 애매하면 사용자에게 물음
 
+- Superpowers 적용 범위·우선순위는 모듈 `CLAUDE.md` 2절·6절을 따름
+
 - 상위 폴더 문서(`../CLAUDE.md`, `../AGENTS.md`, 다른 모듈의 `CLAUDE.md`·`AGENTS.md`)는 읽지 않음 → 이 모듈과 무관한 알고리즘 개발용 문서
 - 작업 위치는 이 폴더 한 곳만. 그 밖은 읽기만
 
