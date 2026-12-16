@@ -1,0 +1,85 @@
+# ADR-022 요청 기록·오류 처리 위치 — 접근 로그 필터 1개 + 전역 예외 처리기 1곳
+
+| 항목 | 내용 |
+|---|---|
+| 상태 | 채택 |
+| 결정일 | 2026-12-16 |
+| 결정자 | 사용자 (선택지 A) |
+| 관련 | P2-2, P3-5 (접근 로그), P4 (관리 API), L-4 (외부 연동 인증), ADR-006 (보완), ADR-017, ADR-019, ADR-020 |
+
+## 1. 배경 (Context)
+
+- 확인됨(소스): 기존 MSA는 starter `RestControllerAop`가 컨트롤러 메서드 앞뒤·예외를 로그로 남기고(`log.error("Error Occurred Adapter = …")`), `RestErrorHandler`(`@RestControllerAdvice`)가 오류 응답을 만듦
+- 게이트웨이로 들어오는 요청은 종류가 여럿임
+  - 하위 서비스로 넘기는 요청: 컨트롤러 없이 웹 필터 → 라우트 → 게이트웨이 필터 → 하위 서비스 → 컨트롤러 AOP·`@RestControllerAdvice`가 걸리지 않음
+  - 외부 연동 요청(L-4, API 키·mTLS): 넘기는 요청과 같은 길, 인증 방식만 다름
+  - 관리 API·관리 화면(P4): 게이트웨이 안 컨트롤러가 처리
+- 세 종류 모두 맨 앞 웹 필터를 지나고, 처리하지 못한 예외는 모두 전역 예외 처리기(`GatewayErrorWebExceptionHandler`)로 옴
+- 확인됨(소스): helm 템플릿이 모든 모듈에 `LOG_LEVEL=ERROR`, `IO_LOG_LEVEL=ERROR` → 서버에서는 WARN·INFO가 보이지 않음
+- 확인됨(소스): WebFlux 입력 오류(`ServerWebInputException` 계열)는 400 `ResponseStatusException`이라 지금 처리기는 `1009`로 바꿈 → `guide/api.md`의 관리 API 입력 오류(`0001`·`0003`)와 다름
+- P4에서 `@RestControllerAdvice`·AOP를 따로 두면 오류 응답 규칙과 로그가 두 곳으로 나뉨 → 지금 구조를 정함 (사용자 지적)
+
+## 2. 결정 요인 (Decision Drivers)
+
+- 중복 없음: 요청 기록·오류 처리 위치가 각각 한 곳
+- 서버 가시성: `LOG_LEVEL=ERROR`에서도 모든 요청·거절이 보임
+- WebFlux 적합성: 메서드가 `Mono`를 바로 돌려주므로 메서드를 감싸는 AOP로는 실제 처리 시간을 재지 못함
+- 보안: 토큰·API 키·요청 본문 미기록 (CLAUDE.md 3절)
+
+## 3. 대안 (Alternatives)
+
+### A. 접근 로그 필터 1개 + 전역 예외 처리기 1곳 (선택)
+
+- 장점: 모든 요청 종류를 같은 두 곳에서 기록·처리, P4·L-4에서 구조를 바꾸지 않음
+- 단점: starter의 AOP·`@RestControllerAdvice` 모양과 다름 (WebFlux 대응으로 설명)
+
+### B. P4 계획 때 정함
+
+- 장점: 지금 결정할 양이 적음
+- 단점: P4에서 starter처럼 `@RestControllerAdvice`·AOP를 두면 오류 응답·로그가 두 곳으로 나뉘고, 그때 처리기를 다시 고쳐야 함
+
+## 4. 결정 (Decision)
+
+- 요청 기록 = 접근 로그 웹 필터 1개 (ADR-006 보완, 구현 P3-5)
+  - 전용 logger, `LOG_LEVEL`과 상관없이 INFO
+  - ADR-006 칸에 더해: 게이트웨이 오류 코드(전역 처리기가 요청 속성에 적고 필터가 꺼냄), 호출자 구분(사용자 `user_id` / 외부 연동 클라이언트 ID)
+  - 토큰·API 키·요청 본문은 기록하지 않음
+- 오류 응답·오류 로그 = 전역 예외 처리기 1곳
+  - 관리 API 입력 오류(`ServerWebInputException` 계열)도 여기서 `0001`·`0003`으로 바꿈 (구현 P4)
+  - `DomainException` 로그 레벨은 별도 결정 (미결)
+- `@RestControllerAdvice`와 컨트롤러·서비스 AOP는 두지 않음
+- mTLS 연결 단계 실패(HTTP 요청 전)는 필터·처리기에 오지 않음 → 기록 위치는 L-4에서 정함
+- 관리 화면(Thymeleaf) 오류를 JSON 대신 오류 페이지로 보일지는 P4 화면 작업에서 정함
+
+## 5. 결과 (Consequences)
+
+### 좋은 점 (Positive)
+
+- 요청 종류가 늘어도 기록·오류 처리 위치가 그대로
+- 서버에서 4xx 거절도 접근 로그로 보임
+
+### 감수할 것 (Negative)
+
+- 접근 로그 필터(P3-5)가 생기기 전까지 개발 서버에서 4xx 거절이 로그에 보이지 않음
+- 기존 MSA 개발자에게 AOP·`@RestControllerAdvice` 대신 필터·처리기라는 차이를 설명해야 함 (`guide/architecture.md`)
+
+### 남은 위험 (Risks)
+
+- 접근 로그 logger 레벨을 `LOG_LEVEL`과 분리하지 않으면 서버에서 접근 로그가 사라짐 → LOG-003 테스트로 막음
+
+## 6. 검증 (Verification)
+
+| ID | 조건 | 기대 결과 | 실제 결과 |
+|---|---|---|---|
+| LOG-001 | 거절된 요청 1건 | 접근 로그 1줄에 상태·게이트웨이 오류 코드, 토큰·본문 없음 | 미확인 (P3-5) |
+| LOG-002 | 관리 API 칸 형식 오류 | 400, `0003` | 미확인 (P4) |
+| LOG-003 | `LOG_LEVEL=ERROR` | 접근 로그는 출력됨 | 미확인 (P3-5) |
+
+## 7. 다시 검토할 조건
+
+- 감사 목적의 요청 기록 보관 요구, 또는 외부 연동(L-4) 방식이 TLS 단계 인증으로 정해질 때
+
+## 8. 참고 (References)
+
+- starter `aop/RestControllerAop.java`, `exception/RestErrorHandler.java`, `resources/logback-spring.xml`
+- helm `templates/*/deployment.yaml` (`LOG_LEVEL`)

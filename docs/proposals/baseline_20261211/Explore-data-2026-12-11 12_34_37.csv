@@ -1,0 +1,16 @@
+"Time","application","method","uri","Value"
+2026-12-11 12:34:34.871,bond-algorithm-query,GET,/api/bond-algorithm/scroll-execution,385775
+2026-12-11 12:34:34.871,data-management-query,GET,/api/issue-information/{id},129338
+2026-12-11 12:34:34.871,common-query,GET,/api/product/{id},129040
+2026-12-11 12:34:34.871,bond-algorithm-query,GET,/api/bond-algorithm-execution/business-clock,128579
+2026-12-11 12:34:34.871,krx-bond-interface-query,GET,/api/interface-code-detail/detail,17453
+2026-12-11 12:34:34.871,portfolio-query,GET,/api/portfolio/{id},16722
+2026-12-11 12:34:34.871,common-query,GET,/api/user/{id},16455
+2026-12-11 12:34:34.871,bond-algorithm-query,GET,/api/bond-algorithm/inquiry-market-making-time,12584
+2026-12-11 12:34:34.871,bond-execution-result-query,GET,/api/bond-order-limit-setting/detail-by-portfolio-id,6632
+2026-12-11 12:34:34.871,bond-execution-result-query,GET,/api/bond-order-best-gap/detail-by-user-id,6260
+2026-12-11 12:34:34.871,krx-bond-interface-query,GET,/api/interface-code-detail/scroll,3995
+2026-12-11 12:34:34.871,bond-algorithm-query,GET,/api/bond-algorithm-execution/execution-ledger,3991
+2026-12-11 12:34:34.871,risk-management-query,POST,/api/derivative-execution-incoming/send-all,3989
+2026-12-11 12:34:34.871,data-management-query,POST,/api/krx-market-data/scroll-last-market-orders,3069
+2026-12-11 12:34:34.871,bond-algorithm-query,GET,/api/bond-algorithm-execution/scroll-unexecution-order,1389

@@ -1,0 +1,29 @@
+# 미해결 질문·확인 필요
+
+| # | 질문 | 왜 중요한가 | 확인 방법·대상 | 관련 문서 |
+|---|---|---|---|---|
+| Q1 | 운영의 서명 키·issuer·유효시간이 저장소 설정과 같은지 | 게이트웨이 발급처별 검증 설정 | 인프라 (환경 변수 덮어쓰기 여부) | auth.md |
+| Q2 | common·auth가 같은 DB의 같은 `users` 표를 읽는지 | 사용자 유효성 기준 일치 | 인프라·`DB_URL` 값 (값 노출 없이) | auth.md |
+| Q3 | SSO 완료 뒤 브라우저에 `jwt_token`이 남는지 (REPORTED: 12/11 사용자 DevTools 확인 때 없었음) | 화면 요청 신원 확인 방식 | 개발 서버 SSO 로그인 후 DevTools (IP 가림) | auth.md |
+| Q4 | common JWT 필터 검증 동작이 발급 쪽과 일치하는지, 의도인지 | 하위로 토큰을 넘길지 결정 | common 담당 확인 또는 로컬 재현 | auth.md |
+| Q5 | 화면 SSO 세션 생성 때 사용자 식별 값의 신뢰 경계 | 화면 요청 신원 확인 방식 (1/8 이후 결정) | 화면 담당 확인 (화면 변경은 사용자 승인 필요) | auth.md |
+| Q6 | 기존 MSA에 역할 기반 업무 권한 검사가 있는지 (화면 메뉴 권한만인지) | API 권한 모델 범위 | `getRoleId`·menu-authority 사용처 조사 | auth.md |
+| Q7 | 두 쿠키가 함께 오는 경우가 실제로 있는지 (규칙은 결정됨 2026-12-14 ADR-011: Bearer 우선, 쿠키 둘이면 거절. 실제 공존 관찰은 미결 → 재검토 조건) | 발급처 우선순위 규칙 | 개발 서버 관찰 | auth.md |
+| Q8 | (해결 2026-12-14) DB 접근 방식 = R2DBC (ADR-002 채택). 하위 미결 U2~U12는 ADR-002 4절 | — | — | persistence.md |
+| Q9 | R2DBC에서 `tagw` 스키마를 지정할 위치와 DB 계정·권한 | DDL 초안·실행·런타임 조회 | 스키마명 `tagw`는 독립 모듈용으로 결정(2026-12-14 사용자 결정). `tagw`는 DB `search_path`에 없음: SQL 스키마 접두어 또는 R2DBC 설정 중 지정 위치와 DB 권한을 사용자·DB 담당 확인 | persistence.md, ADR-002 U10 |
+| Q10 | (해결 2026-12-14) 개발 서버 배포 차트 → 인프라에 위임 (차트 선택·작성·설치 = 인프라, ADR-009 기각). 배포 부탁 때 "기존 MSA와 같은 namespace" 한 마디 덧붙임 (`http://<서비스명>:8000` 호출 전제) | — | — | repository-overview.md, ADR-009 |
+| Q11 | WebFlux에서 traceId를 로그에 채우는 방식 | 추적 ID 검증 시나리오 | 1주차 골격 테스트 | monitoring.md |
+| Q12 | (해결 2026-12-11) `algorithm_matching_engine`의 `management.*` 설정 위치 → `application.properties` 10~14 | — | — | monitoring.md |
+| Q13 | `common_query`가 `common-query` Feign 키를 가진 이유 | 의존 구조 이해 (게이트웨이 영향 작음) | 소스 확인 | repository-overview.md |
+| Q14 | (해결 2026-12-14) Redis 장애 동작 결정: 사용자 조회 캐시는 Redis 미사용(ADR-012), 사용량 제한 1/8까지 통과(ADR-013), 정책 동기화는 주기적 재적재로 계속(ADR-013 4절). 조사 결과 저장소에 Redis 장애 처리 관례 없음(참고 모듈은 예외 전파·타임아웃 미설정). 남음: Redis 명령 타임아웃 값(P4-6·P4-7), reactive 구독 재연결 동작(라이브러리 미확인), 공용 Redis 여부 | 게이트웨이 Redis 장애 처리 | — | redis.md |
+| Q15 | starter를 WebFlux에 넣으면 실제로 기동 실패하는지 | starter 미사용 근거 보강 (결정에는 영향 없음) | 로컬 기동 테스트 (선택) | http-trace.md |
+| Q16 | CORS: 모든 origin 패턴 + credentials 허용을 게이트웨이도 그대로 둘지 (`allowedOriginPatterns("*")`는 요청 origin을 되돌려 줌 → 어느 사이트든 쿠키를 실어 호출 가능). 12/16 사용자 결정: 지금은 기존과 같게 `*`, 값은 설정 `gateway.cors.allowed-origin-patterns` (ADR-016) → 운영 전 다시 봄 | 신뢰 경계 | 허용 origin 목록 필요 여부 사용자 결정 | http-trace.md |
+| Q17 | 사용자 조회(`detail-all`) 캐시: TTL 값, 같은 사용자 동시 요청의 중복 조회 묶기 (캐시 위치 = 인스턴스 메모리로 결정됨 2026-12-14 ADR-012, TTL·묶기는 P3-4) | 사용자 조회 부하·캐시 일관성 | 설계 결정 | auth.md |
+| Q18 | 숫자 헤더(`entity_id`·`portfolio_id`) 형식·범위 검증을 게이트웨이에서 할지 | 잘못된 값 전달 방지 (하위는 숫자 아니면 0으로 읽음) | 설계 결정 | http-trace.md |
+| Q19 | GET 자동 재시도 대상: 부작용 있는 GET이 있는지 | 재시도 안전성 | 연결 대상 조회 API 소스 확인 | api-conventions.md |
+| Q20 | BlockHound 적용 범위 (테스트에서만 검출되는 블로킹, 서드파티 허용 목록) | 블로킹 금지 검증 한계 | 1주차 골격 테스트 | monitoring.md |
+| Q21 | 게이트웨이 JWT 서명 키를 파드에 넘기는 방식 (helm에 JWT용 env·Secret 칸 없음, dev DB 접속은 values `plain`) | 비밀 값을 values 파일에 두지 않기 | 인프라에 Secret 생성 요청 가능 여부 확인 | repository-overview.md |
+| Q22 | `detail-all`에서 역할이 없는 사용자(`role` null)의 실제 응답 | 사용자 조회 실패 처리 | 로컬 재현 또는 담당 확인 | auth.md |
+| Q23 | `risk_management_query`·`portfolio_query`의 Slice 조회기 중 keyset 꼴이 아닌 6개의 방식 | `scroll` 관례 일반화 범위 | 해당 파일 확인 | api-conventions.md |
+| Q24 | (해결 2026-12-14 ADR-010) 관리 API 호출 권한 = `role_type_code` `01` + 취소·비활성 아님, 관리 화면 세션 또는 common Bearer만, 호출마다 `detail-all` 재확인. 조사 결과 common 역할·메뉴 관리 API는 서버 권한 검사 없음 | 관리 API 인가 설계 | — | admin-ui.md |
+| Q25 | WebFlux에서 GET 질의(snake_case 키)를 DTO(camelCase 칸)로 받는 방식 — 기존은 starter `@QueryString`(MVC 리졸버) | 관리 API scroll·detail 요청 DTO | P4-2 설계 때 대안 비교 | code-conventions.md 3.1 |

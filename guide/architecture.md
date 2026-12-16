@@ -1,0 +1,68 @@
+# 구성과 기존 MSA와의 약속
+
+## 1. 구성
+
+- 게이트웨이는 Spring Cloud Gateway Server WebFlux 독립 애플리케이션입니다 (Netty, 공통 라이브러리 starter 미사용).
+- 화면·외부 호출과 기존 MSA 사이에 서서 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리합니다. 기존 MSA 소스는 바꾸지 않습니다.
+- 패키지는 기존 command 모듈 표준을 따릅니다 (`com.tradegene.api_gateway.commandservice` 아래 `application`·`domain`·`infrastructure`). 의존 방향과 클래스 작성 모양 일부(이름 접미사·DTO에 record 금지·필드 주입 금지 등)는 ArchUnit 테스트로 강제합니다.
+
+## 2. 요청 흐름
+
+| 순서 | 단계 | 상태 |
+|---|---|---|
+| 1 | CORS 처리 (사전 요청이면 게이트웨이가 바로 응답) | 구현됨 |
+| 2 | 추적 ID 부여 | 미구현 (P3-5) |
+| 3 | JWT 검증 → 신원 헤더 교체 | 미구현 (P3) |
+| 4 | API 권한·정책 확인 | 미구현 (P4) |
+| 5 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 중복 제거 구현됨, 라우트는 P2-3·P4 |
+| 6 | 접근 로그 1줄 | 미구현 (P3-5) |
+
+- 어느 단계에서든 예외가 나면 전역 예외 처리(`ErrorWebExceptionHandler`)가 아래 3-2절 형식으로 응답합니다.
+
+## 3. 기존 MSA와의 약속
+
+### 3-1. 공통 응답 형식 (`ApiResponse`)
+
+- 게이트웨이가 직접 만드는 응답은 기존 MSA와 같은 `{"status":"success"|"error","content":...}` 형식입니다.
+- 하위 서비스 응답은 감싸지 않고 그대로 전달합니다.
+
+### 3-2. 오류 응답
+
+- `content` = `{errorCode, errorMessage, extraMessage}` (camelCase). `extraMessage`는 기존 MSA와 같게 오류 문구 또는 `문구 - 추가 정보`이고, 게이트웨이가 처리하지 못한 예외(`9999`)는 예외 원문입니다.
+- 오류 응답 클래스는 공통 라이브러리와 같은 자리에 둡니다: `exception` 패키지(`ErrorInfo`·`DomainException`·`ErrorDto`·전역 예외 처리), `web` 패키지(`ApiResponse`).
+- 코드 표와 반환 조건 = [api.md](api.md) "게이트웨이 오류 응답".
+- 처리 순서
+
+| 예외 | 응답 | 로그 |
+|---|---|---|
+| 게이트웨이가 거절 (인증·권한·정책 등) | 해당 코드·HTTP 상태 | — |
+| 매칭되는 경로 없음 (404) | `1003` | — |
+| 그 밖 4xx (허용되지 않은 메서드·형식 등) | 원래 상태 + `1009` | WARN 한 줄 |
+| 5xx·그 밖 예외 | 500 + `9999`, `extraMessage` = 예외 원문 (기존 MSA와 같음) | ERROR + 스택 |
+
+### 3-3. 로그 한 줄
+
+- 형식: `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` — 기존 MSA와 같습니다.
+- 표준 출력으로만 씁니다 (Loki가 수집, 파일 로그 없음).
+- `[traceId]` 칸은 추적 ID 부여(P3-5) 전까지 비어 있습니다.
+- 레벨은 환경 변수 `LOG_LEVEL`로 정합니다 (없으면 INFO).
+
+### 3-4. CORS
+
+- 기존 MSA와 같은 정책: 모든 경로, GET·POST, 모든 헤더, credentials 허용.
+- 허용 origin 패턴은 공통 라이브러리와 같게 코드에 `*`로 둡니다 (`CorsConfig`). origin 목록 제한 여부는 미결입니다.
+- 게이트웨이 자체 오류 응답에도 CORS 헤더가 붙습니다 → 화면이 오류 내용을 읽을 수 있습니다.
+- 하위 서비스도 CORS 헤더를 붙이면 `Access-Control-Allow-Origin`·`Access-Control-Allow-Credentials`는 게이트웨이 값 하나만 남깁니다.
+
+## 4. 핵심 결정 요약
+
+| 결정 | 내용 |
+|---|---|
+| 실행 방식 | Spring Cloud Gateway Server WebFlux (하위 대기 중 스레드를 붙잡지 않음) |
+| 공통 라이브러리 | starter 미사용, 약속(응답·오류·로그·CORS)은 직접 맞춤 |
+| 오류 코드 | 범용 오류는 starter 값 재사용(`0001`·`0003`·`9999`), 게이트웨이 고유 상황은 `1xxx` |
+| 프레임워크 4xx | 원래 HTTP 상태 + `1009` |
+| 코드 작성 모양 | 기존 MSA와 같음: lombok(`@Data` DTO·`@RequiredArgsConstructor`·`@Slf4j`), 오류 enum·예외는 starter와 같은 이름·모양의 게이트웨이 전용 `ErrorInfo`·`DomainException`. record는 DTO·model에 쓰지 않음. 일부는 ArchUnit 테스트로 강제 |
+| CORS | 전역 웹 필터 + 하위 CORS 헤더 중복 제거 |
+| 접근 로그 | DB 대신 표준 출력 → Loki. 요청 1건 = 1줄, 서버 로그 레벨과 상관없이 항상 출력 |
+| 요청 기록·오류 처리 위치 | 요청 기록 = 접근 로그 필터 1개, 오류 응답·오류 로그 = 전역 예외 처리기 1곳 (하위로 넘기는 요청·관리 API·외부 연동 공통). 기존 MSA의 컨트롤러 AOP·`@RestControllerAdvice`는 두지 않음 (게이트웨이 요청은 컨트롤러를 거치지 않음) |

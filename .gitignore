@@ -1,17 +1,6 @@
 # 개인 작업 규칙 (git·svn 모두 제외)
 CLAUDE.local.md
 
-# 회사 소스 분석 문서 (로컬에만, 개인 GitHub에 올리지 않음)
-docs/ai-context/
-docs/verification/
-docs/proposals/
-docs/adr/
-docs/검증답변_*.md
-docs/reviews/
-
-# 인계 문서 (회사 정보, SVN에만)
-guide/
-
 # 빌드·실행 산출물
 build/
 .gradle/
