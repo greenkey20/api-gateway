@@ -37,7 +37,7 @@
 | Netty | 이벤트 기반 비동기 네트워크 프레임워크 | WebFlux판 게이트웨이의 서버 (Tomcat 대신) | P0 | — | — |
 | Event Loop (이벤트 루프) | 적은 수의 스레드가 여러 요청의 입출력 이벤트를 번갈아 처리하는 구조 | 스레드 수가 CPU 코어 수 수준 → 한 곳의 블로킹이 전체 지연으로 번짐 | P0 | — | — |
 | Blocking (블로킹) | 결과가 올 때까지 스레드가 멈춰 기다리는 호출 | 요청 경로에서 금지 (JDBC·`block()`·동기 I/O) | P0 | — | — |
-| BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 시험에 설치 → 검출 시 시험 실패, 블로킹 재현 검증 | P0 | — | reactor/BlockHound |
+| BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 테스트에 설치 → 검출 시 테스트 실패, 블로킹 재현 검증 | P0 | — | reactor/BlockHound |
 | Backpressure | 받는 쪽이 처리할 수 있는 만큼만 요청해 생산·소비 속도를 맞추는 것 | Reactor 기본 동작. 게이트웨이에서 직접 다루는 곳은 아직 없음 | P1 | — | Reactive Streams 명세 |
 | R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | — | R2DBC 명세 |
 | Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | — | Spring Data R2DBC 문서 |
@@ -94,15 +94,15 @@
 | Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 첫 정책 적재 전 DOWN 후보 (ADR-002 U4) | P1 | — | Kubernetes 문서 |
 | Liveness Probe | 컨테이너가 살아 있는지 쿠버네티스가 확인하는 검사. 실패가 이어지면 컨테이너를 재시작 | `/metrics/health/liveness`. DB·정책 상태는 넣지 않음 [제안] (재시작 반복 방지) | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
 | Startup Probe | 컨테이너 기동이 끝날 때까지 다른 검사를 미루고, 정한 횟수 안에 성공하지 못하면 재시작시키는 검사 | 기존 배포 템플릿은 readiness 경로를 씀 (확인됨(소스)). 게이트웨이 설정은 인프라 소관이라 모름 → U4와 관련 | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
-| Testcontainers | 시험 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 로컬 PostgreSQL 시험 후보 (Docker 가능 여부 미결, ADR-002 U7) | P2 | — | Testcontainers 문서 |
+| Testcontainers | 테스트 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 로컬 PostgreSQL 테스트 후보 (Docker 가능 여부 미결, ADR-002 U7) | P2 | — | Testcontainers 문서 |
 | Thymeleaf | 서버가 HTML을 만들어 보내는 템플릿 엔진 | 1/8까지 내장 관리 화면 | P2 | — | — |
 
-### 빌드·시험
+### 빌드·테스트
 
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
-| ArchUnit | 패키지·클래스 의존 규칙을 단위 시험으로 검사하는 Java 라이브러리 | 패키지 뼈대·의존 방향을 시험으로 강제 (ADR-015, SKEL-010) | P1 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
-| Gradle Toolchain | Gradle을 실행하는 JDK와 별개로 컴파일·시험에 쓸 JDK 버전을 고정하는 기능 | Java 17 고정. 로컬 WSL에 JDK 17을 설치해 자동 감지로 씀 (P2-1) | P2 | — | Gradle 문서 "Toolchains for JVM projects" |
+| ArchUnit | 패키지·클래스 의존 규칙을 단위 테스트로 검사하는 Java 라이브러리 | 패키지 뼈대·의존 방향을 테스트로 강제 (ADR-015, SKEL-010) | P1 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
+| Gradle Toolchain | Gradle을 실행하는 JDK와 별개로 컴파일·테스트에 쓸 JDK 버전을 고정하는 기능 | Java 17 고정. 로컬 WSL에 JDK 17을 설치해 자동 감지로 씀 (P2-1) | P2 | — | Gradle 문서 "Toolchains for JVM projects" |
 
 ## 2. 학습 우선순위
 
@@ -132,7 +132,7 @@
 - 클래스:
 - 메서드:
 - 설정:
-- 시험:
+- 테스트:
 ## 6. 대안과 비교 (Alternatives and Trade-offs)
 ## 7. 실패 시나리오 (Failure Scenarios) — 어떻게 실패하고 어떻게 복구하나
 ## 8. 면접 설명 (Interview Explanation) — 3년 차 서버 개발자 수준 요약
