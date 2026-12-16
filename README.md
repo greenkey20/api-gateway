@@ -90,6 +90,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (DTO·model record 금지, 필드 주입 금지, 서비스·어댑터 필드 final, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 예외·응답 클래스 위치 (예외는 `exception`에만, `exception`·`web` → `commandservice` 금지) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
 | `GatewayErrorResponseTest` | 공통 응답 형식(`ApiResponse`)·칸 이름, 경로 없음 `1003`, 거절 `1002`, `extraMessage` = 오류 문구·`문구 - 추가`(`0001`), 프레임워크 4xx `1009`(원래 상태), 내부 오류 `9999`(`extraMessage` = 예외 원문, starter와 같음), `DomainException` 생성자 4개, 코드로 찾기(`valueOfCode`) |
+| `GatewayErrorLogTest` | 오류 로그 레벨: 4xx 거절·프레임워크 4xx = WARN 한 줄(스택 없음), 5xx = ERROR + 스택, 경로 없음 = 로그 없음, 토큰·쿠키 값 미기록 |
 | `LogFormatTest` | 로그 한 줄 = `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` |
 | `CorsTest` | 사전 요청 허용·거절, 하위 CORS 헤더 중복 없음, 게이트웨이 오류 응답에도 CORS 헤더 (목 하위 서버 사용) |
 

@@ -23,7 +23,8 @@ import reactor.core.publisher.Mono;
  * (starter RestErrorHandler와 같은 규칙: 프레임워크 예외를 DomainException으로 바꿔 한 곳에서 응답을 만듦).
  * Spring Boot 기본 처리기(DefaultErrorWebExceptionHandler)는 ErrorWebExceptionHandler 빈이 없을 때만 만들어지므로
  * (ErrorWebFluxAutoConfiguration의 @ConditionalOnMissingBean) 이 클래스가 그 처리기를 대신함.
- * - DomainException → errorInfo의 코드·문구·상태, extraMessage = 예외 문구("문구" 또는 "문구 - 추가 문구")
+ * - DomainException → errorInfo의 코드·문구·상태, extraMessage = 예외 문구("문구" 또는 "문구 - 추가 문구").
+ *   로그: 4xx(업무 거절) = WARN 1줄 (스택 없음), 5xx = ERROR + 스택. 서버(LOG_LEVEL=ERROR)에서 4xx 거절은 접근 로그로 봄 (ADR-022)
  * - 404 ResponseStatusException(매칭되는 경로 없음) → DomainException(1003)과 같음
  * - 그 밖 4xx ResponseStatusException(405·406·415·400 등) → DomainException(1009)과 같고 상태는 원래 4xx, WARN 1줄 (스택 없음).
  *   프레임워크 사유 문구는 응답에 넣지 않음
@@ -45,11 +46,20 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
             return Mono.error(ex);
         }
 
+        ServerHttpRequest request = exchange.getRequest();
         if (ex instanceof DomainException domainException) {
-            return domainException(response, domainException, domainException.getErrorInfo().getHttpStatus().value());
+            ErrorInfo errorInfo = domainException.getErrorInfo();
+            // 요청 본문·헤더 값(토큰 포함)은 기록하지 않고 메서드·경로·코드만 남김
+            if (errorInfo.getHttpStatus().is5xxServerError()) {
+                log.error("게이트웨이 오류 method={} path={} errorCode={}",
+                        request.getMethod(), request.getPath().value(), errorInfo.getCode(), ex);
+            } else {
+                log.warn("요청 거절 method={} path={} errorCode={}",
+                        request.getMethod(), request.getPath().value(), errorInfo.getCode());
+            }
+            return domainException(response, domainException, errorInfo.getHttpStatus().value());
         }
 
-        ServerHttpRequest request = exchange.getRequest();
         if (ex instanceof ResponseStatusException rse && rse.getStatusCode().is4xxClientError()) {
             int originalStatus = rse.getStatusCode().value();
             if (originalStatus == HttpStatus.NOT_FOUND.value()) {

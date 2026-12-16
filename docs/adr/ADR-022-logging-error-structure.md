@@ -46,7 +46,8 @@
   - 토큰·API 키·요청 본문은 기록하지 않음
 - 오류 응답·오류 로그 = 전역 예외 처리기 1곳
   - 관리 API 입력 오류(`ServerWebInputException` 계열)도 여기서 `0001`·`0003`으로 바꿈 (구현 P4)
-  - `DomainException` 로그 레벨은 별도 결정 (미결)
+  - 처리기 로그 레벨: 4xx(`DomainException` 업무 거절·프레임워크 4xx) = WARN 한 줄(메서드·경로·코드, 스택 없음), 5xx(`DomainException` 5xx·처리하지 못한 예외) = ERROR + 스택, 경로 없음(404) = 로그 없음 (12/16 사용자 선택: A 4xx WARN·5xx ERROR (추천, 선택) / B 전부 ERROR(starter AOP와 같음) / C A + 처리기 logger만 WARN 고정)
+  - 서버(`LOG_LEVEL=ERROR`)에서 4xx 거절은 처리기 WARN이 아니라 접근 로그로 봄. ERROR = 고장만 남김
 - `@RestControllerAdvice`와 컨트롤러·서비스 AOP는 두지 않음
 - mTLS 연결 단계 실패(HTTP 요청 전)는 필터·처리기에 오지 않음 → 기록 위치는 L-4에서 정함
 - 관리 화면(Thymeleaf) 오류를 JSON 대신 오류 페이지로 보일지는 P4 화면 작업에서 정함
@@ -57,10 +58,12 @@
 
 - 요청 종류가 늘어도 기록·오류 처리 위치가 그대로
 - 서버에서 4xx 거절도 접근 로그로 보임
+- 서버 ERROR 로그에 업무 거절이 섞이지 않음 → ERROR = 고장 신호
 
 ### 감수할 것 (Negative)
 
-- 접근 로그 필터(P3-5)가 생기기 전까지 개발 서버에서 4xx 거절이 로그에 보이지 않음
+- 접근 로그 필터(P3-5)가 생기기 전까지 개발 서버(`LOG_LEVEL=ERROR`)에서 4xx 거절이 로그에 보이지 않음 (WARN 억제)
+- starter(AOP가 `DomainException`도 ERROR)와 레벨이 다름
 - 기존 MSA 개발자에게 AOP·`@RestControllerAdvice` 대신 필터·처리기라는 차이를 설명해야 함 (`guide/architecture.md`)
 
 ### 남은 위험 (Risks)
@@ -74,6 +77,7 @@
 | LOG-001 | 거절된 요청 1건 | 접근 로그 1줄에 상태·게이트웨이 오류 코드, 토큰·본문 없음 | 미확인 (P3-5) |
 | LOG-002 | 관리 API 칸 형식 오류 | 400, `0003` | 미확인 (P4) |
 | LOG-003 | `LOG_LEVEL=ERROR` | 접근 로그는 출력됨 | 미확인 (P3-5) |
+| LOG-004 | 처리기 로그 레벨 | 4xx 거절 WARN 1줄·스택 없음, 5xx ERROR + 스택, 404 로그 없음, 토큰·쿠키 값 없음 | 통과 (로컬 `GatewayErrorLogTest` 6건, 12/16) |
 
 ## 7. 다시 검토할 조건
 
