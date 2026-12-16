@@ -1,4 +1,4 @@
-"""issue-start-reminder.py 시험 — 가짜 stdin 으로 Hook 을 실행하고 출력 JSON 을 확인한다.
+"""issue-start-reminder.py 테스트 — 가짜 stdin 으로 Hook 을 실행하고 출력 JSON 을 확인한다.
 
 실행: python3 -I .claude/hooks/test_issue_start_reminder.py
 """

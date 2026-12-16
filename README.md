@@ -21,7 +21,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 | 기능 | 상태 |
 |---|---|
-| 기동 골격 (Netty)·지표/헬스 경로·패키지 의존 규칙 시험 | 구현됨 |
+| 기동 골격 (Netty)·지표/헬스 경로·패키지 의존 규칙 테스트 | 구현됨 |
 | JWT 검증·신원 헤더 교체 | 미구현 |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
 | 사용량 제한·타임아웃·서킷 브레이커 | 미구현 |
@@ -35,7 +35,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 프레임워크 | Spring Boot 3.5.16, Spring Cloud 2025.0.3 (`spring-cloud-starter-gateway-server-webflux`) |
 | 웹 서버 | Reactor Netty (서블릿·Tomcat 없음) |
 | 관측 | Spring Boot Actuator, Micrometer Prometheus |
-| 시험 | JUnit 5, Spring Boot Test, Reactor Test, ArchUnit |
+| 테스트 | JUnit 5, Spring Boot Test, Reactor Test, ArchUnit |
 | 공통 라이브러리 | `tradegene-starter` 사용 안 함 (MVC 전용) |
 
 ## 실행
@@ -45,7 +45,7 @@ cd api_gateway
 ./gradlew bootRun
 ```
 
-- 포트: 8000 (`src/main/resources/application.yml`)
+- 포트: 8000 (`src/main/resources/application.properties`)
 - 지표·헬스 경로 (Actuator 기준 경로 = `/metrics`)
 
 | 경로 | 내용 |
@@ -59,27 +59,27 @@ cd api_gateway
 ## 빌드
 
 ```bash
-./gradlew build            # 시험 포함
-./gradlew build -x test    # 시험 제외
+./gradlew build            # 테스트 포함
+./gradlew build -x test    # 테스트 제외
 ```
 
 - 산출물: `build/libs/api_gateway-1.0.0.jar`
 
-## 시험 실행
+## 테스트 실행
 
 ```bash
 ./gradlew test                                   # 전체
 ./gradlew test --tests '*ApiGatewayBootTest*'    # 하나만
 ```
 
-| 시험 | 확인 내용 |
+| 테스트 | 확인 내용 |
 |---|---|
 | `ApiGatewayBootTest` | Netty로 기동, 서블릿·Tomcat·Spring MVC·`tradegene-starter` 클래스 없음 |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
 | `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
 
-- 시험은 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동)
+- 테스트는 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동)
 
 ## 패키지 구조
 

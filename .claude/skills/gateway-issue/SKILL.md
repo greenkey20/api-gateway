@@ -1,6 +1,6 @@
 ---
 name: gateway-issue
-description: api_gateway GitHub 이슈(greenkey20/api-gateway) 작업을 시작할 때 쓴다. 이슈를 읽고 노션 팀 스페이스 "API Gateway"의 tasks DB에서 해당 작업 행을 찾거나 만들어 목표·배경·계획을 적고, 그날 작업일지에 연결한 뒤, CLAUDE.md 6절 순서(되풀이 확인 → 조사·계획 → 승인 → 구현·시험 → 검토 → 문서)로 진행한다. "이슈 #N 작업하자", 이슈 URL과 함께 작업을 시작하는 요청에 사용.
+description: api_gateway GitHub 이슈(greenkey20/api-gateway) 작업을 시작할 때 쓴다. 이슈를 읽고 노션 팀 스페이스 "API Gateway"의 tasks DB에서 해당 작업 행을 찾거나 만들어 목표·배경·계획을 적고, 그날 작업일지에 연결한 뒤, CLAUDE.md 6절 순서(되풀이 확인 → 조사·계획 → 승인 → 구현·테스트 → 검토 → 문서)로 진행한다. "이슈 #N 작업하자", 이슈 URL과 함께 작업을 시작하는 요청에 사용.
 argument-hint: "<이슈 번호 또는 URL>"
 ---
 
@@ -54,7 +54,7 @@ argument-hint: "<이슈 번호 또는 URL>"
 8. **승인 게이트 (멈춤)** — `/gateway-feature` A 모드 3단계 항목을 보여 주고 멈춘다.
    - 승인되면 `## 계획` 승인 상태 = `결정됨 (YYYY-MM-DD)`, `## 결정` 해당 줄 = 결정됨.
 9. **이후 단계** — `/gateway-feature` A 모드 4~7단계와 같다. 기록 시점은 CLAUDE.local.md 2절 "단계별 기록 시점" 표.
-   - 결정(`type:decision`) 이슈: developer를 부르지 않는다. 결과물 = ADR(`docs/adr/README.md` 규칙)·`docs/ai-context/open-questions.md` 상태·이슈 완료 조건 문구·tasks `## 결정` 줄(요약 + ADR 번호). 시험은 "해당 없음".
+   - 결정(`type:decision`) 이슈: developer를 부르지 않는다. 결과물 = ADR(`docs/adr/README.md` 규칙)·`docs/ai-context/open-questions.md` 상태·이슈 완료 조건 문구·tasks `## 결정` 줄(요약 + ADR 번호). 테스트는 "해당 없음".
    - 작업한 날마다 5단계처럼 그날 작업일지에 연결하고 `진행 경과`를 한두 줄 더한다.
 10. **작업 종료** — 상태 `완료`, `완료일` = 끝난 날(KST 날짜, `date:완료일:start` + `date:완료일:is_datetime = 0`), `## 결과`·`## 남은 일` 갱신, `## 완료 조건`·이슈 체크(실제로 확인한 것만), 그날 작업일지 갱신, CLAUDE.local.md 2절 작업 종료 보고 8항목 + 2줄.
     - `## 남은 일`과 `## 이전 작업에서 넘어온 일`은 체크박스로 두고, 체크 안 된 항목을 남기지 않는다: 끝남 → `[x]` / 다른 작업으로 넘김 → `[x] (→ P?-?로 넘김)` + 받는 작업 본문 맨 위 `## 이전 작업에서 넘어온 일`에 `(이 작업 ID)` 붙여 기록 / 맡을 작업 없음 → tasks 행을 새로 만들자고 묻는다 (CLAUDE.local.md 2절).

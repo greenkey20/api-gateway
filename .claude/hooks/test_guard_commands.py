@@ -1,4 +1,4 @@
-"""guard-commands.py 시험 — 가짜 stdin 으로 Hook 을 실행하고 출력 JSON 을 확인한다 (실제 명령은 돌리지 않음).
+"""guard-commands.py 테스트 — 가짜 stdin 으로 Hook 을 실행하고 출력 JSON 을 확인한다 (실제 명령은 돌리지 않음).
 
 실행: python3 -I .claude/hooks/test_guard_commands.py
 """

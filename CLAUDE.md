@@ -16,7 +16,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 경로 | `/app/api-gateway` (HTTPRoute가 앞부분 제거 + `X-Forwarded-Prefix`) |
 | 패키지 | `com.tradegene.api_gateway` |
 | 버전 | Java 17 · Spring Boot 3.5.16 · Spring Cloud 2025.0.3 |
-| 포트 | dev 8000 (로컬은 `application.yml`) |
+| 포트 | dev 8000 (로컬도 8000, `application.properties`) |
 | 저장 | PostgreSQL (API 목록·권한·정책), Redis (정책 변경 신호·사용량 제한) |
 | 관측 | Prometheus (파드 어노테이션), Loki (표준 출력), Grafana |
 | 화면 | Thymeleaf 내장 관리 화면 (2027-01-08까지), 관리 API(JSON)를 먼저 만듦 |
@@ -40,7 +40,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - `k8s`·helm 값 수정 (템플릿 작성·첫 설치·Jenkins 잡 = 인프라, 이 모듈은 요청 내용만 정리)
   - 운영 트래픽을 게이트웨이로 보내는 것
   - 2027-01-08까지 조회 API 외 연결
-  - 공용 업무 서비스 대상 부하 시험 (부하 시험은 목 서버만)
+  - 공용 업무 서비스 대상 부하 테스트 (부하 테스트는 목 서버만)
   - 기존 경로를 없애는 것 → 기존 경로가 그대로 되돌림 경로
   - 배포 명령(kubectl 상태 변경·helm 설치/변경·Jenkins 빌드)은 `.claude/settings.json`의 PreToolUse Hook이 차단(deny)하고, `git commit`·`git push`·`svn commit`은 확인창(ask)을 띄움 → 규칙의 원천은 이 절과 10-2절, Hook은 강제 장치
 - 공통 규칙 (상위 `tradegene_woori/CLAUDE.md` 1·2·6절 중 이 모듈에 적용되는 것, 2026-12-14 옮김)
@@ -133,7 +133,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 모듈 분리 | command / query | 한 모듈 | 관리 데이터가 작고 본체와 같은 표를 읽음 |
 | 화면 | tradegene-web | Thymeleaf 내장 (2027-01-08까지) | exture 선례, 기존 화면 변경 없음 |
 | 하위 호출 | Feign | WebClient | 비동기 |
-| 커밋 | 시험 통과 시 자동 커밋 | 사용자 지시가 있을 때만 | 신규 모듈, 커밋 = 개발 서버 배포 |
+| 커밋 | 테스트 통과 시 자동 커밋 | 사용자 지시가 있을 때만 | 신규 모듈, 커밋 = 개발 서버 배포 |
 
 - 사용자 승인 상태: (승인일·리비전 기입)
 - 기존 구현 참고 모듈: `bond_market_making_order`·`risk_management` (2026-12-14 사용자 결정)
@@ -147,14 +147,14 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 5. 보안·데이터·동시성·운영 위험을 적음
 6. 넓은 변경·삭제·표준 이탈은 구현 전에 승인받음
 7. 일관된 가장 작은 단위로 구현
-8. 관련 시험을 돌리고 실제 결과를 보고
+8. 관련 테스트를 돌리고 실제 결과를 보고
 9. diff를 다시 보고 의도하지 않은 변경 제거
 10. 문서·작업 기록 갱신 (문서 동기화)
     - 이번 작업으로 바뀐 것을 확인: 구조·동작·API·DB 표·설정·운영 절차·결정
     - 9절 "문서 갱신 트리거" 표에 해당하는 문서만 고침 (모든 문서를 매번 고치지 않음)
     - 같은 설명을 여러 문서에 쓰지 않음 → 9절 "기준 문서"에 쓰고 나머지는 링크
     - 결정이 바뀌면 새 ADR을 쓰고 이전 ADR 상태를 "대체됨 (ADR-xxx)"으로 바꿈 (이전 내용은 지우지 않음)
-    - 예상 결과가 아니라 실제 시험 결과만 적음
+    - 예상 결과가 아니라 실제 테스트 결과만 적음
     - 완료 보고에 "문서: 갱신한 문서·절 목록 또는 없음" 한 줄 (용어집·인계 문서 포함)
 
 - 하위 agent를 쓰는 경우 (나누는 기준·순서·기록은 메인 세션이 맡음)
@@ -163,13 +163,13 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   |---|---|---|
   | 1~5 조사·계획·위험 | architect (읽기만) | 요구·완료 기준·근거·구현 계획·바꿀 파일 |
   | 6 승인 | 사용자 | 승인된 요구·계획·수정 허용 파일 |
-  | 7~8 구현·시험 | developer | 변경 파일·diff·시험 명령과 실제 결과·미검증 |
+  | 7~8 구현·테스트 | developer | 변경 파일·diff·테스트 명령과 실제 결과·미검증 |
   | 9 독립 검토 | reviewer (읽기만, 별도 컨텍스트) | 지적 사항(심각도·근거)·판정 |
   | 10 문서·작업 기록 | 메인 세션 | 노션은 메인 세션만 고침 |
 
-  - reviewer에게는 승인된 요구·계획·실제 diff·시험 자료를 넘김. developer의 자기평가는 넘기지 않음
+  - reviewer에게는 승인된 요구·계획·실제 diff·테스트 자료를 넘김. developer의 자기평가는 넘기지 않음
   - `REQUEST CHANGES` → developer 수정 → 재검토. 같은 작업에서 3회를 넘으면 멈추고 사용자에게 보고
-  - reviewer가 같은 종류의 문제를 두 번째 지적하면 → 지침(CLAUDE.md·Skill) 문장을 늘리지 않고, 그 문제를 잡는 시험·정적 검사(ArchUnit·BlockHound 등) 추가를 다음 작업 후보로 사용자에게 보고
+  - reviewer가 같은 종류의 문제를 두 번째 지적하면 → 지침(CLAUDE.md·Skill) 문장을 늘리지 않고, 그 문제를 잡는 테스트·정적 검사(ArchUnit·BlockHound 등) 추가를 다음 작업 후보로 사용자에게 보고
   - reviewer의 `APPROVE`는 사용자 승인·커밋 승인·배포 승인이 아님
   - 1~2개 파일의 작은 수정은 agent 없이 메인 세션이 직접 함 (사용자가 지정하면 그대로)
   - Skill (명시 호출만, 절차의 원천은 이 절): `/gateway-feature` = 위 표 순서 진행(`design-review` 인자 = 외부 설계안·ADR 초안을 코드 수정 없이 검증) · `/gateway-security-audit` = 3·4·7·8절 기준 읽기 전용 보안 감사. 수동 Acceptance Test = `.claude/skills/<이름>/evals/cases.md`
@@ -181,7 +181,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   | `brainstorming`·`writing-plans` | 요구 확인·계획 초안에 활용 가능. 사용자 확인·승인 게이트를 건너뛰지 않음 |
   | `using-git-worktrees` | 사용하지 않음. 작업 위치가 이 모듈 한 곳으로 제한됨 |
   | `subagent-driven-development` | 일반 자동 분할·병렬 위임은 사용하지 않음. `.claude/agents/`의 architect·developer·reviewer 역할만 따름 |
-  | `test-driven-development` | 승인된 계획·시험 범위 안에서 적용. 시험 추가·실행은 작업 지시·승인 범위에 포함된 경우에만 함 |
+  | `test-driven-development` | 승인된 계획·테스트 범위 안에서 적용. 테스트 추가·실행은 작업 지시·승인 범위에 포함된 경우에만 함 |
   | `requesting-code-review` | 자료·심각도·재검토 방식은 이 절의 reviewer 절차를 따름 |
   | `finishing-a-development-branch` | 자동 커밋·병합·푸시는 하지 않음. 사용자가 명시적으로 지시한 경우에만 수행 |
 
@@ -193,9 +193,9 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 인스턴스 여러 대에서의 상태 공유·동시성
   - 실패·타임아웃·재시도 동작
 
-- 실행하지 않은 빌드·시험·배포·성능 측정을 성공으로 보고하지 않음. 서버에서 확인하지 않은 것은 "서버 미확인"
+- 실행하지 않은 빌드·테스트·배포·성능 측정을 성공으로 보고하지 않음. 서버에서 확인하지 않은 것은 "서버 미확인"
 - 사실 구분 표기 (문서·보고 공통)
-  - 확인됨: 직접 확인. 근거 종류를 붙임 → 확인됨(소스): 소스·설정, 확인됨(실행): 시험·서버 결과
+  - 확인됨: 직접 확인. 근거 종류를 붙임 → 확인됨(소스): 소스·설정, 확인됨(실행): 테스트·서버 결과
   - 보고됨: 사용자 실행 결과·담당자 설명·문서로만 확인, 직접 재현 안 함 → 출처를 함께 적음 (예: 보고됨(12/11 사용자 DevTools)). 확인됨으로 올리려면 직접 다시 확인
   - 결정됨: 사용자 승인을 받은 설계
   - 제안: 승인 전 후보
@@ -207,7 +207,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 - 패키지 뼈대 = 기존 command 모듈 표준 (`com.tradegene.api_gateway.commandservice` 아래)
   - `application/{dto, service, ports/{in, out}}` · `domain/{code, dto, model, service}` · `infrastructure/{config, adapter/{web, proxy, database, messaging/{in, out}, dto}}`
-  - 의존 방향: adapter(web) → UseCase(ports/in) → application service → domain service → Reader/Store 포트(ports/out) → adapter(database·proxy·messaging). domain은 infrastructure에 의존하지 않음 (ArchUnit 시험으로 강제, P2-1 SKEL-010)
+  - 의존 방향: adapter(web) → UseCase(ports/in) → application service → domain service → Reader/Store 포트(ports/out) → adapter(database·proxy·messaging). domain은 infrastructure에 의존하지 않음 (ArchUnit 테스트로 강제, P2-1 SKEL-010)
   - 게이트웨이 필터: `infrastructure/adapter/gateway`
   - 관리 API: `adapter/web`, 하위·사용자 조회 호출: `adapter/proxy`, 저장: `adapter/database`, Redis 신호: `adapter/messaging`
   - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입
@@ -215,9 +215,9 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - [중요] 이벤트 루프에서 블로킹 호출 금지
   - 하위 HTTP 호출은 WebClient, Redis는 reactive 클라이언트
   - JDBC·JPA·`block()`·`Thread.sleep`·동기 파일 I/O를 요청 경로에 두지 않음. 불가피하면 검토된 설계로 `Schedulers.boundedElastic()`에 격리하고 이유를 주석에 적음
-  - 시험에 BlockHound 설치 → 블로킹 검출 시 실패
+  - 테스트에 BlockHound 설치 → 블로킹 검출 시 실패
 - 정책 동기화: Redis Pub/Sub 신호를 놓쳐도 맞도록 주기적 재적재를 함께 둠. 원천은 DB
-- DDL은 팀 `0.etc` 관례를 따름 (칸 NULL·NOT NULL·CHECK·FK 생략, 2026-12-14 사용자 결정). 불변 조건은 애플리케이션 검증과 시험으로 지킴 (DDL은 참고 초안까지, 작성·실행 = 사용자)
+- DDL은 팀 `0.etc` 관례를 따름 (칸 NULL·NOT NULL·CHECK·FK 생략, 2026-12-14 사용자 결정). 불변 조건은 애플리케이션 검증과 테스트로 지킴 (DDL은 참고 초안까지, 작성·실행 = 사용자)
 - 요청 처리는 상태를 두지 않음 (인스턴스 여러 대 기준, 공유 상태는 Redis·DB)
 - 하위 서비스 호출 자동 재시도는 GET만. 주문·변경 요청(POST 등)은 재시도하지 않음
 - 외부 호출은 타임아웃 필수
@@ -238,29 +238,29 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | `1008` | 503 | 정책 미적재·DB 불가로 거절 (게이트웨이 자체 상태) |
 | `9999` | 500 | 게이트웨이 내부 오류 (`extraMessage`에 예외 문구 넣지 않음, starter 값 재사용) |
 
-- 설정 파일 `.yml`. 비밀 값(서명 키·DB 비밀번호)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음
+- 설정 파일 = 팀 관례 `.properties` (`application.properties` = 로컬, `application-dev`·`-prod`·`-test.properties` = 환경별, 2026-12-15 사용자 지적으로 yml에서 바꿈). 빈 패키지용 `package-info.java`는 두지 않음 (폴더는 첫 클래스가 생길 때 만듦). 들여쓰기 공백 4칸. 비밀 값(서명 키·DB 비밀번호)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음
 - 시각: 기록 = 실제 시각, 표시·업무 문자열 = 한국 시각. 컨테이너는 UTC → 모듈 단독으로 JVM 시간대를 바꾸지 않음
-- 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값과 커밋 종류 표시(`feat`·`docs` 등)는 영어 (10-4·10-5절). 주석·시험 이름에 버전·날짜를 적지 않음
+- 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값과 커밋 종류 표시(`feat`·`docs` 등)는 영어 (10-4·10-5절). 주석·테스트 이름에 버전·날짜를 적지 않음
 
-## 8. 빌드·시험
+## 8. 빌드·테스트
 
 ```bash
 cd api_gateway
-./gradlew --offline build          # 시험 포함
-./gradlew test --tests '*<시험 이름>*'
+./gradlew --offline build          # 테스트 포함
+./gradlew test --tests '*<테스트 이름>*'
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
 - `tradegene-starter` jar 선행 빌드 불필요 (starter 미사용)
-- Jenkins는 `build -x test` → 커밋 전 로컬 시험 결과가 유일한 검증
+- Jenkins는 `build -x test` → 커밋 전 로컬 테스트 결과가 유일한 검증
 - 밖으로 나가는 통신 없음: 하위 서비스·사용자 조회는 가짜 서버, `RANDOM_PORT`, Redis·DB는 로컬 대체
 - 형태: `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@AutoConfigureWebTestClient` + `@DynamicPropertySource`
-- 결함은 재현 시험 먼저 (수정 전 실패 확인)
-- 범위: 커밋 전 = 바뀐 부분과 관련 시험, 묶음마다 전체 1회. gradle은 한 번에 하나
-- 보안·실패 경우를 시험에 포함: 토큰 없음·만료·서명 불일치·발급처 불명, 신원 헤더 위조, 사용자 조회 실패·시간 초과, 하위 서비스 장애
-- 시험용 토큰은 시험 안에서 만든 시험 키로 서명 (실제 서명 키 사용 금지)
-- 공용 개발 서버에서 신원 헤더 위조 시험을 하지 않음 → 로컬 시험으로만 확인
-- 시험 뒤 생기는 `logs/`는 지움
+- 결함은 재현 테스트 먼저 (수정 전 실패 확인)
+- 범위: 커밋 전 = 바뀐 부분과 관련 테스트, 묶음마다 전체 1회. gradle은 한 번에 하나
+- 보안·실패 경우를 테스트에 포함: 토큰 없음·만료·서명 불일치·발급처 불명, 신원 헤더 위조, 사용자 조회 실패·시간 초과, 하위 서비스 장애
+- 테스트용 토큰은 테스트 안에서 만든 테스트 키로 서명 (실제 서명 키 사용 금지)
+- 공용 개발 서버에서 신원 헤더 위조 테스트를 하지 않음 → 로컬 테스트로만 확인
+- 테스트 뒤 생기는 `logs/`는 지움
 
 ## 9. 문서
 
@@ -272,15 +272,15 @@ cd api_gateway
 
   | 문서 | 내용 | 원천 | 작성 시점 (WBS) |
   |---|---|---|---|
-  | `README.md` | 개요·업무 배경·주요 기능·스택·실행·빌드·시험 실행·문서 목록 (상세는 다른 문서로 연결) | 이 문서 1·8절 | P2-1 초안, 1/8 마무리 |
+  | `README.md` | 개요·업무 배경·주요 기능·스택·실행·빌드·테스트 실행·문서 목록 (상세는 다른 문서로 연결) | 이 문서 1·8절 | P2-1 초안, 1/8 마무리 |
   | `guide/architecture.md` | 구성·요청 흐름·기존 MSA와의 약속·핵심 결정 요약 | Notion 설계 문서, 이 문서 4절, ADR 결론 | P2-2 |
   | `guide/authentication.md` | 발급처·Claim·검증 순서·신원 헤더 교체(제거·유지)·사용자 조회 | 이 문서 3절, 완료 조건 AUTH | P3-1 ~ P3-5 |
   | `guide/api.md` | 관리 API 규격·요청/응답 예시·오류 코드표·DB 표·DDL·인덱스 | 완료 조건 REG, 이 문서 7절 오류 코드 | P1-2·P1-3, P4-2 |
-  | `guide/configuration.md` | 환경 변수·`application.yml`·정책 설정 값 | helm 요청 내용 | P2-4, P4-6 ~ P4-8 |
+  | `guide/configuration.md` | 환경 변수·`application*.properties`·정책 설정 값 | helm 요청 내용 | P2-4, P4-6 ~ P4-8 |
   | `guide/runbook.md` | 배포(helm·HTTPRoute·Jenkins)·기동·종료·장애 대응·우회·원복·자주 나는 문제 | 적용·운영 가이드 (P6-3) | P2-4 초안, P6-3 완성 |
 
-  - 묶은 것: Database → `api.md`, Deployment·Troubleshooting → `runbook.md`, Testing → 완료 조건(GitHub 이슈, 첫판 = Notion 2.2)·시험 결과 + README 시험 실행 방법, Glossary → `docs/glossary.md` (인계용이 필요하면 회사 소스 내용 없는 사본을 `guide/`에)
-  - 인계 점검표 (1/8 검토 때 새 세션이 문서만 읽고 답하는지 시험)
+  - 묶은 것: Database → `api.md`, Deployment·Troubleshooting → `runbook.md`, Testing → 완료 조건(GitHub 이슈, 첫판 = Notion 2.2)·테스트 결과 + README 테스트 실행 방법, Glossary → `docs/glossary.md` (인계용이 필요하면 회사 소스 내용 없는 사본을 `guide/`에)
+  - 인계 점검표 (1/8 검토 때 새 세션이 문서만 읽고 답하는지 테스트)
 
   | 질문 | 답할 문서 |
   |---|---|
@@ -304,7 +304,7 @@ cd api_gateway
   - 용어집 = `docs/glossary.md` (용어·정의·이 프로젝트에서의 의미·학습 문서), 학습 문서 = `docs/learning/<주제>.md` (정의·존재 이유·작동 원리·적용·관련 코드·대안·실패 시나리오·면접 설명·관련 용어)
   - 갱신 시점
     - 설계·ADR·코드에 새 기술 용어를 처음 쓸 때 → 용어집에 행 추가
-    - 그 개념을 쓰는 코드를 구현한 작업에서 → 학습 문서의 관련 코드(클래스·메서드·설정·시험)와 실패 시나리오를 채움 (작업 완료 조건에 포함)
+    - 그 개념을 쓰는 코드를 구현한 작업에서 → 학습 문서의 관련 코드(클래스·메서드·설정·테스트)와 실패 시나리오를 채움 (작업 완료 조건에 포함)
     - 학습 문서는 설계 판단에 쓰인 개념만 (우선순위 P0 → P1 → P2, `docs/glossary.md` 2절)
   - 작업 완료 보고에 "용어집: 추가·갱신한 용어 또는 없음" 한 줄
   - 정의는 공식 문서 기준으로 쓰고 출처를 붙임. 확인하지 못한 설명은 6절 표기(가정·모름)
@@ -333,15 +333,15 @@ cd api_gateway
 | DB 표·DDL·인덱스 | `guide/api.md` DB 절 + DDL 참고 초안 (작성·실행 = 사용자) |
 | 설정·환경 변수 | `guide/configuration.md` |
 | 배포·기동·장애 대응·우회·원복 | `guide/runbook.md` |
-| 빌드·실행·시험 실행 방법 | `README.md` |
-| 시험 시나리오·완료 조건 | GitHub 이슈 본문의 완료 조건 |
+| 빌드·실행·테스트 실행 방법 | `README.md` |
+| 테스트 시나리오·완료 조건 | GitHub 이슈 본문의 완료 조건 |
 | 작업 완료 | 이슈 체크·보드 상태 + 노션 tasks 행 상태·완료일 + 그날 작업일지 |
 | 새 기술 개념 | `docs/glossary.md` + `docs/learning/` |
 | 기존 시스템 사실을 새로 확인 | `docs/ai-context/` (+ PAT 카드) |
 
 - 기준 문서 (같은 내용은 여기에만 쓰고 나머지는 링크·요약)
   - 결정 근거 = ADR. 노션 tasks "결정" 절 = 한 줄 요약 + ADR 번호, `guide/architecture.md` = 결론 요약, 노션 설계 문서 = 회사용 배경
-  - 완료 조건·시험 시나리오 = GitHub 이슈. 노션 tasks 본문 "완료 조건" = 사본
+  - 완료 조건·테스트 시나리오 = GitHub 이슈. 노션 tasks 본문 "완료 조건" = 사본
   - 일정 = 노션 tasks (계획일·완료일), 진행 상태 = GitHub 프로젝트 보드
   - 기존 시스템 사실 = `docs/ai-context/`. 이 문서 4절 = 요약
   - 사용·운영 방법 = `guide/`
@@ -355,7 +355,7 @@ cd api_gateway
 |---|---|---|
 | 저장소 | 회사 SVN `tradegene_woori/api_gateway` | 개인 GitHub private `greenkey20/api-gateway` |
 | 목적 | 회사 개발 서버 반영·공식 형상 관리 (기준) | 개인 개발 이력·AI 작업 추적·문서 |
-| 추적 범위 | 모듈 소스·빌드 설정·README·인계 문서(`guide/`). `CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더). 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
+| 추적 범위 | 모듈 소스(`src/main`)·빌드 설정·README·인계 문서(`guide/`). `src/test`·`CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`). 테스트는 팀 관례대로 SVN에 올리지 않음 (2026-12-15 사용자 결정) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더), `src/test` 포함. 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
 | 커밋 단위 | 검토·반입 가능한 단위 | 작고 자주 |
 | 브랜치 | 회사 운영 규칙 준수 | `main` + `feature/`·`fix/`·`docs/` 등 (도입 예정) |
 | 배포 | 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터) | 배포와 무관 |
@@ -367,14 +367,14 @@ cd api_gateway
 
 | 작업 | 정책 |
 |---|---|
-| 코드 수정·로컬 시험 | 승인된 계획 범위 안에서 AI가 수행 |
+| 코드 수정·로컬 테스트 | 승인된 계획 범위 안에서 AI가 수행 |
 | 변경 파일·diff 보고, 커밋 메시지 제안 (Git·SVN) | AI가 수행 |
-| Git commit·push·merge | 사용자가 명시적으로 지시한 경우에만 AI가 실행 (지시 범위만, 지시가 없으면 메시지 제안까지). push는 WSL에 GitHub 인증이 없어 Windows Git(`/mnt/c/Program Files/Git/cmd/git.exe`)으로 |
-| SVN commit | 사용자가 명시적으로 지시한 경우에만 |
+| Git commit·push·merge | AI가 커밋 파일 목록·메시지를 먼저 보여 주고 사용자가 확인한 뒤 AI가 실행 (확인 범위만, 2026-12-15 사용자 결정). push는 WSL에 GitHub 인증이 없어 Windows Git(`/mnt/c/Program Files/Git/cmd/git.exe`)으로 |
+| SVN commit | 사용자가 직접 함 (2026-12-15 사용자 결정). AI는 파일 목록·메시지 초안까지 |
 | 서버 배포 (Jenkins·kubectl·helm) | 하지 않음 (2절) |
 
 - 테스트 성공 뒤 AI가 지시 없이 알아서 Git commit하지 않음 → AI의 수정 품질·범위 통제를 먼저 확인하기 위함
-- 지시를 받아 실행할 때도 10-3절 확인(diff·관계없는 파일·비밀 값)을 거치고, 커밋한 파일·해시·push 결과를 보고
+- 확인을 받아 실행할 때도 10-3절 확인(diff·관계없는 파일·비밀 값)을 거치고, 커밋한 파일·해시·push 결과를 보고
 - 상위 `tradegene_woori/CLAUDE.md`의 모듈 목록에 `api_gateway`를 넣는 일은 사용자가 직접 처리 (AI는 그 문서를 읽지 않음)
 
 ### 10-3. 커밋 전 확인
@@ -385,7 +385,7 @@ cd api_gateway
 ### 10-4. SVN 커밋 메시지 (종류만 영어, 내용 한글)
 
 - 첫 줄: `[api_gateway] <type>: 무엇을 (작업 N)` — type은 10-5절 표. 예 `[api_gateway] feat: common JWT 서명·만료 검증 (작업 3)`
-- 본문 `- ` 목록: 종전·지금, 결정 근거, 마지막 줄 `- 시험 : 건수 / 실패 0 (로컬)`
+- 본문 `- ` 목록: 종전·지금, 결정 근거, 마지막 줄 `- 테스트 : 건수 / 실패 0 (로컬)`
 - 끝: `Co-Authored-By:` 줄 (Claude 작업분)
 - GitHub 주소·이슈 번호를 넣지 않음
 - UTF-8 파일로 작성 → `svn commit -F <파일> --encoding UTF-8 <경로>` (콘솔 인코딩으로 메시지가 깨진 선례 있음)
@@ -412,20 +412,20 @@ cd api_gateway
   - common 발급처 토큰 검증 추가
   - 만료(exp) 클레임 검사
   - 형식이 틀린 토큰 거절
-  - 서명 불일치 단위 시험 추가
+  - 서명 불일치 단위 테스트 추가
   ```
 
 - 쓰지 않음: `update`·`fix`·`test`·`수정`·`최종`·`진짜최종`처럼 무엇을 바꿨는지 알 수 없는 메시지
 
 ### 10-6. 넣지 않는 것
 
-- SVN (`svn:ignore`): `.git`, `.gitignore`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
+- SVN (`svn:ignore`): `src/test/` (`src` 폴더의 `svn:ignore`에 `test`), `.git`, `.gitignore`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
 - Git (`.gitignore`): `CLAUDE.local.md`, `docs/ai-context/`·`docs/proposals/`·`docs/verification/`·`docs/검증답변_*.md`, 인계 문서 `guide/`, 빌드 산출물, Jenkinsfile·helm values, 비밀·운영·로컬 설정
 
 ## 11. 완료 기준
 
 - 승인된 요구와 구현이 맞음
-- 관련 시험을 실제로 돌렸고 결과·한계를 적음
+- 관련 테스트를 실제로 돌렸고 결과·한계를 적음
 - 관계없는 파일 변경 없음 (diff 확인)
 - 보안·실패 경우를 검토함
 - 관련 문서·작업 기록 갱신
