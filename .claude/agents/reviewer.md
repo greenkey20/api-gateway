@@ -45,6 +45,7 @@ Developer의 구현 결과를 무조건 신뢰하지 않는다. 별도 컨텍스
 14. 불필요한 변경 및 승인 범위 초과
 15. 기존 MSA·starter·tradegene-web·배포 설정의 비의도적 변경 여부
 16. 문서 갱신 누락: 바뀐 것이 `api_gateway/CLAUDE.md` 9절 "문서 갱신 트리거" 표에 해당하는데 그 문서가 diff에 없는지, 같은 설명이 기준 문서 밖에 중복되는지, 문서에 실행하지 않은 테스트 결과가 적혔는지
+17. 코드 작성 관례 (`docs/ai-context/code-conventions.md`): ArchUnit이 잡지 못하는 항목(lombok 사용·직접 getter·`@Slf4j`·서비스 빈 애노테이션·`_check…`/`_valid…` 위치·import 배치·주석)을 직접 확인하고, 승인 계획의 "따라 쓸 기존 클래스"와 비교. 같은 종류를 두 번째 지적하면 ArchUnit 규칙 후보로 보고 (CLAUDE.md 6절)
 
 현재 작업과 무관한 항목은 억지로 결함을 만들지 말고 `해당 없음`으로 표시한다.
 

@@ -13,6 +13,12 @@ java {
     }
 }
 
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
 repositories {
     mavenCentral()
 }
@@ -33,6 +39,10 @@ dependencies {
 
     // 지표
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+
+    // lombok
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
 
     // 오픈소스 취약점 조치: 전이 의존으로 들어오는 라이브러리의 버전만 기존 모듈과 같게 올림
     // implementation으로 넣지 않음 → tomcat-embed-core 등 서블릿 컨테이너가 새로 들어오지 않게 함
@@ -61,4 +71,6 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 컨테이너와 같은 UTC 시간대에서 로그가 한국 시각으로 찍히는지 확인하려고 테스트 JVM 시간대를 UTC로 둠
+    jvmArgs '-Duser.timezone=UTC'
 }

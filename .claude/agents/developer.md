@@ -31,6 +31,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 - 수정 허용 파일 및 금지 파일
 - 기존 구현 및 인터페이스 계약
 - 테스트 방법과 성공 기준
+- 계획의 "따라 쓸 기존 클래스"를 실제로 열어 확인 (`docs/ai-context/code-conventions.md` 해당 절 포함)
 
 승인된 계획이나 수정 허용 범위가 제공되지 않았다면 구현하지 말고 메인 Agent에 확인을 요청한다.
 
@@ -57,6 +58,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 - gradle은 한 번에 하나만 실행한다. 테스트 뒤 생기는 `logs/`는 지운다.
 - DB 접근 방식 등 미결정 설계를 임의로 확정하지 않는다.
 - 승인 범위 밖의 변경이 필요하면 중단하고 사용자 승인을 요청한다.
+- lombok·DTO·오류 enum·logger 모양은 `code-conventions.md`를 따른다. ArchUnit 관례 규칙이 실패하면 규칙이 아니라 코드를 고친다 (규칙 변경은 승인 사항).
 
 ## 결과물
 
@@ -66,7 +68,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 4. 테스트 코드 및 실제 실행 명령
 5. 테스트별 성공·실패 결과
 6. 미검증 사항 및 알려진 위험
-7. 승인된 계획과 실제 구현의 차이
+7. 승인된 계획과 실제 구현의 차이 (참조한 기존 클래스 파일:줄, 관례와 다르게 쓴 곳과 이유 포함)
 8. 문서 갱신 목록: `api_gateway/CLAUDE.md` 9절 "문서 갱신 트리거" 표에 해당하는 문서·절 (인계 문서 `README.md`·`guide/`, 용어집·학습 문서 포함 — 구현한 개념의 `docs/learning/<주제>.md` 관련 코드(클래스·메서드·설정·테스트)·실패 시나리오, 새 용어는 `docs/glossary.md` 행 추가). 노션·ADR은 고치지 않고 필요 여부만 적음 (메인 세션 몫). 없으면 "없음"
 9. Reviewer에게 전달할 자료:
    - 승인된 요구사항

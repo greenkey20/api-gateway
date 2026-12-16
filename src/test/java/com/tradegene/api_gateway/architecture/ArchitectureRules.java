@@ -2,15 +2,39 @@ package com.tradegene.api_gateway.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.http.HttpStatus;
 
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.fasterxml.jackson.databind.annotation.JsonNaming;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaConstructor;
+import com.tngtech.archunit.core.domain.JavaEnumConstant;
+import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.tngtech.archunit.library.GeneralCodingRules;
 
 /**
- * 패키지 의존 규칙 모음.
+ * 패키지 의존·코드 모양 규칙 모음.
  * 기준 패키지를 인자로 받아 규칙을 만듦 → 본 테스트(ArchitectureTest)은 실제 패키지에,
  * 자체 테스트(ArchitectureRuleSelfTest)은 위반 고정 클래스 패키지에 같은 규칙을 적용함.
  */
@@ -21,6 +45,14 @@ public final class ArchitectureRules {
 
     private static String cs(String base) {
         return base + ".commandservice";
+    }
+
+    private static String ex(String base) {
+        return base + ".exception";
+    }
+
+    private static String web(String base) {
+        return base + ".web";
     }
 
     /** domain → infrastructure 금지. */
@@ -80,13 +112,29 @@ public final class ArchitectureRules {
     }
 
     /**
-     * 기준 패키지 아래 클래스는 기준 패키지 바로 아래(진입점) 또는 commandservice 아래에만 둠.
-     * commandservice 밖에 둔 클래스가 계층 규칙을 빠져나가지 못하게 함.
+     * 기준 패키지 아래 클래스는 기준 패키지 바로 아래(진입점), 공통 예외·응답 패키지(exception·web),
+     * commandservice 아래에만 둠. 그 밖에 둔 클래스가 계층 규칙을 빠져나가지 못하게 함.
      */
-    public static ArchRule classesMustResideInRootOrCommandService(String base) {
+    public static ArchRule classesMustResideInRootSharedOrCommandService(String base) {
         return classes().that().resideInAPackage(base + "..")
-                .should().resideInAnyPackage(base, cs(base) + "..")
-                .because("계층 규칙은 commandservice 아래에만 걸리므로 그 밖에 클래스를 두지 않음 (진입점 제외)");
+                .should().resideInAnyPackage(base, ex(base) + "..", web(base) + "..", cs(base) + "..")
+                .because("계층 규칙은 commandservice 아래에만 걸리므로 그 밖에는 진입점과 "
+                        + "starter와 같은 배치의 공통 예외(exception)·응답(web) 클래스만 둠");
+    }
+
+    /** 공통 예외·응답 패키지(exception·web) → commandservice 의존 금지. */
+    public static ArchRule sharedPackagesMustNotDependOnCommandService(String base) {
+        return noClasses().that().resideInAnyPackage(ex(base) + "..", web(base) + "..")
+                .should().dependOnClassesThat().resideInAPackage(cs(base) + "..")
+                .because("공통 예외·응답 클래스는 모든 계층이 쓰므로 계층 쪽에 의존하지 않음 (starter와 같은 방향)");
+    }
+
+    /** 예외(Throwable 하위) 클래스는 exception 패키지에만 둠. */
+    public static ArchRule throwablesMustResideInExceptionPackage(String base) {
+        return classes().that().resideInAPackage(base + "..")
+                .and().areAssignableTo(Throwable.class)
+                .should().resideInAPackage(ex(base) + "..")
+                .because("팀에서 domain.model은 DB 표·엔티티에 대응하므로 예외는 starter처럼 exception에 둠");
     }
 
     /**
@@ -117,5 +165,257 @@ public final class ArchitectureRules {
                         "org.springframework.web.servlet..",
                         "org.springframework.boot.web.servlet..")
                 .because("WebFlux 전용 모듈임");
+    }
+
+    /**
+     * DTO·model 패키지의 최상위 클래스는 record가 아님 (참고 모듈과 같은 일반 클래스).
+     * 다른 클래스 안에 둔 중첩 값 묶음(record)은 허용하므로 최상위 클래스만 봄.
+     */
+    public static ArchRule dtoAndModelClassesMustNotBeRecords(String base) {
+        String c = cs(base);
+        return classes().that().resideInAnyPackage(
+                        c + ".application.dto..",
+                        c + ".domain.dto..",
+                        c + ".domain.model..",
+                        c + ".infrastructure.adapter.dto..")
+                .and().areTopLevelClasses()
+                .should().notBeAssignableTo(Record.class)
+                .because("DTO·model은 record 대신 일반 클래스로 둠");
+    }
+
+    /**
+     * 필드 주입 금지. ArchUnit GeneralCodingRules의 주입 애노테이션 조건을 기준 패키지 필드에만 적용함
+     * (조건이 보는 애노테이션: Spring @Autowired·@Value, javax·jakarta @Inject·@Resource, Guice @Inject).
+     */
+    public static ArchRule noFieldInjection(String base) {
+        return noFields().that().areDeclaredInClassesThat().resideInAPackage(base + "..")
+                .should(GeneralCodingRules.BE_ANNOTATED_WITH_AN_INJECTION_ANNOTATION)
+                .because("생성자 주입만 씀 (@RequiredArgsConstructor + private final)");
+    }
+
+    /** service·adapter(dto 제외) 클래스의 static 아닌 필드는 final (요청 처리 중 상태를 두지 않음). */
+    public static ArchRule serviceAndAdapterFieldsMustBeFinal(String base) {
+        String c = cs(base);
+        return fields().that().areDeclaredInClassesThat(
+                        resideInAnyPackage(
+                                c + ".application.service..",
+                                c + ".domain.service..",
+                                c + ".infrastructure.adapter..")
+                                .and(not(resideInAPackage(c + ".infrastructure.adapter.dto.."))))
+                .and().areNotStatic()
+                .should().beFinal()
+                .because("주입받은 의존만 필드로 두고 바꾸지 않음 (인스턴스 여러 대·동시 요청에서 상태를 두지 않음)");
+    }
+
+    /** 패키지별 이름 접미사 (adapter.gateway·config·domain.code·domain.model은 정하지 않음). */
+    private static Map<String, String> nameSuffixes(String base) {
+        String c = cs(base);
+        Map<String, String> suffixes = new LinkedHashMap<>();
+        suffixes.put(c + ".application.ports.in", "UseCase");
+        suffixes.put(c + ".application.ports.out", "Reader|Store|Client|Producer");
+        suffixes.put(c + ".application.service", "Service");
+        suffixes.put(c + ".application.dto",
+                "UseCaseInput|UseCaseOutput|ProducerDto|Response|QueryReaderInput|QueryReaderOutput");
+        suffixes.put(c + ".domain.service", "DomainService");
+        suffixes.put(c + ".domain.dto", "DomainServiceInput|DomainServiceOutput");
+        suffixes.put(c + ".infrastructure.adapter.dto", "Request|Response|ConsumerDto");
+        suffixes.put(c + ".infrastructure.adapter.web", "Controller");
+        suffixes.put(c + ".infrastructure.adapter.database", "ReaderImpl|StoreImpl|Repository");
+        suffixes.put(c + ".infrastructure.adapter.proxy", "ClientImpl");
+        suffixes.put(c + ".infrastructure.adapter.messaging.out", "ProducerImpl");
+        suffixes.put(c + ".infrastructure.adapter.messaging.in", "Consumer");
+        return suffixes;
+    }
+
+    /** 이름 규칙 (최상위 클래스만): 패키지마다 정한 접미사로 끝남. */
+    public static ArchRule classNamesMustMatchPackageSuffix(String base) {
+        Map<String, String> suffixes = nameSuffixes(base);
+        String[] packages = suffixes.keySet().stream().map(p -> p + "..").toArray(String[]::new);
+        ArchCondition<JavaClass> condition = new ArchCondition<>("패키지별 이름 접미사로 끝남") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                String pkg = javaClass.getPackageName();
+                String suffix = suffixes.entrySet().stream()
+                        .filter(e -> pkg.equals(e.getKey()) || pkg.startsWith(e.getKey() + "."))
+                        .map(Map.Entry::getValue)
+                        .findFirst()
+                        .orElseThrow();
+                String regex = ".+(" + suffix + ")";
+                boolean ok = Pattern.matches(regex, javaClass.getSimpleName());
+                events.add(new SimpleConditionEvent(javaClass, ok,
+                        javaClass.getName() + " 이름이 " + suffix + " 중 하나로 끝나지 않음"));
+            }
+        };
+        return classes().that().resideInAnyPackage(packages)
+                .and().areTopLevelClasses()
+                .should(condition)
+                .because("이름으로 계층과 역할을 알 수 있게 함 (참고 모듈 command 표준)");
+    }
+
+    /** application.ports 아래 최상위 타입은 인터페이스. */
+    public static ArchRule portsMustBeInterfaces(String base) {
+        return classes().that().resideInAPackage(cs(base) + ".application.ports..")
+                .and().areTopLevelClasses()
+                .should().beInterfaces()
+                .because("포트는 어댑터가 구현할 약속이므로 인터페이스로 둠");
+    }
+
+    /**
+     * exception의 ErrorInfo enum 모양 (starter ErrorInfo와 같게, 의존 없이 직접 정의).
+     * 상수 이름 ERROR_숫자4자리, 생성자 (String code, String message, HttpStatus httpStatus),
+     * getCode·getMessage·getHttpStatus, public static ErrorInfo valueOfCode(String).
+     */
+    public static ArchRule errorInfoMustHaveStarterShape(String base) {
+        ArchCondition<JavaClass> condition = new ArchCondition<>("starter ErrorInfo와 같은 모양") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                String name = javaClass.getName();
+                if (!javaClass.isEnum()) {
+                    events.add(SimpleConditionEvent.violated(javaClass, name + " 가 enum이 아님"));
+                    return;
+                }
+                for (JavaEnumConstant constant : javaClass.getEnumConstants()) {
+                    if (!constant.name().matches("ERROR_\\d{4}")) {
+                        events.add(SimpleConditionEvent.violated(javaClass,
+                                name + " 상수 이름 " + constant.name() + " 가 ERROR_숫자4자리가 아님"));
+                    }
+                }
+                if (javaClass.getConstructors().stream().noneMatch(ArchitectureRules::isErrorInfoConstructor)) {
+                    events.add(SimpleConditionEvent.violated(javaClass,
+                            name + " 에 (String, String, HttpStatus) 생성자가 없음"));
+                }
+                requireGetter(javaClass, events, "getCode", String.class);
+                requireGetter(javaClass, events, "getMessage", String.class);
+                requireGetter(javaClass, events, "getHttpStatus", HttpStatus.class);
+                boolean hasLookup = javaClass.getMethods().stream().anyMatch(m -> m.getName().equals("valueOfCode")
+                        && m.getModifiers().containsAll(List.of(JavaModifier.PUBLIC, JavaModifier.STATIC))
+                        && m.getRawParameterTypes().size() == 1
+                        && m.getRawParameterTypes().get(0).isEquivalentTo(String.class)
+                        && m.getRawReturnType().equals(javaClass));
+                if (!hasLookup) {
+                    events.add(SimpleConditionEvent.violated(javaClass,
+                            name + " 에 public static ErrorInfo valueOfCode(String) 이 없음"));
+                }
+            }
+        };
+        return classes().that().resideInAPackage(ex(base) + "..")
+                .and().haveSimpleName("ErrorInfo")
+                .should(condition)
+                .because("오류 코드 enum은 starter ErrorInfo와 같은 이름·모양으로 둠 (starter 의존은 없음)");
+    }
+
+    /**
+     * exception의 DomainException 모양 (starter DomainException과 같게, 의존 없이 직접 정의).
+     * RuntimeException 직접 상속, 생성자는 정확히 ()·(Throwable)·(ErrorInfo)·(ErrorInfo, String) 4개,
+     * static 아닌 필드는 errorInfo(ErrorInfo) 하나.
+     */
+    public static ArchRule domainExceptionMustHaveStarterShape(String base) {
+        String errorInfoName = ex(base) + ".ErrorInfo";
+        List<List<String>> expectedConstructors = List.of(
+                List.of(),
+                List.of(Throwable.class.getName()),
+                List.of(errorInfoName),
+                List.of(errorInfoName, String.class.getName()));
+        ArchCondition<JavaClass> condition = new ArchCondition<>("starter DomainException과 같은 모양") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                String name = javaClass.getName();
+                boolean directRuntime = javaClass.getRawSuperclass()
+                        .filter(superclass -> superclass.isEquivalentTo(RuntimeException.class))
+                        .isPresent();
+                if (!directRuntime) {
+                    events.add(SimpleConditionEvent.violated(javaClass,
+                            name + " 가 RuntimeException을 직접 상속하지 않음"));
+                }
+                Set<List<String>> actualConstructors = javaClass.getConstructors().stream()
+                        .map(constructor -> constructor.getRawParameterTypes().stream()
+                                .map(JavaClass::getName)
+                                .toList())
+                        .collect(Collectors.toSet());
+                if (!actualConstructors.equals(Set.copyOf(expectedConstructors))) {
+                    events.add(SimpleConditionEvent.violated(javaClass,
+                            name + " 생성자가 ()·(Throwable)·(ErrorInfo)·(ErrorInfo, String) 4개가 아님: "
+                                    + actualConstructors));
+                }
+                List<JavaField> instanceFields = javaClass.getFields().stream()
+                        .filter(field -> !field.getModifiers().contains(JavaModifier.STATIC))
+                        .toList();
+                boolean onlyErrorInfo = instanceFields.size() == 1
+                        && instanceFields.get(0).getName().equals("errorInfo")
+                        && instanceFields.get(0).getRawType().getName().equals(errorInfoName);
+                if (!onlyErrorInfo) {
+                    events.add(SimpleConditionEvent.violated(javaClass,
+                            name + " static 아닌 필드가 errorInfo(ErrorInfo) 하나가 아님: "
+                                    + instanceFields.stream().map(JavaField::getName).toList()));
+                }
+            }
+        };
+        return classes().that().resideInAPackage(ex(base) + "..")
+                .and().haveSimpleName("DomainException")
+                .should(condition)
+                .because("업무 예외는 starter DomainException과 같은 이름·모양으로 둠 (starter 의존은 없음)");
+    }
+
+    /**
+     * enum 생성자는 바이트코드에 이름·순서 인자(String, int)가 앞에 붙을 수 있어
+     * 뒤의 세 인자가 (String, String, HttpStatus)인지로 봄.
+     */
+    private static boolean isErrorInfoConstructor(JavaConstructor constructor) {
+        List<JavaClass> params = constructor.getRawParameterTypes();
+        int n = params.size();
+        if (n != 3 && n != 5) {
+            return false;
+        }
+        return params.get(n - 3).isEquivalentTo(String.class)
+                && params.get(n - 2).isEquivalentTo(String.class)
+                && params.get(n - 1).isEquivalentTo(HttpStatus.class);
+    }
+
+    private static void requireGetter(JavaClass javaClass, ConditionEvents events, String methodName, Class<?> type) {
+        boolean found = javaClass.getMethods().stream().anyMatch((JavaMethod m) -> m.getName().equals(methodName)
+                && m.getRawParameterTypes().isEmpty()
+                && m.getRawReturnType().isEquivalentTo(type));
+        if (!found) {
+            events.add(SimpleConditionEvent.violated(javaClass,
+                    javaClass.getName() + " 에 " + type.getSimpleName() + " " + methodName + "() 가 없음"));
+        }
+    }
+
+    /** adapter.dto·application.dto의 *Request·*Response 최상위 클래스는 @JsonNaming(SnakeCaseStrategy). */
+    public static ArchRule requestResponseMustUseSnakeCase(String base) {
+        String c = cs(base);
+        ArchCondition<JavaClass> condition = new ArchCondition<>("@JsonNaming(SnakeCaseStrategy)가 붙음") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                boolean ok = javaClass.tryGetAnnotationOfType(JsonNaming.class.getName())
+                        .flatMap(annotation -> annotation.get("value"))
+                        .filter(value -> value instanceof JavaClass javaValue
+                                && javaValue.isEquivalentTo(PropertyNamingStrategies.SnakeCaseStrategy.class))
+                        .isPresent();
+                events.add(new SimpleConditionEvent(javaClass, ok,
+                        javaClass.getName() + " 에 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)가 없음"));
+            }
+        };
+        return classes().that().resideInAnyPackage(c + ".infrastructure.adapter.dto..", c + ".application.dto..")
+                .and().areTopLevelClasses()
+                .and(simpleNameEndingWith("Request").or(simpleNameEndingWith("Response")))
+                .should(condition)
+                .because("성공 본문 칸은 snake_case (기존 MSA 약속)");
+    }
+
+    /** ErrorDto에는 @JsonNaming을 붙이지 않음 (오류 칸은 camelCase). */
+    public static ArchRule errorDtoMustNotUseJsonNaming(String base) {
+        return noClasses().that().resideInAPackage(ex(base) + "..")
+                .and().haveSimpleName("ErrorDto")
+                .should().beAnnotatedWith(JsonNaming.class)
+                .because("오류 칸 errorCode·errorMessage·extraMessage는 camelCase (기존 MSA 약속)");
+    }
+
+    /** System.out·System.err·java.util.logging 금지 (로그는 SLF4J로만, 형식은 logback-spring.xml). */
+    public static ArchRule noStandardStreamsOrJavaUtilLogging(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .should(GeneralCodingRules.ACCESS_STANDARD_STREAMS)
+                .orShould(GeneralCodingRules.USE_JAVA_UTIL_LOGGING)
+                .because("로그 한 줄 형식을 지키려고 SLF4J(@Slf4j)만 씀");
     }
 }

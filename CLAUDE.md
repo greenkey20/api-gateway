@@ -1,6 +1,6 @@
 # api_gateway — 개발 Agent 지침
 
-tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모듈 (Spring Cloud Gateway WebFlux판). 기존 MSA 코드를 바꾸지 않고 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리함.
+tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모듈 (Spring Cloud Gateway Server WebFlux). 기존 MSA 코드를 바꾸지 않고 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리함.
 
 - [중요] 상위 폴더의 알고리즘 개발용 문서(`../CLAUDE.md`·그 안에서 가져오는 `bond_algorithm/CLAUDE.md`·다른 모듈 `CLAUDE.md`, 작업 공간 `../../CLAUDE.md`)는 읽지 않음 (2026-12-14 사용자 결정: 이 모듈과 무관). `.claude/settings.local.json`의 `claudeMdExcludes`가 자동 적재를 끄고 `Read` deny가 직접 열람을 막음. 이 모듈에 필요한 공통 규칙은 2절 "공통 규칙"에 옮겨 둠 → 규칙의 기준은 이 문서
 - 알고리즘 개발용 멀티 에이전트 체계(리뷰어 세션·handoff·자동 순환)와 연결하지 않음 (2026-12-11 사용자 결정). 모듈 문서 승인·커밋 판단은 사용자가 직접 함
@@ -76,7 +76,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 1 | 신원·추적 헤더 이름 | `trace_id`·`user_id`·`entity_id`·`portfolio_id`·`employee_number` (snake_case) |
 | 2 | 숫자 헤더 | `user_id`·`entity_id`·`portfolio_id`는 숫자 문자열 (하위 서비스가 숫자 아니면 0으로 읽음) |
 | 3 | 추적 ID | 게이트웨이 UUID 1개를 `trace_id` 요청 헤더·응답 헤더로, 외부 값은 덮어씀 |
-| 4 | 응답 봉투 | `{"status":"success"\|"error","content":…}` |
+| 4 | 공통 응답 형식 (ApiResponse) | `{"status":"success"\|"error","content":…}` |
 | 5 | 오류 칸 | `content = {errorCode, errorMessage, extraMessage}` (camelCase) |
 | 6 | 성공 본문 칸 | snake_case (`@JsonNaming(SnakeCaseStrategy)`) |
 | 7 | CORS | 모든 origin 패턴, GET·POST, 모든 헤더, credentials 허용. 하위 서비스 CORS 헤더와 중복 제거 |
@@ -93,7 +93,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 ### 기존 구현 참고 문서 (ai-context)
 
-- 위치: `docs/ai-context/` (`docs/`는 `svn:ignore` → SVN 커밋·재배포 없음, `docs/ai-context/`는 `.gitignore` → 개인 GitHub에도 올리지 않음)
+- 위치: `docs/ai-context/` (`docs/`는 `svn:ignore` → SVN 커밋·재배포 없음, Git으로 관리)
 - 기능 구현 전 절차
   1. 주제 문서(아래 표)와 `patterns.md`(REUSE·ADAPT·AVOID·INVESTIGATE 판정)를 읽음
   2. 요청 작업과 관련된 기존 구현 패턴을 고름
@@ -112,6 +112,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 인증 (JWT·쿠키·사용자 조회) | `auth.md` |
 | HTTP 헤더·추적 ID·오류 처리 | `http-trace.md` |
 | API 관례 (계층·엔드포인트·DTO) | `api-conventions.md` |
+| Java 작성 관례 (계층별 클래스 모양·lombok·이름) | `code-conventions.md` |
 | PostgreSQL·감사 칸·DDL | `persistence.md` |
 | Redis | `redis.md` |
 | Kafka (게이트웨이 미사용, 참고용) | `kafka.md` |
@@ -127,7 +128,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 | 항목 | 표준 | 이 모듈 | 사유 |
 |---|---|---|---|
-| 실행 방식 | Spring MVC | Spring Cloud Gateway WebFlux판 | 전달·검사 위주, 하위 서비스 대기 중 스레드를 붙잡지 않음 (API별 장애 격리) |
+| 실행 방식 | Spring MVC | Spring Cloud Gateway Server WebFlux | 전달·검사 위주, 하위 서비스 대기 중 스레드를 붙잡지 않음 (API별 장애 격리) |
 | starter | 사용 | 사용 안 함 | MVC 전용 + JPA·Kafka·Feign 자동 설정, starter 커밋 = 재배포. 4절 약속을 직접 맞춤 |
 | DB 접근 | Hibernate JPA | Spring Data R2DBC + `r2dbc-postgresql` + `r2dbc-pool` (ADR-002 채택, 2026-12-14). JPA·JDBC starter 미사용 | WebFlux 이벤트 루프 블로킹 방지. 접속 URL·테이블·트랜잭션 세부는 ADR-002 U2~U12 결정에 따름 |
 | 모듈 분리 | command / query | 한 모듈 | 관리 데이터가 작고 본체와 같은 표를 읽음 |
@@ -208,9 +209,10 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 패키지 뼈대 = 기존 command 모듈 표준 (`com.tradegene.api_gateway.commandservice` 아래)
   - `application/{dto, service, ports/{in, out}}` · `domain/{code, dto, model, service}` · `infrastructure/{config, adapter/{web, proxy, database, messaging/{in, out}, dto}}`
   - 의존 방향: adapter(web) → UseCase(ports/in) → application service → domain service → Reader/Store 포트(ports/out) → adapter(database·proxy·messaging). domain은 infrastructure에 의존하지 않음 (ArchUnit 테스트로 강제, P2-1 SKEL-010)
+  - 공통 예외·응답 클래스 = starter와 같은 배치로 `commandservice` 밖에 둠 (ADR-019): `com.tradegene.api_gateway.exception` = `ErrorInfo`·`DomainException`·`ErrorDto`·전역 예외 처리, `com.tradegene.api_gateway.web` = `ApiResponse`. 팀에서 `domain/model`은 DB 표·엔티티에 대응하므로 예외를 두지 않음. 두 패키지는 `commandservice`에 의존하지 않음 (ArchUnit)
   - 게이트웨이 필터: `infrastructure/adapter/gateway`
   - 관리 API: `adapter/web`, 하위·사용자 조회 호출: `adapter/proxy`, 저장: `adapter/database`, Redis 신호: `adapter/messaging`
-  - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입
+  - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입 → 계층별 클래스 모양(lombok 조합·DTO·오류 enum·logger·주석·import·서비스 빈 애노테이션)은 `docs/ai-context/code-conventions.md`, 기계로 확인하는 항목은 ArchUnit (ADR-018)
 - 인증·라우팅·정책 관리·관측은 서로 다른 필터·서비스로 나눔
 - [중요] 이벤트 루프에서 블로킹 호출 금지
   - 하위 HTTP 호출은 WebClient, Redis는 reactive 클라이언트
@@ -222,7 +224,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 하위 서비스 호출 자동 재시도는 GET만. 주문·변경 요청(POST 등)은 재시도하지 않음
 - 외부 호출은 타임아웃 필수
 - 로그: MDC 대신 메시지에 `trace_id`를 넣거나 Reactor context-propagation 사용. 접근 로그 전용 logger만 INFO
-- 오류 코드: 4자리 숫자 코드, starter `ErrorInfo`에 추가하지 않음. 범용 오류(필수 누락·입력값 오류·시스템 오류)는 starter 값을 같은 뜻으로 재사용, 게이트웨이 고유 상황은 1xxx (ADR-014). `extraMessage`에 내부 예외 문구를 넣지 않음. 코드 표의 기준 = `guide/api.md` 오류 코드 절 (코드를 더하거나 바꾸면 그 표와 ADR을 고침)
+- 오류 코드: 4자리 숫자 코드, starter `ErrorInfo`에 추가하지 않음. 범용 오류(필수 누락·입력값 오류·시스템 오류)는 starter 값을 같은 뜻으로 재사용, 게이트웨이 고유 상황은 1xxx (ADR-014). `extraMessage` = starter와 같게 예외 문구 (`DomainException`은 `문구 - 추가`, 처리하지 못한 예외는 원문, ADR-019·020). 코드 표의 기준 = `guide/api.md` 오류 코드 절 (코드를 더하거나 바꾸면 그 표와 ADR을 고침)
 
 - 설정 파일 = 팀 관례 `.properties` (`application.properties` = 로컬, `application-dev`·`-prod`·`-test.properties` = 환경별, 2026-12-15 사용자 지적으로 yml에서 바꿈). 빈 패키지용 `package-info.java`는 두지 않음 (폴더는 첫 클래스가 생길 때 만듦). 들여쓰기 공백 4칸. 비밀 값(서명 키·DB 비밀번호)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음
 - 시각: 기록 = 실제 시각, 표시·업무 문자열 = 한국 시각. 컨테이너는 UTC → 모듈 단독으로 JVM 시간대를 바꾸지 않음
@@ -238,6 +240,7 @@ cd api_gateway
 ```
 
 - `tradegene-starter` jar 선행 빌드 불필요 (starter 미사용)
+- WSL에는 Gradle 오프라인 캐시가 없음 → Windows에서 `gradlew.bat --offline` (WSL에서는 `cmd.exe /c "gradlew.bat --offline build"`). 테스트 JVM은 UTC (`build.gradle`, 컨테이너와 같은 시간대에서 로그 KST 확인)
 - Jenkins는 `build -x test` → 커밋 전 로컬 테스트 결과가 유일한 검증
 - 밖으로 나가는 통신 없음: 하위 서비스·사용자 조회는 가짜 서버, `RANDOM_PORT`, Redis·DB는 로컬 대체
 - 형태: `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@AutoConfigureWebTestClient` + `@DynamicPropertySource`
@@ -250,11 +253,11 @@ cd api_gateway
 
 ## 9. 문서
 
-- 모듈 폴더 안 문서 커밋 = 재배포 → SVN에 올리는 문서는 README·인계 문서(`guide/`)만. `CLAUDE.md`는 Git으로만 관리 (`svn:ignore`, 10절). 그 밖의 문서는 `docs/`에 둠 (`svn:ignore`라 커밋·재배포 없음)
+- 모듈 폴더 안 문서 커밋 = 재배포 → SVN에는 문서를 올리지 않음 (2026-12-16 사용자 결정: 팀은 SVN에 소스만 올림, 기존 서비스에 README 관례 없음, 회사용 인계 문서는 추후 팀 노션 등에 만듦). `README.md`·인계 문서(`guide/`)·`CLAUDE.md`·`docs/`는 Git으로만 관리 (`svn:ignore`, 10절)
 - [중요] 인계 문서 (제3자용, 2026-12-11 사용자 결정)
   - 목적: 프로젝트가 끝난 뒤 소스를 인계받는 회사 개발자가 문서만 보고 아래 질문에 답할 수 있게 함
-  - 위치: README = 모듈 폴더, 나머지 = `guide/`. SVN에 올림, `.gitignore` (회사 정보 → 개인 GitHub 제외)
-  - 커밋: 문서만 따로 커밋하지 않고 코드 커밋에 함께 넣음 (문서 커밋 = 재배포)
+  - 위치: README = 모듈 폴더, 나머지 = `guide/` (둘 다 Git만, SVN 제외)
+  - 커밋: 해당 코드와 같은 작업의 Git 커밋에 넣음
 
   | 문서 | 내용 | 원천 | 작성 시점 (WBS) |
   |---|---|---|---|
@@ -265,7 +268,7 @@ cd api_gateway
   | `guide/configuration.md` | 환경 변수·`application*.properties`·정책 설정 값 | helm 요청 내용 | P2-4, P4-6 ~ P4-8 |
   | `guide/runbook.md` | 배포(helm·HTTPRoute·Jenkins)·기동·종료·장애 대응·우회·원복·자주 나는 문제 | 적용·운영 가이드 (P6-3) | P2-4 초안, P6-3 완성 |
 
-  - 묶은 것: Database → `api.md`, Deployment·Troubleshooting → `runbook.md`, Testing → 완료 조건(GitHub 이슈, 첫판 = Notion 2.2)·테스트 결과 + README 테스트 실행 방법, Glossary → `docs/glossary.md` (인계용이 필요하면 회사 소스 내용 없는 사본을 `guide/`에)
+  - 묶은 것: Database → `api.md`, Deployment·Troubleshooting → `runbook.md`, Testing → 완료 조건(GitHub 이슈, 처음 작성 = Notion 2.2)·테스트 결과 + README 테스트 실행 방법, Glossary → `docs/glossary.md` (인계용이 필요하면 회사 소스 내용 없는 사본을 `guide/`에)
   - 인계 점검표 (1/8 검토 때 새 세션이 문서만 읽고 답하는지 테스트)
 
   | 질문 | 답할 문서 |
@@ -283,9 +286,8 @@ cd api_gateway
     - 비밀 값·IP를 적지 않음 → 환경 변수 이름만
     - 원천 순위: 인계 문서 = 구현·운영 기준, Notion 설계 문서 = 설계 배경 (링크). Notion은 인계자가 못 볼 수 있어 핵심 결정은 architecture에 요약
   - 작업 완료 보고에 "인계 문서: 갱신한 문서·절 또는 없음" 한 줄
-- `docs/ai-context/`는 회사 소스 분석이라 `.gitignore`로 개인 GitHub에서도 뺌
-- `docs/verification/`은 ai-context 검증 질문지·정답 기준 → 검증받는 세션은 열지 않음 (`.gitignore`)
-- `docs/proposals/`는 첫 제안·분석 기록 (회사 자료, `.gitignore`)
+- `docs/verification/`은 ai-context 검증 질문지·정답 기준 → 검증받는 세션은 열지 않음
+- `docs/proposals/`는 첫 제안·분석 기록
 - 용어집·학습 문서
   - 용어집 = `docs/glossary.md` (용어·정의·이 프로젝트에서의 의미·학습 문서), 학습 문서 = `docs/learning/<주제>.md` (정의·존재 이유·작동 원리·적용·관련 코드·대안·실패 시나리오·면접 설명·관련 용어)
   - 갱신 시점
@@ -294,17 +296,17 @@ cd api_gateway
     - 학습 문서는 설계 판단에 쓰인 개념만 (우선순위 P0 → P1 → P2, `docs/glossary.md` 2절)
   - 작업 완료 보고에 "용어집: 추가·갱신한 용어 또는 없음" 한 줄
   - 정의는 공식 문서 기준으로 쓰고 출처를 붙임. 확인하지 못한 설명은 6절 표기(가정·모름)
-  - GitHub에 올라가는 문서 → 회사 소스 경로·고객사 설정·구체적 보안 약점을 쓰지 않음
+  - GitHub에 올라가는 문서(`docs/` 전체·`guide/`·README) → 비밀 값(서명 키·토큰·비밀번호)·IP·고객사 운영 설정을 쓰지 않음 (커밋 전 검사)
 
 | 문서 | 위치 |
 |---|---|
 | 기존 구현 참고 (주제별, 최신) | `docs/ai-context/` |
-| 설계 검토·보안 감사 보고서 | `docs/reviews/` (`.gitignore`) |
+| 설계 검토·보안 감사 보고서 | `docs/reviews/` |
 | 용어집·학습 문서 | `docs/glossary.md`·`docs/learning/` |
-| 설계 결정 기록 (ADR) | `docs/adr/` (`.gitignore`) |
+| 설계 결정 기록 (ADR) | `docs/adr/` |
 | (대체됨) 첫 패턴 분석 기록 | `docs/proposals/api_gateway_existing_patterns.md` |
 | 설계·결정 기록·작업 기록 | 작성자 관리 문서 |
-| 인계 문서 (README 외, SVN) | `guide/` (`.gitignore`) |
+| 인계 문서 | `guide/` |
 | 적용·운영 가이드 | `guide/runbook.md` |
 
 - 결정·동작·확인된 사실·운영 절차가 바뀌면 해당 문서를 함께 고침 (6절 사실 구분 표기)
@@ -313,7 +315,7 @@ cd api_gateway
 | 바뀐 것 | 갱신 문서 |
 |---|---|
 | 구성·요청 흐름 | `guide/architecture.md` + ADR(새 결정이면) + 노션 설계 문서(사용자 확인 뒤) |
-| 기술적 결정 | ADR (`docs/adr/`) + 노션 tasks 해당 행 "결정" 절 1줄 (요약·ADR 번호만) |
+| 기술적 결정 | ADR (`docs/adr/`) + 노션 결정 기록(ADR) DB 행 (ADR을 만들거나 상태·내용이 바뀐 그날 반영, 관련 tasks 연결, GitHub 언급 없이) + 노션 tasks 해당 행 "결정" 절 1줄 (요약·ADR 번호만) |
 | 관리 API·오류 코드 | `guide/api.md` (+ README 기능 목록이 바뀌면) |
 | JWT·인증·신원 헤더 정책 | `guide/authentication.md` + ADR(결정이면) + 용어집(새 용어면). 규칙이 바뀌면 이 문서 3절 (사용자 확인 뒤) |
 | DB 표·DDL·인덱스 | `guide/api.md` DB 절 + DDL 참고 초안 (작성·실행 = 사용자) |
@@ -326,7 +328,7 @@ cd api_gateway
 | 기존 시스템 사실을 새로 확인 | `docs/ai-context/` (+ PAT 카드) |
 
 - 기준 문서 (같은 내용은 여기에만 쓰고 나머지는 링크·요약)
-  - 결정 근거 = ADR. 노션 tasks "결정" 절 = 한 줄 요약 + ADR 번호, `guide/architecture.md` = 결론 요약, 노션 설계 문서 = 회사용 배경
+  - 결정 근거 = ADR. 노션 결정 기록(ADR) DB = ADR 사본 (`docs/adr/`와 같은 목록·상태를 늘 유지), 노션 tasks "결정" 절 = 한 줄 요약 + ADR 번호, `guide/architecture.md` = 결론 요약, 노션 설계 문서 = 회사용 배경
   - 완료 조건·테스트 시나리오 = GitHub 이슈. 노션 tasks 본문 "완료 조건" = 사본
   - 일정 = 노션 tasks (계획일·완료일), 진행 상태 = GitHub 프로젝트 보드
   - 기존 시스템 사실 = `docs/ai-context/`. 이 문서 4절 = 요약
@@ -341,12 +343,11 @@ cd api_gateway
 |---|---|---|
 | 저장소 | 회사 SVN `tradegene_woori/api_gateway` | 개인 GitHub private `greenkey20/api-gateway` |
 | 목적 | 회사 개발 서버 반영·공식 형상 관리 (기준) | 개인 개발 이력·AI 작업 추적·문서 |
-| 추적 범위 | 모듈 소스(`src/main`)·빌드 설정·README·인계 문서(`guide/`). `src/test`·`CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`). 테스트는 팀 관례대로 SVN에 올리지 않음 (2026-12-15 사용자 결정) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더), `src/test` 포함. 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
+| 추적 범위 | 모듈 소스(`src/main`)·빌드 설정. `src/test`·`README.md`·`guide/`·`CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`). 테스트는 팀 관례대로 SVN에 올리지 않음 (2026-12-15 사용자 결정) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더), `src/test` 포함. 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
 | 커밋 단위 | 검토·반입 가능한 단위 | 작고 자주 |
 | 브랜치 | 회사 운영 규칙 준수 | `main` + `feature/`·`fix/`·`docs/` 등 (도입 예정) |
 | 배포 | 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터) | 배포와 무관 |
 
-- 개인 GitHub에 회사 소스 원본·회사 소스 분석·고객사 설정을 올리지 않음 → 신규 코드와 독립적으로 쓴 설계·학습 문서만 (`docs/ai-context/`·`docs/proposals/`·`docs/verification/`은 `.gitignore`)
 - 두 저장소 모두 서명 키·토큰·비밀번호·고객 데이터·운영 설정을 넣지 않음 (private 저장소여도 같음)
 
 ### 10-2. AI 권한
@@ -405,8 +406,8 @@ cd api_gateway
 
 ### 10-6. 넣지 않는 것
 
-- SVN (`svn:ignore`): `src/test/` (`src` 폴더의 `svn:ignore`에 `test`), `.git`, `.gitignore`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
-- Git (`.gitignore`): `CLAUDE.local.md`, `docs/ai-context/`·`docs/proposals/`·`docs/verification/`·`docs/검증답변_*.md`, 인계 문서 `guide/`, 빌드 산출물, Jenkinsfile·helm values, 비밀·운영·로컬 설정
+- SVN (`svn:ignore`): `src/test/` (`src` 폴더의 `svn:ignore`에 `test`), `.git`, `.gitignore`, `README.md`, `guide/`, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `docs/`, `build/`, `logs/`, 로컬 설정, 서명 키·토큰·비밀번호·고객 데이터·운영 설정
+- Git (`.gitignore`): `CLAUDE.local.md`, 빌드 산출물, Jenkinsfile·helm values, 비밀·운영·로컬 설정
 
 ## 11. 완료 기준
 
