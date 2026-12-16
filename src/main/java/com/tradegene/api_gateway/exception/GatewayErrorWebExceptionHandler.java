@@ -1,0 +1,104 @@
+package com.tradegene.api_gateway.exception;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tradegene.api_gateway.web.ApiResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
+import org.springframework.core.annotation.Order;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+/**
+ * 게이트웨이 전역 예외 처리: 게이트웨이가 직접 만드는 오류를 기존 MSA 공통 응답 형식(ApiResponse)의 오류 응답으로 바꿈
+ * (starter RestErrorHandler와 같은 규칙: 프레임워크 예외를 DomainException으로 바꿔 한 곳에서 응답을 만듦).
+ * Spring Boot 기본 처리기(DefaultErrorWebExceptionHandler)는 ErrorWebExceptionHandler 빈이 없을 때만 만들어지므로
+ * (ErrorWebFluxAutoConfiguration의 @ConditionalOnMissingBean) 이 클래스가 그 처리기를 대신함.
+ * - DomainException → errorInfo의 코드·문구·상태, extraMessage = 예외 문구("문구" 또는 "문구 - 추가 문구")
+ * - 404 ResponseStatusException(매칭되는 경로 없음) → DomainException(1003)과 같음
+ * - 그 밖 4xx ResponseStatusException(405·406·415·400 등) → DomainException(1009)과 같고 상태는 원래 4xx, WARN 1줄 (스택 없음).
+ *   프레임워크 사유 문구는 응답에 넣지 않음
+ * - 5xx ResponseStatusException과 그 밖 예외 → 500·9999, extraMessage = 예외 문구 ex.getMessage() (starter RestErrorHandler.exception과 같음), ERROR 로그 (예외 포함)
+ * 하위 서비스가 돌려준 응답은 예외가 아니므로 여기를 거치지 않고 그대로 전달됨.
+ */
+@Slf4j
+@Component
+@Order(-2)
+@RequiredArgsConstructor
+public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler {
+
+    private final ObjectMapper objectMapper;
+
+    @Override
+    public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
+        ServerHttpResponse response = exchange.getResponse();
+        if (response.isCommitted()) {
+            return Mono.error(ex);
+        }
+
+        if (ex instanceof DomainException domainException) {
+            return domainException(response, domainException, domainException.getErrorInfo().getHttpStatus().value());
+        }
+
+        ServerHttpRequest request = exchange.getRequest();
+        if (ex instanceof ResponseStatusException rse && rse.getStatusCode().is4xxClientError()) {
+            int originalStatus = rse.getStatusCode().value();
+            if (originalStatus == HttpStatus.NOT_FOUND.value()) {
+                return domainException(response, new DomainException(ErrorInfo.ERROR_1003), originalStatus);
+            }
+            // 요청 본문·헤더 값은 기록하지 않음. 프레임워크가 거절한 요청이라 스택 없이 한 줄만 남김
+            log.warn("요청 거절 method={} path={} status={}", request.getMethod(), request.getPath().value(), originalStatus);
+            // 1009는 ErrorInfo의 상태(대표값 400) 대신 원래 4xx 상태로 응답함
+            return domainException(response, new DomainException(ErrorInfo.ERROR_1009), originalStatus);
+        }
+
+        // 요청 본문·헤더 값(토큰 포함)은 기록하지 않고 메서드·경로만 남김
+        log.error("게이트웨이 내부 오류 method={} path={}", request.getMethod(), request.getPath().value(), ex);
+        return exception(response, ex);
+    }
+
+    private Mono<Void> domainException(ServerHttpResponse response, DomainException ex, int status) {
+        ErrorDto errorMessage = new ErrorDto();
+        errorMessage.setErrorCode(ex.getErrorInfo().getCode());
+        errorMessage.setErrorMessage(ex.getErrorInfo().getMessage());
+        errorMessage.setExtraMessage(ex.getMessage());
+
+        return writeError(response, status, errorMessage);
+    }
+
+    /** 처리하지 않은 예외 = 9999. starter RestErrorHandler.exception과 같게 extraMessage = 예외 문구 (없으면 null). */
+    private Mono<Void> exception(ServerHttpResponse response, Throwable ex) {
+        ErrorInfo errorInfo = ErrorInfo.ERROR_9999;
+
+        ErrorDto errorMessage = new ErrorDto();
+        errorMessage.setErrorCode(errorInfo.getCode());
+        errorMessage.setErrorMessage(errorInfo.getMessage());
+        errorMessage.setExtraMessage(ex.getMessage());
+
+        return writeError(response, errorInfo.getHttpStatus().value(), errorMessage);
+    }
+
+    private Mono<Void> writeError(ServerHttpResponse response, int status, ErrorDto errorMessage) {
+        byte[] body;
+        try {
+            body = objectMapper.writeValueAsBytes(ApiResponse.error(errorMessage));
+        } catch (JsonProcessingException e) {
+            return Mono.error(e);
+        }
+
+        response.setStatusCode(HttpStatusCode.valueOf(status));
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        response.getHeaders().setContentLength(body.length);
+        DataBuffer buffer = response.bufferFactory().wrap(body);
+        return response.writeWith(Mono.just(buffer));
+    }
+}

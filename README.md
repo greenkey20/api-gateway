@@ -1,6 +1,6 @@
 # api_gateway
 
-tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모듈 (Spring Cloud Gateway WebFlux판).
+tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모듈 (Spring Cloud Gateway Server WebFlux).
 
 ## 개요
 
@@ -22,6 +22,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 기능 | 상태 |
 |---|---|
 | 기동 골격 (Netty)·지표/헬스 경로·패키지 의존 규칙 테스트 | 구현됨 |
+| 공통 약속: 공통 응답 형식(`ApiResponse`)·오류 코드·로그 한 줄 형식·CORS | 구현됨 |
 | JWT 검증·신원 헤더 교체 | 미구현 |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
 | 사용량 제한·타임아웃·서킷 브레이커 | 미구현 |
@@ -35,6 +36,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 프레임워크 | Spring Boot 3.5.16, Spring Cloud 2025.0.3 (`spring-cloud-starter-gateway-server-webflux`) |
 | 웹 서버 | Reactor Netty (서블릿·Tomcat 없음) |
 | 관측 | Spring Boot Actuator, Micrometer Prometheus |
+| 코드 생성 | Lombok (기존 MSA와 같게 `compileOnly`·`annotationProcessor`, 버전은 Spring Boot 관리) |
 | 테스트 | JUnit 5, Spring Boot Test, Reactor Test, ArchUnit |
 | 공통 라이브러리 | `tradegene-starter` 사용 안 함 (MVC 전용) |
 
@@ -72,14 +74,26 @@ cd api_gateway
 ./gradlew test --tests '*ApiGatewayBootTest*'    # 하나만
 ```
 
+- 업무 PC(WSL)에서는 WSL 쪽 Gradle 캐시가 비어 있어 `--offline` 실행이 안 됨 → 캐시가 있는 Windows Gradle로 실행함
+
+```bash
+cmd.exe /c "gradlew.bat --offline test"
+cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
+```
+
+- 테스트 JVM 시간대는 컨테이너와 같은 UTC로 고정함 (`build.gradle`) → 로그가 한국 시각으로 찍히는지 UTC에서 확인
+
 | 테스트 | 확인 내용 |
 |---|---|
 | `ApiGatewayBootTest` | Netty로 기동, 서블릿·Tomcat·Spring MVC·`tradegene-starter` 클래스 없음 |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
-| `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등) |
+| `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (DTO·model record 금지, 필드 주입 금지, 서비스·어댑터 필드 final, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 예외·응답 클래스 위치 (예외는 `exception`에만, `exception`·`web` → `commandservice` 금지) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
+| `GatewayErrorResponseTest` | 공통 응답 형식(`ApiResponse`)·칸 이름, 경로 없음 `1003`, 거절 `1002`, `extraMessage` = 오류 문구·`문구 - 추가`(`0001`), 프레임워크 4xx `1009`(원래 상태), 내부 오류 `9999`(`extraMessage` = 예외 원문, starter와 같음), `DomainException` 생성자 4개, 코드로 찾기(`valueOfCode`) |
+| `LogFormatTest` | 로그 한 줄 = `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` |
+| `CorsTest` | 사전 요청 허용·거절, 하위 CORS 헤더 중복 없음, 게이트웨이 오류 응답에도 CORS 헤더 (목 하위 서버 사용) |
 
-- 테스트는 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동)
+- 테스트는 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동, 하위 서비스는 테스트 안에서 띄운 목 서버)
 
 ## 패키지 구조
 
@@ -94,12 +108,13 @@ com.tradegene.api_gateway
 
 - 의존 방향: adapter(web·gateway) → ports.in → application service → domain service → ports.out ← adapter(database·proxy·messaging)
 - 규칙은 `src/test/java/com/tradegene/api_gateway/architecture/ArchitectureRules.java`에 있고 `ArchitectureTest`가 강제함
+- 계층별 클래스 모양(lombok 조합·DTO·오류 enum·logger)은 기존 MSA(`bond_market_making_order`·`risk_management`)와 같게 씀
 
 ## 문서
 
 | 문서 | 내용 |
 |---|---|
-| `guide/architecture.md` | 구성·요청 흐름·기존 MSA와의 약속 (작성 예정) |
+| `guide/architecture.md` | 구성·요청 흐름·기존 MSA와의 약속 |
 | `guide/authentication.md` | JWT 발급처·검증·신원 헤더 (작성 예정) |
 | `guide/api.md` | 관리 API·오류 코드·DB 표 |
 | `guide/configuration.md` | 환경 변수·설정 값 (작성 예정) |

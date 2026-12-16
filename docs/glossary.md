@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|
 | API Gateway | 클라이언트 요청이 들어오는 공통 입구. 인증·라우팅·정책을 한곳에서 처리 | 기존 서비스 코드를 바꾸지 않고 앞에 세우는 모듈 (`/app/api-gateway`) | P0 | `docs/learning/api-gateway.md` | microservices.io "API Gateway" 패턴, Microsoft .NET 마이크로서비스 가이드 |
 | Reverse Proxy | 클라이언트를 대신해 뒤쪽 서버로 요청을 전달하고 응답을 돌려주는 서버 | 게이트웨이의 기본 통신 구조. 하위 서비스 응답 본문은 바꾸지 않고 전달 | P0 | — | — |
-| Spring Cloud Gateway | 경로(route)·조건(predicate)·필터로 요청을 검사·전달하는 스프링 게이트웨이 라이브러리. WebFlux판과 Server MVC판이 있음 | WebFlux판 사용 (ADR-001) | P0 | — | Spring Cloud Gateway 공식 문서 |
+| Spring Cloud Gateway | 경로(route)·조건(predicate)·필터로 요청을 검사·전달하는 스프링 게이트웨이 라이브러리. Server WebFlux와 Server MVC가 있음 | Server WebFlux 사용 (ADR-001) | P0 | — | Spring Cloud Gateway 공식 문서 |
 | JWT | 서명된 JSON 클레임 묶음 (헤더·본문·서명). 서버는 서명·만료로 위조 여부를 확인 | 발급처 2곳의 토큰을 게이트웨이가 검증 (알고리즘·클레임 구조가 다름) | P0 | — | RFC 7519 |
 | Authentication (인증) | 요청한 사람이 누구인지 확인하는 것 | JWT 서명·만료·발급처 검증 | P0 | — | — |
 | Authorization (인가) | 확인된 사용자가 무엇을 할 수 있는지 판단하는 것 | API별 허용 역할 검사 (업무 데이터 소유 확인은 서비스 책임) | P0 | — | — |
@@ -22,6 +22,8 @@
 | Fail open | 확인할 수 없으면 허용하는 원칙 (fail closed의 반대) | 신원 확인이 아닌 보호 장치에만: 사용량 제한 Redis 장애 시 통과 (ADR-013, 1/8까지) | P1 | — | — |
 | 409 Conflict | 요청이 대상 자원의 현재 상태와 충돌해 처리할 수 없음을 뜻하는 HTTP 상태 코드 | 관리 API 중복 등록 거절 = 409·`1007` (ADR-014). 기존 MSA에는 선례가 없음 | P2 | — | RFC 9110 15.5.10 |
 | CSRF (Cross-Site Request Forgery) | 다른 사이트가 사용자 브라우저에 저장된 쿠키를 실어 요청을 보내게 하는 공격 | 관리 API 자격 증명·관리 경로 CORS를 정할 때 고려 (ADR-010) | P1 | — | OWASP CSRF |
+| CORS (Cross-Origin Resource Sharing) | 브라우저가 다른 출처(scheme·host·port)의 서버 응답을 읽어도 되는지 서버가 응답 헤더(`Access-Control-Allow-*`)로 알려 주는 규칙 | 기존 MSA와 같은 정책을 게이트웨이 전역 웹 필터로 적용, 하위 CORS 헤더는 게이트웨이 값 하나만 남김 (ADR-016, P2-2). origin 제한은 미결 (Q16) | P1 | `docs/learning/cors.md` | MDN "Cross-Origin Resource Sharing (CORS)" |
+| Preflight (사전 요청) | 실제 요청 전에 브라우저가 `OPTIONS` 메서드로 허용 메서드·헤더를 묻는 요청 | 게이트웨이가 하위로 보내지 않고 바로 응답. 허용 안 된 메서드(예 DELETE)는 403 | P1 | `docs/learning/cors.md` | MDN "Preflight request" |
 | SameSite 쿠키 속성 | 다른 사이트에서 시작된 요청에 쿠키를 실을지 정하는 속성 (Strict·Lax·None) | 게이트웨이 관리 쿠키 = Strict (ADR-010) | P1 | — | MDN Set-Cookie |
 | Host-only Cookie | Domain 속성 없이 설정해 발급한 호스트에만 보내지는 쿠키 | 발급처가 다른 쿠키 두 개가 같은 경로에 함께 실릴 수 있는 이유 → 출처 우선순위 결정 (ADR-011) | P2 | — | RFC 6265 |
 | RBAC | 역할(role)에 권한을 주고 사용자는 역할로 권한을 받는 방식 | API 권한을 기존 역할로 지정 | P1 | — | — |
@@ -34,11 +36,13 @@
 |---|---|---|---|---|---|
 | WebFlux | 스프링의 논블로킹 웹 프레임워크 (Reactor 기반) | 게이트웨이 실행 방식 (ADR-001) | P0 | — | Spring Framework 문서 |
 | Reactor (Mono·Flux) | 리액티브 스트림 구현. Mono = 0~1개, Flux = 0~N개 결과를 나중에 받는 타입 | 모든 요청 처리·하위 호출·Redis 호출의 반환형 | P0 | — | Project Reactor 문서 |
-| Netty | 이벤트 기반 비동기 네트워크 프레임워크 | WebFlux판 게이트웨이의 서버 (Tomcat 대신) | P0 | — | — |
+| Netty | 이벤트 기반 비동기 네트워크 프레임워크 | WebFlux 게이트웨이의 서버 (Tomcat 대신) | P0 | — | — |
 | Event Loop (이벤트 루프) | 적은 수의 스레드가 여러 요청의 입출력 이벤트를 번갈아 처리하는 구조 | 스레드 수가 CPU 코어 수 수준 → 한 곳의 블로킹이 전체 지연으로 번짐 | P0 | — | — |
 | Blocking (블로킹) | 결과가 올 때까지 스레드가 멈춰 기다리는 호출 | 요청 경로에서 금지 (JDBC·`block()`·동기 I/O) | P0 | — | — |
 | BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 테스트에 설치 → 검출 시 테스트 실패, 블로킹 재현 검증 | P0 | — | reactor/BlockHound |
 | Backpressure | 받는 쪽이 처리할 수 있는 만큼만 요청해 생산·소비 속도를 맞추는 것 | Reactor 기본 동작. 게이트웨이에서 직접 다루는 곳은 아직 없음 | P1 | — | Reactive Streams 명세 |
+| `ErrorWebExceptionHandler` (전역 예외 처리) | WebFlux에서 처리되지 않은 예외를 받아 응답을 만드는 전역 처리기. `@Order`가 작을수록 먼저 동작 (Spring Boot 기본 처리기는 -1) | `@Order(-2)` 처리기가 모든 예외를 공통 응답 형식(`ApiResponse`)으로 바꿈 (P2-2, ADR-017) | P1 | — | Spring Boot 문서 "Error Handling — WebFlux" |
+| 공통 응답 형식 (`ApiResponse`) | 기존 MSA가 모든 응답을 감싸는 JSON 모양 `{"status":"success"\|"error","content":…}` | 게이트웨이가 직접 만드는 응답(거절·관리 API)에만 씀. 하위 서비스 응답은 감싸지 않음 (PAT-001) | P0 | — | 기존 starter 소스 (확인됨(소스)) |
 | R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | — | R2DBC 명세 |
 | Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | — | Spring Data R2DBC 문서 |
 | Reactive Transaction (`TransactionalOperator`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (ADR-002, PAT-014) | P1 | — | Spring Framework 문서 |
@@ -54,7 +58,7 @@
 | Atomicity·Lua Script (Redis) | 여러 명령을 한 번에 실행해 중간에 다른 요청이 끼지 않게 하는 것. Redis는 Lua 스크립트를 원자적으로 실행 | 여러 인스턴스가 같은 카운터를 동시에 고칠 때 정확성 | P0 | — | Redis 문서 |
 | Timeout | 정한 시간 안에 응답이 없으면 기다리기를 그만두는 것 | 모든 하위 호출·사용자 조회에 필수 | P1 | — | — |
 | Circuit Breaker (서킷 브레이커) | 하위 서비스 실패가 기준을 넘으면 잠시 호출을 멈추고 바로 실패 응답하는 장치 (CLOSED·OPEN·HALF_OPEN) | API별 장애 격리 정책 | P1 | — | Resilience4j 문서 |
-| Bulkhead | 자원(스레드·연결)을 구역별로 나눠 한 구역의 고장이 다른 구역으로 번지지 않게 하는 것 | 비교 대상 (WebFlux판은 스레드 풀 고갈 위험이 작음, ADR-001) | P1 | — | — |
+| Bulkhead | 자원(스레드·연결)을 구역별로 나눠 한 구역의 고장이 다른 구역으로 번지지 않게 하는 것 | 비교 대상 (WebFlux는 스레드 풀 고갈 위험이 작음, ADR-001) | P1 | — | — |
 | 관찰 모드 | 규칙을 적용하지 않고 세기·기록만 하는 단계 | 사용량 제한 기준값 근거 수집, 운영 단계 전환 | P1 | — | — |
 | Request Coalescing (요청 묶기) | 같은 키의 동시 조회를 하나로 묶어 원천 호출을 1회로 줄이는 것 | 같은 사용자 동시 요청의 사용자 조회 1회 (P3-4에서 결정) | P1 | — | — |
 
@@ -103,6 +107,12 @@
 |---|---|---|---|---|---|
 | ArchUnit | 패키지·클래스 의존 규칙을 단위 테스트로 검사하는 Java 라이브러리 | 패키지 뼈대·의존 방향을 테스트로 강제 (ADR-015, SKEL-010) | P1 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
 | Gradle Toolchain | Gradle을 실행하는 JDK와 별개로 컴파일·테스트에 쓸 JDK 버전을 고정하는 기능 | Java 17 고정. 로컬 WSL에 JDK 17을 설치해 자동 감지로 씀 (P2-1) | P2 | — | Gradle 문서 "Toolchains for JVM projects" |
+| Lombok | 애노테이션을 보고 컴파일 때 getter·생성자·logger 코드를 만들어 주는 라이브러리 | 기존 MSA와 같게 DTO `@Data`, 주입 `@RequiredArgsConstructor`, logger `@Slf4j` (PAT-030, ADR-018) | P1 | — | Project Lombok 문서 |
+| 애노테이션 처리기 (annotation processor) | 컴파일 중에 애노테이션을 읽어 코드를 만들거나 검사하는 javac 확장 | lombok이 이 방식으로 동작 → `build.gradle`에 `annotationProcessor` 선언 | P2 | — | Java `javax.annotation.processing` API 문서 |
+| 애노테이션 보존 정책 (Retention) | 애노테이션이 소스·클래스 파일·실행 시점 중 어디까지 남는지 (`SOURCE`·`CLASS`·`RUNTIME`) | lombok 애노테이션은 `SOURCE`라 ArchUnit이 못 봄 → reviewer가 확인 (ADR-018) | P2 | — | Java `java.lang.annotation.RetentionPolicy` 문서 |
+| Java record | 칸·생성자·접근자·`equals`를 한 줄로 선언하는 불변 데이터 클래스 (Java 16+) | DTO·model 패키지에서 금지, 다른 클래스 안의 작은 값 묶음만 허용 (ADR-018) | P2 | — | JEP 395 |
+| 생성자 주입 / 필드 주입 | 의존 객체를 생성자 인자로 받는 방식 / 필드에 `@Autowired`·`@Value`로 바로 넣는 방식 | 생성자 주입만 (`private final`), 필드 주입은 ArchUnit으로 금지 (ADR-018) | P1 | — | Spring Framework 문서 "Dependency Injection" |
+| ArchCondition | ArchUnit 기본 문법으로 못 쓰는 검사를 직접 정의하는 조건 객체 | `ErrorInfo` enum 모양·`@JsonNaming` 검사 (ADR-018) | P2 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
 
 ## 2. 학습 우선순위
 
