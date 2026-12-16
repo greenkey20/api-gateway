@@ -11,7 +11,7 @@
 
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
-| API Gateway | 클라이언트 요청이 들어오는 공통 입구. 인증·라우팅·정책을 한곳에서 처리 | 기존 서비스 코드를 바꾸지 않고 앞에 세우는 모듈 (`/app/api-gateway`) | P0 | — | — |
+| API Gateway | 클라이언트 요청이 들어오는 공통 입구. 인증·라우팅·정책을 한곳에서 처리 | 기존 서비스 코드를 바꾸지 않고 앞에 세우는 모듈 (`/app/api-gateway`) | P0 | `docs/learning/api-gateway.md` | microservices.io "API Gateway" 패턴, Microsoft .NET 마이크로서비스 가이드 |
 | Reverse Proxy | 클라이언트를 대신해 뒤쪽 서버로 요청을 전달하고 응답을 돌려주는 서버 | 게이트웨이의 기본 통신 구조. 하위 서비스 응답 본문은 바꾸지 않고 전달 | P0 | — | — |
 | Spring Cloud Gateway | 경로(route)·조건(predicate)·필터로 요청을 검사·전달하는 스프링 게이트웨이 라이브러리. WebFlux판과 Server MVC판이 있음 | WebFlux판 사용 (ADR-001) | P0 | — | Spring Cloud Gateway 공식 문서 |
 | JWT | 서명된 JSON 클레임 묶음 (헤더·본문·서명). 서버는 서명·만료로 위조 여부를 확인 | 발급처 2곳의 토큰을 게이트웨이가 검증 (알고리즘·클레임 구조가 다름) | P0 | — | RFC 7519 |
