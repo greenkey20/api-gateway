@@ -26,6 +26,7 @@ repositories {
 ext {
     set('springCloudVersion', "2025.0.3")
     set('archunitVersion', "1.5.1")
+    set('blockhoundVersion', "1.0.19.RELEASE")
     // 오픈소스 취약점 조치: Spring Boot 버전 관리가 tomcat 라이브러리 버전을 정하므로 속성으로 올림
     // (constraints로는 Boot 관리 버전 10.1.55가 이김). 지금 들어오는 tomcat 라이브러리는 tomcat-embed-el뿐
     // 이 속성은 버전을 강제로 고정함 → Spring Boot를 올릴 때 Boot 관리 버전이 이보다 높으면 이 줄을 지움
@@ -56,6 +57,9 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'io.projectreactor:reactor-test'
     testImplementation "com.tngtech.archunit:archunit-junit5:${archunitVersion}"
+    // 이벤트 루프 블로킹 검출. junit-platform 모듈이 테스트 시작 때 BlockHound를 자동 설치함
+    testImplementation "io.projectreactor.tools:blockhound:${blockhoundVersion}"
+    testImplementation "io.projectreactor.tools:blockhound-junit-platform:${blockhoundVersion}"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -73,4 +77,6 @@ tasks.named('test') {
     useJUnitPlatform()
     // 컨테이너와 같은 UTC 시간대에서 로그가 한국 시각으로 찍히는지 확인하려고 테스트 JVM 시간대를 UTC로 둠
     jvmArgs '-Duser.timezone=UTC'
+    // BlockHound는 JDK 13+에서 native 메서드를 다시 정의하려면 이 옵션이 필요함 (BlockHound README "JDK13+ support")
+    jvmArgs '-XX:+AllowRedefinitionToAddDeleteMethods'
 }

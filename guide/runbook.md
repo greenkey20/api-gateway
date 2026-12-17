@@ -37,7 +37,17 @@
 | `/metrics/health/liveness` | 200 |
 | `/metrics/prometheus` | 200, 지표에 `application="api-gateway"` 태그 |
 
-- 개발 서버에서는 경로 앞에 `/app/api-gateway`를 붙여 호출합니다 (예 `/app/api-gateway/metrics/health/readiness`).
+- 확인함 (2026-12-17): 개발 서버 게이트웨이 전용 주소(인프라가 알려 준 NodePort, 기존 화면 주소와 다름)로 호출 → readiness·liveness 200, 지표에 `application="api-gateway"` 있음
+- 개발 서버 주소 = 인프라 담당자가 알려 준 게이트웨이 주소 (문서에 IP를 적지 않음). 그 주소로 오는 요청은 모두 게이트웨이가 받음 → 경로 앞에 `/app/api-gateway`를 붙이지 않음
+
+  ```powershell
+  curl.exe -i "http://게이트웨이주소/metrics/health/readiness"
+  curl.exe -i "http://게이트웨이주소/metrics/health/liveness"
+  curl.exe -s "http://게이트웨이주소/metrics/prometheus" | Select-String 'application="api-gateway"' | Select-Object -First 1
+  ```
+
+- 그 밖의 경로가 404 `{"errorCode":"1003","errorMessage":"API를 찾을 수 없습니다."}`이면 정상 = 등록된 라우트가 없는 경로에 대한 게이트웨이 응답
+- 기존 화면 주소의 `/app/api-gateway/...`는 게이트웨이로 가지 않음 (307 → `/sign-in`, 화면(web)이 받음)
 - PowerShell에서는 `curl` 대신 `curl.exe`를 씁니다. 화면을 공유할 때는 주소의 IP를 가립니다.
 - 기존 배포 템플릿의 검사 설정 (rule-query 기준, 게이트웨이 템플릿도 같게 요청)
 
