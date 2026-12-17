@@ -1,0 +1,72 @@
+# 운영 가이드 (초안)
+
+- 상태: 초안. 개발 서버 첫 배포 전에 쓴 문서이며, 서버에서 확인한 내용은 "확인함"으로 따로 표시합니다. 표시가 없는 절차는 서버 미확인입니다.
+- 설정 값·환경 변수는 [configuration.md](configuration.md), 구성은 [architecture.md](architecture.md)를 봅니다.
+- 이 문서에는 서버 주소·IP·비밀 값을 적지 않습니다.
+
+## 1. 배포 구성
+
+| 항목 | 값 | 누가 만듦 |
+|---|---|---|
+| SVN 경로 | `tradegene_woori/api_gateway` | 개발 |
+| 빌드 정의 | 모듈 폴더의 `Jenkinsfile`·`Dockerfile` | 개발 |
+| Jenkins 잡 | 모듈마다 1개 | 인프라 |
+| 이미지 | `<레지스트리>/<저장소>/api_gateway_woori:latest` (`Jenkinsfile`의 `BASE_NAME` + `SITE`) | Jenkins |
+| 배포 이름·서비스 이름 | `api-gateway` (`BASE_NAME`의 `_`를 `-`로) | 인프라 (helm 템플릿) |
+| 경로 | `/app/api-gateway` (HTTPRoute가 앞부분을 떼고 `X-Forwarded-Prefix`로 알려 줌) | 인프라 (helm 템플릿) |
+| 포트 | 8000 | 개발 (설정) · 인프라 (values) |
+| 복제 수 (개발 서버) | 1 | 인프라 (values) |
+| namespace | 기존 MSA와 같음 (하위 호출 주소 `http://<서비스명>:8000` 전제) | 인프라 |
+
+- helm 템플릿·값 파일과 첫 설치, Jenkins 잡 생성은 인프라 담당 업무입니다. 개발 쪽은 요청 내용만 정리합니다.
+
+## 2. 배포 흐름
+
+1. 로컬에서 테스트를 돌립니다 (`README.md` "테스트 실행"). Jenkins는 테스트를 건너뛰고 빌드하므로(`build -x test`) 커밋 전 로컬 테스트가 유일한 검증입니다.
+2. SVN에 커밋합니다. Jenkins 잡이 생긴 뒤부터는 커밋하면 개발 서버에 자동 배포됩니다.
+3. Jenkins가 처리합니다: 빌드 → 이미지 빌드·push → `rollout restart deploy api-gateway`.
+4. 쿠버네티스가 새 파드를 띄우고 검사(아래 3절)를 통과하면 요청을 보냅니다.
+
+- 문서(`README.md`·`guide/`·`docs/`)와 테스트(`src/test`)는 SVN에 올리지 않습니다 (`svn:ignore`) → 문서만 고쳐서는 재배포되지 않습니다.
+
+## 3. 기동 확인
+
+| 경로 (게이트웨이 기준) | 기대 결과 |
+|---|---|
+| `/metrics/health/readiness` | 200, `{"status":"UP"}` |
+| `/metrics/health/liveness` | 200 |
+| `/metrics/prometheus` | 200, 지표에 `application="api-gateway"` 태그 |
+
+- 개발 서버에서는 경로 앞에 `/app/api-gateway`를 붙여 호출합니다 (예 `/app/api-gateway/metrics/health/readiness`).
+- PowerShell에서는 `curl` 대신 `curl.exe`를 씁니다. 화면을 공유할 때는 주소의 IP를 가립니다.
+- 기존 배포 템플릿의 검사 설정 (rule-query 기준, 게이트웨이 템플릿도 같게 요청)
+
+| 검사 | 경로 | 시작 대기 | 주기 | 실패 허용 |
+|---|---|---|---|---|
+| startup | readiness | 20초 | 10초 | 10회 |
+| readiness | readiness | 5초 | 5초 | 10회 |
+| liveness | liveness | 30초 | 15초 | 3회 |
+
+- Grafana에서 `application="api-gateway"`로 지표가 들어오는지 봅니다 (Prometheus는 파드 어노테이션으로 수집 대상을 찾음).
+
+## 4. 원복
+
+- 게이트웨이는 기존 경로를 대신하지 않습니다. 화면·외부 호출은 지금도 기존 경로로 바로 갑니다 → 게이트웨이가 멈춰도 기존 서비스에는 영향이 없습니다.
+- 새 버전이 기동하지 않을 때
+  1. 직전 정상 리비전으로 되돌리는 SVN 커밋을 합니다 (되돌림 커밋도 자동 배포됨).
+  2. 급하면 인프라에 직전 이미지·배포로 되돌려 달라고 요청합니다 (개발 쪽은 kubectl·helm을 쓰지 않음).
+- 게이트웨이로 트래픽을 보내기 시작한 뒤의 우회·전환 절차: 작성 예정 (적용·운영 가이드).
+
+## 5. 자주 나는 문제
+
+| 증상 | 원인 | 조치 |
+|---|---|---|
+| Jenkins `Modify starter` 단계에서 실패 | 기존 모듈 `Jenkinsfile`을 그대로 복사함. 게이트웨이는 `tradegene-starter`를 쓰지 않아 `build.gradle`에 바꿀 경로가 없음 | 게이트웨이 `Jenkinsfile`에는 그 단계가 없음. 다시 복사하지 않음 |
+| 이미지 빌드에서 jar를 찾지 못함 | `Dockerfile`의 jar 이름이 `build/libs/api_gateway-1.0.0.jar`와 다름 | `settings.gradle` 이름·`build.gradle` 버전을 바꾸면 `Dockerfile`도 같이 고침 |
+| 파드가 `Pending`에 머묾 | 기존 배포 템플릿은 같은 앱 파드를 한 노드에 두 개 이상 두지 않음 (Pod Anti-Affinity, 필수 조건) → 복제 수가 노드 수보다 많음 | 복제 수를 줄이거나 노드를 늘리도록 인프라에 요청 |
+| 하위 서비스 호출 실패 (`http://<서비스명>:8000`) | 게이트웨이가 기존 MSA와 다른 namespace에 설치됨 | 같은 namespace로 설치를 요청 |
+| 서버 로그에 경고가 안 보임 | 배포 템플릿이 `LOG_LEVEL=ERROR`를 넣음 | 정상. 4xx 거절은 접근 로그로 봄 |
+
+## 6. 장애 대응
+
+- Redis·DB 장애, 하위 서비스 장애 때의 동작과 대응: 작성 예정 (해당 기능 구현 때).

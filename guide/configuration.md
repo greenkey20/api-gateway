@@ -1,0 +1,61 @@
+# 설정
+
+- 값을 바꾸는 절차(배포·재기동)는 [runbook.md](runbook.md), 설계 배경은 [architecture.md](architecture.md)를 봅니다.
+- 이 문서에는 비밀 값·IP를 적지 않습니다. 환경 변수 이름만 적습니다.
+
+## 1. 설정 파일
+
+| 파일 | 쓰는 곳 | 선택 방법 |
+|---|---|---|
+| `application.properties` | 로컬 실행 (`bootRun`)·프로필 없이 기동 | 기본 |
+| `application-dev.properties` | 회사 개발 서버 | `SPRING_PROFILES_ACTIVE=dev` |
+| `application-test.properties` | 테스트 서버 | `SPRING_PROFILES_ACTIVE=test` |
+| `application-prod.properties` | 운영 | `SPRING_PROFILES_ACTIVE=prod` |
+| `logback-spring.xml` | 로그 형식 (모든 프로필 공통) | — |
+
+- 네 `application*.properties`는 지금 내용이 같습니다 (애플리케이션 이름·지표 경로·포트·CORS 헤더 중복 제거).
+- 테스트 코드(`src/test`)는 `application.properties`를 읽고, 필요한 값만 테스트 안에서 덮어씁니다 (예 `CorsTest`의 `@DynamicPropertySource`).
+
+## 2. 환경 변수
+
+### 2-1. 게이트웨이가 읽는 값
+
+| 이름 | 뜻 | 없을 때 | 근거 |
+|---|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | 설정 파일 선택 (`dev`·`test`·`prod`) | `application.properties`만 씀 | Spring Boot 기본 동작 |
+| `LOG_LEVEL` | 루트 로그 레벨 | `INFO` | `logback-spring.xml` `root level="${LOG_LEVEL:-INFO}"` |
+
+- 개발 서버 배포 템플릿은 `LOG_LEVEL=ERROR`를 넣습니다 (기존 MSA와 같음) → 서버에서는 WARN 이하가 보이지 않습니다. 4xx 거절은 접근 로그(작성 예정)로 봅니다.
+
+### 2-2. 배포 템플릿이 넣지만 아직 읽지 않는 값
+
+- 기존 MSA 배포 템플릿을 그대로 복사하면 아래 값이 함께 들어옵니다. 지금 게이트웨이 코드는 이 값을 읽지 않으므로 있어도 없어도 기동에 영향이 없습니다.
+
+| 이름 | 쓰게 될 곳 |
+|---|---|
+| `DB_URL`·`DB_USER`·`DB_PASSWORD` | API 목록·권한·정책 저장 (R2DBC, 작성 예정) |
+| `REDIS_HOST`·`REDIS_PORT` | 정책 변경 신호·사용량 제한 (작성 예정) |
+| `KAFKA_SERVERS` | 쓰지 않음 (게이트웨이는 Kafka 미사용) |
+| `SQL_LOG_LEVEL`·`KAFKA_LOG_LEVEL`·`IO_LOG_LEVEL` | 쓰지 않음 |
+
+## 2-3. JWT 서명 키
+
+- 기존 common·auth와 같이 환경 변수가 아니라 설정 파일에 값으로 둡니다 (ADR-023). 키 줄만 별도 설정 파일로 나누고 프로필 설정 파일이 `spring.config.import`로 읽습니다.
+- 발급처(common·auth)마다 설정 키를 따로 둡니다. 값이 같아도 나눠 둡니다.
+- 키를 바꿀 때는 common·auth·게이트웨이 세 모듈의 값을 함께 바꿔 배포해야 합니다. 하나라도 어긋나면 그 발급처 토큰을 모두 거절합니다.
+- 설정 키 이름·파일 이름: 작성 예정 (JWT 검증 구현 때).
+
+## 3. 고정 값
+
+| 항목 | 값 | 위치 |
+|---|---|---|
+| 애플리케이션 이름 | `api-gateway` (지표 태그 `application`) | `spring.application.name` |
+| 포트 | 8000 | `server.port` |
+| 지표·헬스 기준 경로 | `/metrics` (노출 = `prometheus`·`health`만) | `management.endpoints.web.*` |
+| 검사 경로 | `/metrics/health/readiness`·`/metrics/health/liveness` | `management.endpoint.health.probes.enabled=true` |
+| 하위 CORS 헤더 중복 제거 | `Access-Control-Allow-Origin`·`Access-Control-Allow-Credentials`, 먼저 붙은 값(게이트웨이 값)만 남김 | `spring.cloud.gateway.server.webflux.default-filters[0]` |
+| CORS 허용 값 | 모든 origin 패턴·GET·POST·모든 헤더·credentials | 코드 `CorsConfig` (설정 파일 아님) |
+
+## 4. 정책 설정 값
+
+- API별 사용량 제한·타임아웃·서킷 브레이커 값은 설정 파일이 아니라 관리 API로 DB에 저장합니다 (작성 예정, [api.md](api.md)).

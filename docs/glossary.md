@@ -94,6 +94,8 @@
 | URLRewrite·X-Forwarded-Prefix | 앞단이 경로 앞부분을 떼고 전달하면서 뗀 경로를 헤더로 알려 주는 방식 | 내장 관리 화면 링크 경로 유지 | P2 | — | — |
 | Helm | 쿠버네티스 배포 설정을 템플릿·값 파일로 관리하는 도구 | 게이트웨이 템플릿·값 추가는 인프라에 요청 | P2 | — | — |
 | Harbor | 컨테이너 이미지·Helm 차트(OCI)를 보관하는 사설 레지스트리 | 빌드된 배포 차트를 보관하는 곳 (인프라 소관) | P2 | — | Harbor 공식 문서 |
+| Pod Anti-Affinity | 조건에 맞는 다른 파드가 있는 노드에는 새 파드를 두지 않도록 하는 배치 규칙. `required…`면 지킬 수 없을 때 파드가 뜨지 않음 | 기존 배포 템플릿이 같은 앱 파드를 노드마다 1개로 제한 → 게이트웨이 복제 수는 노드 수 이하 | P2 | — | Kubernetes 문서 "Assigning Pods to Nodes" |
+| Kubernetes Secret | 비밀번호·키 같은 작은 비밀 값을 파드 밖에 두고 환경 변수·파일로 넣어 주는 쿠버네티스 객체 | 기존 템플릿은 DB 접속에만 선택적으로 씀. 서명 키에는 쓰지 않음 (ADR-023: 기존처럼 설정 파일) | P2 | — | Kubernetes 문서 "Secrets" |
 | ArgoCD | Git·레지스트리에 있는 원하는 상태를 쿠버네티스에 맞춰 적용하는 GitOps 배포 도구 | 개발 서버 차트 설치를 맡는 도구로 추정 (가정). 차트 설치는 인프라 소관 | P2 | — | Argo CD 공식 문서 |
 | Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 첫 정책 적재 전 DOWN 후보 (ADR-002 U4) | P1 | — | Kubernetes 문서 |
 | Liveness Probe | 컨테이너가 살아 있는지 쿠버네티스가 확인하는 검사. 실패가 이어지면 컨테이너를 재시작 | `/metrics/health/liveness`. DB·정책 상태는 넣지 않음 [제안] (재시작 반복 방지) | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
@@ -125,7 +127,7 @@
 | P1 | Dynamic Routing, Policy Cache, Redis Pub/Sub | P4-4, P4-6 |
 | P1 | Trace Context, Micrometer, Prometheus | P3-5, P5-1 |
 | P2 | OAuth2, OIDC, SSO, SAML | 1/8 이후 외부 연동 검토 |
-| P2 | Kubernetes Gateway API, HTTPRoute, Helm | P2-4 인프라 요청 |
+| P2 | Kubernetes Gateway API, HTTPRoute, Helm, Pod Anti-Affinity, Kubernetes Secret | P2-4 인프라 요청 |
 
 - 학습 문서는 실제 설계 판단에 필요한 개념만. 한 주제 안의 세부 개념(예: Circuit Breaker의 CLOSED·OPEN·HALF_OPEN·실패율·느린 호출 비율·슬라이딩 윈도·대기 시간·Fallback)은 그 학습 문서 3절에 둠
 

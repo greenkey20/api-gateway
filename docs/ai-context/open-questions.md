@@ -22,7 +22,7 @@
 | Q18 | 숫자 헤더(`entity_id`·`portfolio_id`) 형식·범위 검증을 게이트웨이에서 할지 | 잘못된 값 전달 방지 (하위는 숫자 아니면 0으로 읽음) | 설계 결정 | http-trace.md |
 | Q19 | GET 자동 재시도 대상: 부작용 있는 GET이 있는지 | 재시도 안전성 | 연결 대상 조회 API 소스 확인 | api-conventions.md |
 | Q20 | BlockHound 적용 범위 (테스트에서만 검출되는 블로킹, 서드파티 허용 목록) | 블로킹 금지 검증 한계 | 1주차 골격 테스트 | monitoring.md |
-| Q21 | 게이트웨이 JWT 서명 키를 파드에 넘기는 방식 (helm에 JWT용 env·Secret 칸 없음, dev DB 접속은 values `plain`) | 비밀 값을 values 파일에 두지 않기 | 인프라에 Secret 생성 요청 가능 여부 확인 | repository-overview.md |
+| Q21 | (해결 2026-12-17 ADR-023) 게이트웨이 JWT 서명 키 위치 = 기존 common·auth처럼 설정 파일에 값 (확인됨(소스): 두 모듈 모두 모든 프로필 `application*.properties`에 직접 기록, helm에 JWT용 env·Secret 칸 없음). 키 줄만 별도 파일로 나눠 Git에서 제외. 남음: 설정 키·파일 이름, import 방식 (P3-1) | — | — | repository-overview.md, auth.md, ADR-023 |
 | Q22 | `detail-all`에서 역할이 없는 사용자(`role` null)의 실제 응답 | 사용자 조회 실패 처리 | 로컬 재현 또는 담당 확인 | auth.md |
 | Q23 | `risk_management_query`·`portfolio_query`의 Slice 조회기 중 keyset 꼴이 아닌 6개의 방식 | `scroll` 관례 일반화 범위 | 해당 파일 확인 | api-conventions.md |
 | Q24 | (해결 2026-12-14 ADR-010) 관리 API 호출 권한 = `role_type_code` `01` + 취소·비활성 아님, 관리 화면 세션 또는 common Bearer만, 호출마다 `detail-all` 재확인. 조사 결과 common 역할·메뉴 관리 API는 서버 권한 검사 없음 | 관리 API 인가 설계 | — | admin-ui.md |

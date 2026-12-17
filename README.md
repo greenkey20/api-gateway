@@ -65,7 +65,8 @@ cd api_gateway
 ./gradlew build -x test    # 테스트 제외
 ```
 
-- 산출물: `build/libs/api_gateway-1.0.0.jar`
+- 산출물: `build/libs/api_gateway-1.0.0.jar` (`Dockerfile`이 이 이름으로 복사함 → 이름·버전을 바꾸면 `Dockerfile`도 고침)
+- 서버 빌드·배포는 Jenkins가 모듈 폴더의 `Jenkinsfile`로 함 → [guide/runbook.md](guide/runbook.md)
 
 ## 테스트 실행
 
@@ -118,5 +119,5 @@ com.tradegene.api_gateway
 | `guide/architecture.md` | 구성·요청 흐름·기존 MSA와의 약속 |
 | `guide/authentication.md` | JWT 발급처·검증·신원 헤더 (작성 예정) |
 | `guide/api.md` | 관리 API·오류 코드·DB 표 |
-| `guide/configuration.md` | 환경 변수·설정 값 (작성 예정) |
-| `guide/runbook.md` | 배포·기동·장애 대응·우회·원복 (작성 예정) |
+| `guide/configuration.md` | 설정 파일·환경 변수·고정 값 |
+| `guide/runbook.md` | 배포·기동 확인·원복·자주 나는 문제 (초안, 장애 대응·우회는 작성 예정) |
