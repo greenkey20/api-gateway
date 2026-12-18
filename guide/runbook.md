@@ -11,7 +11,7 @@
 | SVN 경로 | `tradegene_woori/api_gateway` | 개발 |
 | 빌드 정의 | 모듈 폴더의 `Jenkinsfile`·`Dockerfile` | 개발 |
 | Jenkins 잡 | 모듈마다 1개 | 인프라 |
-| 이미지 | `<레지스트리>/<저장소>/api_gateway_woori:latest` (`Jenkinsfile`의 `BASE_NAME` + `SITE`) | Jenkins |
+| 이미지 | `<레지스트리>/<저장소>/api_gateway:latest` (`Jenkinsfile`의 `BASE_NAME` + `SITE`. 게이트웨이는 `SITE = ""`, 인프라가 r16625에서 바꿈) | Jenkins |
 | 배포 이름·서비스 이름 | `api-gateway` (`BASE_NAME`의 `_`를 `-`로) | 인프라 (helm 템플릿) |
 | 경로 | `/app/api-gateway` (HTTPRoute가 앞부분을 떼고 `X-Forwarded-Prefix`로 알려 줌) | 인프라 (helm 템플릿) |
 | 포트 | 8000 | 개발 (설정) · 인프라 (values) |

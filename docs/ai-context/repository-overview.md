@@ -94,6 +94,7 @@
   - VERIFIED-SRC 모든 모듈이 이 꼴 (`/app/<서비스명>`), `web`만 `PathPrefix /` (`templates/web/httproute.yaml`)
 - VERIFIED-SRC deployment (`tradegene-woori/templates/rule-query/deployment.yaml`, 2026-12-17 P2-4 확인)
   - 이미지 = `{registry}/{repository}/<폴더 이름(snake_case)>{suffix}:{version}` → Jenkins가 push하는 `${BASE_NAME}${SITE}`(`<폴더>_woori`)와 맞음
+  - VERIFIED-SRC 예외: 게이트웨이 Jenkinsfile만 `SITE = ""` (인프라 r16625) → 이미지 `api_gateway`. 기존 차트 밖 별도 배포·전용 주소(NodePort)로 보임 (INFERRED, 인프라 의도 미확인)
   - `podAntiAffinity` `requiredDuringScheduling…` (`topologyKey: kubernetes.io/hostname`) → 같은 앱 파드는 노드마다 1개, 복제 수 > 노드 수면 `Pending`
   - 검사: startup·readiness = `/metrics/health/readiness`, liveness = `/metrics/health/liveness` (startup 20초 대기·10초 주기·10회, readiness 5초·5초·10회, liveness 30초·15초·3회)
   - Prometheus 어노테이션 포트 = `service.microservice.<모듈>`, 경로 = values `prometheus.path`

@@ -19,7 +19,7 @@ api_gateway 서비스를 SVN 커밋해 두었습니다(소스와 Jenkinsfile, Do
 
 1. Jenkins 잡 생성
    - SVN 경로 `tradegene_woori/api_gateway`, 모듈 폴더의 `Jenkinsfile` 사용 (기존 모듈과 같은 단계이고, starter 경로를 바꾸는 단계만 뺐습니다. 이 모듈은 tradegene-starter를 쓰지 않습니다)
-   - 이미지 이름: `api_gateway_woori` (기존 꼴 그대로)
+   - 이미지 이름: `api_gateway_woori` (기존 꼴 그대로) → 배포 때 인프라가 `api_gateway`로 바꿈 (r16625 `SITE = ""`, 게이트웨이 전용 주소로 배포)
 2. helm 템플릿 추가 (rule-query 템플릿을 복사해 이름만 바꾸시면 됩니다)
    - deployment·service·httproute, 이름 `api-gateway`
    - 이미지 경로: 기존 꼴대로 `.../api_gateway{suffix}:{version}`
