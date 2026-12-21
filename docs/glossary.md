@@ -39,7 +39,8 @@
 | Netty | 이벤트 기반 비동기 네트워크 프레임워크 | WebFlux 게이트웨이의 서버 (Tomcat 대신) | P0 | — | — |
 | Event Loop (이벤트 루프) | 적은 수의 스레드가 여러 요청의 입출력 이벤트를 번갈아 처리하는 구조 | 스레드 수가 CPU 코어 수 수준 → 한 곳의 블로킹이 전체 지연으로 번짐 | P0 | — | — |
 | Blocking (블로킹) | 결과가 올 때까지 스레드가 멈춰 기다리는 호출 | 요청 경로에서 금지 (JDBC·`block()`·동기 I/O) | P0 | — | — |
-| BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 테스트에 설치 → 검출 시 테스트 실패, 블로킹 재현 검증 | P0 | — | reactor/BlockHound |
+| BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 테스트에 설치 → 검출 시 테스트 실패, 블로킹 재현 검증 (P2-3, 허용 목록 없음) | P0 | `docs/learning/blockhound.md` | reactor/BlockHound |
+| `BlockingOperationError` | BlockHound가 논블로킹 스레드에서 블로킹 호출을 발견하면 던지는 오류 | `BlockHoundDetectionTest`가 이 오류로 검출을 확인 | P1 | `docs/learning/blockhound.md` | reactor/BlockHound |
 | Backpressure | 받는 쪽이 처리할 수 있는 만큼만 요청해 생산·소비 속도를 맞추는 것 | Reactor 기본 동작. 게이트웨이에서 직접 다루는 곳은 아직 없음 | P1 | — | Reactive Streams 명세 |
 | `ErrorWebExceptionHandler` (전역 예외 처리) | WebFlux에서 처리되지 않은 예외를 받아 응답을 만드는 전역 처리기. `@Order`가 작을수록 먼저 동작 (Spring Boot 기본 처리기는 -1) | `@Order(-2)` 처리기가 모든 예외를 공통 응답 형식(`ApiResponse`)으로 바꿈 (P2-2, ADR-017) | P1 | — | Spring Boot 문서 "Error Handling — WebFlux" |
 | 공통 응답 형식 (`ApiResponse`) | 기존 MSA가 모든 응답을 감싸는 JSON 모양 `{"status":"success"\|"error","content":…}` | 게이트웨이가 직접 만드는 응답(거절·관리 API)에만 씀. 하위 서비스 응답은 감싸지 않음 (PAT-001) | P0 | — | 기존 starter 소스 (확인됨(소스)) |
@@ -67,6 +68,13 @@
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
 | Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트, 미등록 경로 차단 | P1 | — | — |
+| Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 지금은 테스트에서만 `@DynamicPropertySource`로 둠, src/main 설정에는 없음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
+| Route·Predicate | 라우트 = 전달 대상과 조건의 묶음, Predicate = 요청이 그 라우트에 맞는지 판정하는 조건 (예 `Path=`) | 예약 경로 판정은 `Path=` 술어와 같은 경로 값(`valueToMatch`)으로 함 (ADR-024) | P1 | — | Spring Cloud Gateway 문서 |
+| GlobalFilter | 라우트가 매칭된 모든 요청에 적용되는 Spring Cloud Gateway 필터 | `ReservedPathFilter` (가장 먼저 실행) | P1 | — | Spring Cloud Gateway 문서 |
+| 예약 경로 (Reserved Path) | 게이트웨이 자신이 처리하고 하위로 넘기지 않는 경로 앞부분 | `/admin`·`/api`·`/metrics` (ADR-008), 전달 차단 = ADR-024 | P1 | — | — |
+| 경로 매개변수 (matrix variable) | 경로 조각 뒤 `;` 다음에 붙는 값 (`/api;x=1`). 경로 매칭 때는 떼고 봄 | 예약 경로 판정 우회 수단이라 떼고 판정 (ADR-024) | P2 | — | RFC 3986 3.3, Spring `PathContainer` |
+| 점 조각 (dot segment) | 경로의 `.`·`..` 조각. 서버가 정규화하면 앞 조각을 지움 | 게이트웨이는 정규화하지 않고 거절 (ADR-024) | P2 | — | RFC 3986 5.2.4 |
+| Hop-by-hop 헤더 | 연결 구간마다만 의미가 있어 프록시가 전달하지 않는 헤더 (`Connection`·`Transfer-Encoding` 등) | 정적 라우트 테스트의 그대로 전달 비교에서 뺌 | P2 | — | RFC 9110 7.6.1 |
 | Policy Cache (정책 캐시) | 매 요청마다 DB를 읽지 않도록 정책을 메모리에 두는 것 | 원천은 DB, 인스턴스마다 메모리 사본 | P1 | — | — |
 | Redis Pub/Sub | Redis로 메시지를 구독자 전체에 방송하는 기능. 받지 못한 메시지는 다시 오지 않음 | 정책 변경 신호. 유실 대비 주기적 재적재를 함께 둠 | P1 | — | Redis 문서 |
 | Transaction Isolation (`READ COMMITTED`·`REPEATABLE READ`) | 동시에 실행되는 트랜잭션이 서로의 변경을 어디까지 보는지 정하는 수준. PostgreSQL 기본 `READ COMMITTED`는 문장마다, `REPEATABLE READ`는 트랜잭션 전체가 한 스냅샷을 봄 | 정책 재적재가 여러 표를 한 시점 기준으로 읽도록 `REPEATABLE READ` [제안] (ADR-002) | P1 | — | PostgreSQL 문서 "Transaction Isolation" |
@@ -115,6 +123,9 @@
 | Java record | 칸·생성자·접근자·`equals`를 한 줄로 선언하는 불변 데이터 클래스 (Java 16+) | DTO·model 패키지에서 금지, 다른 클래스 안의 작은 값 묶음만 허용 (ADR-018) | P2 | — | JEP 395 |
 | 생성자 주입 / 필드 주입 | 의존 객체를 생성자 인자로 받는 방식 / 필드에 `@Autowired`·`@Value`로 바로 넣는 방식 | 생성자 주입만 (`private final`), 필드 주입은 ArchUnit으로 금지 (ADR-018) | P1 | — | Spring Framework 문서 "Dependency Injection" |
 | ArchCondition | ArchUnit 기본 문법으로 못 쓰는 검사를 직접 정의하는 조건 객체 | `ErrorInfo` enum 모양·`@JsonNaming` 검사 (ADR-018) | P2 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
+| 목 서버 (Mock Server) | 테스트에서 실제 하위 서비스 대신 정해 둔 응답을 돌려주는 가짜 서버 | `support/MockDownstreamServer` (reactor-netty, `127.0.0.1`·임의 포트, ADR-025) | P1 | — | — |
+| Loopback 주소 | 자기 컴퓨터를 가리키는 주소 (`127.0.0.1`·`::1`·`localhost`) | 테스트 연결 감시기는 이 주소 밖 연결을 막음 (ADR-025) | P2 | — | RFC 6890 |
+| `HttpClientCustomizer` | Spring Cloud Gateway가 하위 전달용 Reactor Netty `HttpClient`를 만들 때 설정을 더하는 확장점 | 테스트 연결 감시기를 붙이는 곳 (ADR-025) | P2 | — | Spring Cloud Gateway 소스 |
 
 ## 2. 학습 우선순위
 

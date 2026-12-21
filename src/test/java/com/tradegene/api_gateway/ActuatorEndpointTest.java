@@ -2,6 +2,7 @@ package com.tradegene.api_gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -32,6 +33,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @AutoConfigureObservability(tracing = false)
 class ActuatorEndpointTest {
 
+    private static final Duration PROMETHEUS_RESPONSE_TIMEOUT = Duration.ofSeconds(15);
+
     @Autowired
     private WebTestClient webTestClient;
 
@@ -51,7 +54,9 @@ class ActuatorEndpointTest {
     @Test
     @DisplayName("Prometheus 지표는 200이고 application 태그가 api-gateway임")
     void 프로메테우스_지표() {
-        String body = webTestClient.get().uri("/metrics/prometheus")
+        // 첫 scrape는 지표 등록·직렬화 준비로 느림 (전체 실행 중 첫 클래스일 때 5초 넘은 적 있음) → 이 요청만 응답 제한을 늘림
+        String body = webTestClient.mutate().responseTimeout(PROMETHEUS_RESPONSE_TIMEOUT).build()
+                .get().uri("/metrics/prometheus")
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
