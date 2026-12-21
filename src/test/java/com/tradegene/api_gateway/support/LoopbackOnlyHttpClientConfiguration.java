@@ -16,8 +16,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 테스트 전용 연결 감시기 (SKEL-009 "테스트 중 밖으로 나가는 통신 0건"): 게이트웨이가 하위 서비스로 전달할 때 쓰는 HttpClient에
- * 붙어, 연결 대상 호스트가 loopback 이름(localhost·127.0.0.1·::1)이 아니면 DNS 조회·연결 전에 오류로 끝냄.
+ * 테스트 전용 외부 연결 차단기 (SKEL-009 "테스트 중 밖으로 나가는 통신 0건"): 게이트웨이가 하위 서비스로 전달할 때 쓰는 HttpClient에
+ * 붙어, 연결 대상 호스트가 loopback IP 문자열(127.0.0.1·::1)이 아니면 DNS 조회·연결 전에 오류로 끝냄.
+ * localhost 같은 이름은 허용하지 않음: 이름은 hosts 설정에 따라 loopback 밖 IP로 풀릴 수 있어 문자열만으로는 보장할 수 없음 → 테스트 라우트는 127.0.0.1로 씀.
  * src/test/resources/META-INF/spring/…AutoConfiguration.imports로 등록 → 자동 설정을 쓰는 모든 테스트 컨텍스트에 붙음.
  * 판정은 호스트 문자열 비교만 함 (이름 풀이를 하지 않음 → 블로킹 없음).
  * - doOnConnect: 연결을 구독하는 순간(연결 시작 전)에 요청 주소의 호스트를 보고, 아니면 예외 → 연결 Mono가 취소되어 연결을 시작하지 않음
@@ -34,7 +35,7 @@ public class LoopbackOnlyHttpClientConfiguration {
     /** HttpClient에 감시를 붙이고 거절 수를 세는 빈 (컨텍스트마다 따로, static 상태 없음). */
     public static final class LoopbackOnlyGuard implements HttpClientCustomizer {
 
-        private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");
+        private static final Set<String> LOOPBACK_HOSTS = Set.of("127.0.0.1", "::1", "[::1]");
 
         private final AtomicInteger rejectedCount = new AtomicInteger();
 
@@ -54,7 +55,7 @@ public class LoopbackOnlyHttpClientConfiguration {
                     });
         }
 
-        /** 감시기가 거절한 연결 수. */
+        /** 차단기가 거절한 연결 수. */
         public int rejectedCount() {
             return rejectedCount.get();
         }

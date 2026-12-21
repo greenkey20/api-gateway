@@ -22,7 +22,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 기능 | 상태 |
 |---|---|
 | 기동 골격 (Netty)·지표/헬스 경로·패키지 의존 규칙 테스트 | 구현됨 |
-| 예약 경로 전달 차단, 테스트 기반(목 서버·BlockHound·외부 통신 감시기) | 구현됨 (라우트는 테스트에서만) |
+| 예약 경로 전달 차단, 테스트 기반(목 서버·BlockHound·외부 연결 차단기) | 구현됨 (라우트는 테스트에서만) |
 | 공통 약속: 공통 응답 형식(`ApiResponse`)·오류 코드·로그 한 줄 형식·CORS | 구현됨 |
 | JWT 검증·신원 헤더 교체 | 미구현 |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
@@ -98,11 +98,11 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `StaticRouteForwardingTest` | 정적 라우트 → 목 서버: 본문·상태·업무 헤더 그대로, 하위 404·500 그대로, 하위 중지·응답 시간 초과 = 5xx 공통 오류 형식 |
 | `ReservedPathFilterTest` | 예약 경로(`/admin`·`/api`·`/metrics`)와 우회 형태(`;`·점 조각·`%2F`·`%5C`·대소문자·인코딩) 404 `1003`·하위 0건, `/apix`·actuator 정상 |
 | `BlockHoundDetectionTest` | BlockHound 동작 확인: 논블로킹 스레드·서버 이벤트 루프의 블로킹 검출, `boundedElastic()` 격리는 허용 |
-| `ExternalCallGuardTest` | 연결 감시기 자기 검증: loopback 밖 대상 거절, 실제 채널 0 |
+| `ExternalCallGuardTest` | 외부 연결 차단기 자기 검증: loopback 밖 대상 거절, 실제 채널 0 |
 | `MainConfigRouteTest` | src/main 설정만으로 뜬 컨텍스트의 라우트 0개 |
 
 - 테스트는 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동, 하위 서비스는 테스트 안에서 띄운 목 서버 `support/MockDownstreamServer`)
-  - 테스트 전용 연결 감시기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이 전달 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). 새 바깥 클라이언트(WebClient·Redis·DB)는 아직 감시 대상이 아님
+  - 테스트 전용 외부 연결 차단기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이 전달 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). 새 바깥 클라이언트(WebClient·Redis·DB)는 아직 감시 대상이 아님
 - BlockHound가 모든 테스트에서 자동으로 켜짐 (`blockhound-junit-platform`, 테스트 JVM 옵션 `-XX:+AllowRedefinitionToAddDeleteMethods`) → 이벤트 루프에서 블로킹 호출이 있으면 테스트가 실패함. 허용 목록 없음
 
 ## 패키지 구조
