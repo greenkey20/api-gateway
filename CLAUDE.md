@@ -373,7 +373,7 @@ cd api_gateway
 
 ### 10-4. SVN 커밋 메시지 (종류만 영어, 내용 한글)
 
-- 첫 줄: `[api_gateway] <type>: 무엇을 (작업 N)` — type은 10-5절 표. 예 `[api_gateway] feat: common JWT 서명·만료 검증 (작업 3)`
+- 첫 줄: `<type>: 무엇을 (작업 N)` — type은 10-5절 표, `[api_gateway]` 같은 모듈 접두어는 붙이지 않음 (2026-12-21 사용자 결정). 예 `feat: common JWT 서명·만료 검증 (작업 P3-1)`
 - 본문 `- ` 목록: 종전·지금, 결정 근거, 마지막 줄 `- 테스트 : 건수 / 실패 0 (로컬)`
 - 끝: `Co-Authored-By:` 줄 (Claude 작업분)
 - GitHub 주소·이슈 번호를 넣지 않음
