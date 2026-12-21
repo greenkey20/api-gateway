@@ -75,7 +75,7 @@
 | ID | 조건 | 기대 결과 | 실제 결과 |
 |---|---|---|---|
 | ADR1-001 | 모듈 기동 | Netty로 뜨고 서블릿 컨테이너 없음, starter 의존 없음 | 확인됨(실행) 12/15 `ApiGatewayBootTest` 6건 통과 (웹 서버 = `NettyWebServer`, 서블릿·Tomcat·`DispatcherServlet`·starter 클래스 없음), 로컬 테스트 한정. `bootRun`·개발 서버 미확인 |
-| ADR1-002 | 블로킹 호출을 일부러 넣은 테스트 | BlockHound가 검출해 테스트 실패 | 미확인 (#8 P2-3) |
+| ADR1-002 | 블로킹 호출을 일부러 넣은 테스트 | BlockHound가 검출해 테스트 실패 | 통과 (`BlockHoundDetectionTest` 3건, 로컬 12/18): `parallel()`·서버 이벤트 루프(`webflux-http-nio-N`)의 `Thread.sleep` → `BlockingOperationError`, `boundedElastic()` 격리는 검출 안 됨. 설치 = `blockhound` + `blockhound-junit-platform` 1.0.19.RELEASE, 테스트 JVM `-XX:+AllowRedefinitionToAddDeleteMethods`. 허용 목록 없음 (기존 테스트 검출 0건). BlockHound를 뺀 상태의 실패는 미확인 (코드 구조로만 판단) |
 | ADR1-003 | 목 서버 대상 부하 테스트, 게이트웨이 경유 vs 직접 호출 | 추가 지연 수치(평균·p99, 조건 포함) 기록 | 미확인 (#26 P6-1) |
 | ADR1-004 | 목 서버 하나를 느리게 만든 상태에서 다른 API 호출 | 다른 API 지연이 기준 이내 (기준값은 테스트 계획 때) | 미확인 (#26 P6-1) |
 | ADR1-005 | 블로킹 코드 주입 전후 처리량 비교 | 지표로 저하 확인 → 제거 후 회복 | 미확인 (#26 P6-1) |

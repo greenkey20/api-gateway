@@ -345,7 +345,7 @@ cd api_gateway
 | 목적 | 회사 개발 서버 반영·공식 형상 관리 (기준) | 개인 개발 이력·AI 작업 추적·문서 |
 | 추적 범위 | 모듈 소스(`src/main`)·빌드 설정. `src/test`·`README.md`·`guide/`·`CLAUDE.md`·`CLAUDE.local.md`·`.claude/`·`docs/`는 제외 (`svn:ignore`). 테스트는 팀 관례대로 SVN에 올리지 않음 (2026-12-15 사용자 결정) | `api_gateway` 폴더만 (저장소 루트 = 모듈 폴더), `src/test` 포함. 그 밖의 `tradegene_woori` 폴더는 추적 안 함 |
 | 커밋 단위 | 검토·반입 가능한 단위 | 작고 자주 |
-| 브랜치 | 회사 운영 규칙 준수 | `main` + `feature/`·`fix/`·`docs/` 등 (도입 예정) |
+| 브랜치 | 회사 운영 규칙 준수 | 이슈마다 `main`에서 `<type>/<이슈번호>-<짧은 영문>` 브랜치 (type = 10-5절, 예 `feature/8-static-route-test-base`) → PR로 `main`에 합침. `main`에 바로 커밋·push하지 않음 (2026-12-21 사용자 결정) |
 | 배포 | 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터) | 배포와 무관 |
 
 - 두 저장소 모두 토큰·비밀번호·고객 데이터·운영 설정을 넣지 않음 (private 저장소여도 같음)
@@ -357,8 +357,9 @@ cd api_gateway
 |---|---|
 | 코드 수정·로컬 테스트 | 승인된 계획 범위 안에서 AI가 수행 |
 | 변경 파일·diff 보고, 커밋 메시지 제안 (Git·SVN) | AI가 수행 |
-| Git commit·push·merge | AI가 커밋 파일 목록·메시지를 먼저 보여 주고 사용자가 확인한 뒤 AI가 실행 (확인 범위만, 2026-12-15 사용자 결정). push는 WSL에 GitHub 인증이 없어 Windows Git(`/mnt/c/Program Files/Git/cmd/git.exe`)으로 |
-| SVN commit | 사용자가 직접 함 (2026-12-15 사용자 결정). AI는 파일 목록·메시지 초안까지 |
+| Git commit·push·PR | 이슈 브랜치에서. AI가 커밋 파일 목록·메시지를 먼저 보여 주고 사용자가 확인한 뒤 AI가 commit·push·PR 생성 (확인 범위만, 2026-12-15·12-21 사용자 결정). push는 WSL에 GitHub 인증이 없어 Windows Git(`/mnt/c/Program Files/Git/cmd/git.exe`)으로, PR은 `gh pr create` (본문 = 이슈 연결 `Closes #N`·바뀐 것·테스트 결과·미검증·reviewer 판정) |
+| PR merge | 사용자가 GitHub에서 직접 (AI는 merge하지 않음, 2026-12-21 사용자 결정) |
+| SVN commit | 사용자가 직접 함 (2026-12-15 사용자 결정). AI는 파일 목록·메시지 초안까지. 순서 = PR merge 뒤 (검토를 마친 소스만 개발 서버로) |
 | 서버 배포 (Jenkins·kubectl·helm) | 하지 않음 (2절) |
 
 - 테스트 성공 뒤 AI가 지시 없이 알아서 Git commit하지 않음 → AI의 수정 품질·범위 통제를 먼저 확인하기 위함
