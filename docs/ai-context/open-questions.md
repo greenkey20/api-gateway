@@ -27,3 +27,4 @@
 | Q23 | `risk_management_query`·`portfolio_query`의 Slice 조회기 중 keyset 꼴이 아닌 6개의 방식 | `scroll` 관례 일반화 범위 | 해당 파일 확인 | api-conventions.md |
 | Q24 | (해결 2026-12-14 ADR-010) 관리 API 호출 권한 = `role_type_code` `01` + 취소·비활성 아님, 관리 화면 세션 또는 common Bearer만, 호출마다 `detail-all` 재확인. 조사 결과 common 역할·메뉴 관리 API는 서버 권한 검사 없음 | 관리 API 인가 설계 | — | admin-ui.md |
 | Q25 | WebFlux에서 GET 질의(snake_case 키)를 DTO(camelCase 칸)로 받는 방식 — 기존은 starter `@QueryString`(MVC 리졸버) | 관리 API scroll·detail 요청 DTO | P4-2 설계 때 대안 비교 | code-conventions.md 3.1 |
+| Q26 | Python SDK가 common 로그인 API에 직접 닿는지(A) 게이트웨이 중계가 필요한지(B), SDK가 로그인 응답 `test_token` 쿠키에서 토큰을 꺼내 Bearer로 보낼 수 있는지, 개발 서버 접속이 HTTP인지 HTTPS인지 | 로그인 중계 여부·ADR-007 예외·`Secure` 쿠키 처리 (ADR-026) | Python SDK 담당자 확인 | auth.md, ADR-026 |
