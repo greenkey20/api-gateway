@@ -172,6 +172,14 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - `REQUEST CHANGES` → developer 수정 → 재검토. 같은 작업에서 3회를 넘으면 멈추고 사용자에게 보고
   - reviewer가 같은 종류의 문제를 두 번째 지적하면 → 지침(CLAUDE.md·Skill) 문장을 늘리지 않고, 그 문제를 잡는 테스트·정적 검사(ArchUnit·BlockHound 등) 추가를 다음 작업 후보로 사용자에게 보고
   - reviewer의 `APPROVE`는 사용자 승인·커밋 승인·배포 승인이 아님
+  - 다중 리뷰 (9단계 뒤, 2026-12-21 사용자 결정): Claude Code = 주 도구(분석·구현·1차 검토), 다른 모델 = 읽기 전용 2차 검토
+    - 적용 범위: Codex = `src/main` 동작이 바뀌는 작업 (기능·결함 수정·리팩터링, 테스트 기반 코드 포함) 필수. 문서·테스트만 바뀐 작업은 reviewer만. Antigravity = 인증·신뢰 경계 핵심 변경, 또는 reviewer·Codex 의견 충돌 때만
+    - 순서: reviewer `APPROVE` → Codex → (해당 시) Antigravity → 메인 세션이 지적을 한 표로 합침 (중복 제거, 지적마다 채택·기각과 근거) → 채택분은 developer 수정 → reviewer 재검토, 같은 도구에 해소 여부 재검토 → 사용자 최종 판정
+    - 입력 4가지 = 승인된 요구(완료 조건)·계획(ADR)·실제 diff(`src`만, 서명 키 파일 제외)·실제 테스트 결과. developer 자기평가는 넘기지 않음
+    - 읽기 전용: 검토 도구는 파일을 고치지 않음 (Codex `--sandbox read-only`, Antigravity는 강제 장치가 없어 검토 전후 `git status` 비교). 결과 파일은 메인 세션이 씀
+    - 외부 전송 확인: 회사 소스가 외부 서비스로 나가므로 작업마다 처음 호출 전에 요청문·보낼 범위를 보이고 사용자 확인. 같은 작업의 재검토는 보고만
+    - 요청 양식·호출 방법·결과 파일 이름 = `docs/reviews/README.md`. 원문 = `docs/reviews/`, 요약 = 노션 tasks `## 검토`
+    - 검토 도구의 `APPROVE`도 사용자 승인·커밋 승인이 아님
   - 1~2개 파일의 작은 수정은 agent 없이 메인 세션이 직접 함 (사용자가 지정하면 그대로)
   - Skill (명시 호출만, 절차의 원천은 이 절): `/gateway-feature` = 위 표 순서 진행(`design-review` 인자 = 외부 설계안·ADR 초안을 코드 수정 없이 검증) · `/gateway-security-audit` = 3·4·7·8절 기준 읽기 전용 보안 감사. 수동 Acceptance Test = `.claude/skills/<이름>/evals/cases.md`
 

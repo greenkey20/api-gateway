@@ -37,9 +37,10 @@ CLAUDE.md 6절 "하위 agent를 쓰는 경우" 표의 단계 순서를 그대로
 5. **reviewer 호출** — 메인 세션이 만든 실제 diff(`git diff`)·승인된 요구·계획·테스트 코드와 실제 실행 결과·승인 계획의 따라 쓸 기존 클래스 목록을 넘긴다. developer의 자기평가·구현 의도 설명은 넘기지 않는다.
    - `REQUEST CHANGES` → developer 수정 → 재검토. 같은 작업에서 3회를 넘으면 멈추고 사용자에게 보고한다 (6절).
    - `APPROVE`는 사용자 승인·커밋 승인이 아니다.
+   - `src/main` 동작이 바뀐 작업이면 `APPROVE` 뒤 다중 리뷰(Codex, 해당 시 Antigravity)로 간다. 적용 범위·순서·외부 전송 확인 = CLAUDE.md 6절 "다중 리뷰", 요청 양식 = `docs/reviews/README.md`.
 6. **문서** — CLAUDE.md 9절 "문서 갱신 트리거" 표에 해당하는 문서만 고친다. ADR·노션은 메인 세션 몫 (CLAUDE.local.md 2절).
 7. **최종 보고** — CLAUDE.local.md 2절 "작업 종료 보고 (8항목)" + 덧붙임 2줄, 그리고 아래 두 줄.
-   - 리뷰 반복 횟수 n / 3, reviewer 최종 판정
+   - 리뷰 반복 횟수 n / 3, reviewer 최종 판정, 다중 리뷰 판정(도구별, 해당 없으면 "해당 없음")
    - 실행한 테스트 명령과 실제 결과 (실행하지 않은 것은 "미실행")
 
 커밋·배포는 이 Skill의 단계가 아니다 (CLAUDE.md 10-2절, 2절). 노션 일지 기록 시점은 CLAUDE.local.md 2절 "단계별 기록 시점" 표를 따른다.
