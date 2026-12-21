@@ -22,6 +22,13 @@
 - 노션 도구가 없으면 목표·배경·계획을 마크다운 초안으로 보이고 "노션 미반영"이라고 적음 (반영했다고 하지 않음)
 - 이후 단계 순서·보고 양식 = `.claude/skills/gateway-feature/SKILL.md` A 모드, 역할 구분 = `.claude/agents/` (architect = 읽기만, developer = 승인된 범위만, reviewer = 읽기만)
 
+## 검토 도구로 불렸을 때 (Codex·Antigravity)
+
+- 역할 = 읽기 전용 2차 검토. 파일을 만들거나 고치지 않고, 명령으로 상태를 바꾸지 않음 (빌드·테스트 실행도 요청문이 허락할 때만)
+- 요청문의 입력 4가지(요구·계획·diff·테스트 결과)와 출력 형식을 따름. 양식 = `docs/reviews/README.md`
+- 결과 파일·노션·커밋은 Claude Code 메인 세션 몫 → 검토 도구는 쓰지 않음
+- 절차의 원천 = `CLAUDE.md` 6절 "다중 리뷰"
+
 ## 절대 하지 않는 일 (요약, 상세 = CLAUDE.md 2절·10-2절)
 
 - 배포 명령 (kubectl 상태 변경·helm 설치/변경·Jenkins 빌드)
