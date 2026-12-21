@@ -66,7 +66,7 @@ class CorsTest {
     static void mockRoute(DynamicPropertyRegistry registry) {
         // 하위 서비스 흉내: 게이트웨이와 다른 값의 자체 CORS 헤더(Allow-Origin·Allow-Credentials·Vary)를 붙여 응답함
         mockDownstream = HttpServer.create()
-                .host("localhost")
+                .host("127.0.0.1")
                 .port(0)
                 .route(routes -> routes.get("/mock/**", (request, response) -> response
                         .header(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, DOWNSTREAM_ORIGIN)
@@ -78,7 +78,7 @@ class CorsTest {
 
         registry.add("spring.cloud.gateway.server.webflux.routes[0].id", () -> "cors-test-mock");
         registry.add("spring.cloud.gateway.server.webflux.routes[0].uri",
-                () -> "http://localhost:" + mockDownstream.port());
+                () -> "http://127.0.0.1:" + mockDownstream.port());
         registry.add("spring.cloud.gateway.server.webflux.routes[0].predicates[0]", () -> "Path=/mock/**");
     }
 

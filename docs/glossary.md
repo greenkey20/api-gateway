@@ -124,8 +124,9 @@
 | 생성자 주입 / 필드 주입 | 의존 객체를 생성자 인자로 받는 방식 / 필드에 `@Autowired`·`@Value`로 바로 넣는 방식 | 생성자 주입만 (`private final`), 필드 주입은 ArchUnit으로 금지 (ADR-018) | P1 | — | Spring Framework 문서 "Dependency Injection" |
 | ArchCondition | ArchUnit 기본 문법으로 못 쓰는 검사를 직접 정의하는 조건 객체 | `ErrorInfo` enum 모양·`@JsonNaming` 검사 (ADR-018) | P2 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
 | 목 서버 (Mock Server) | 테스트에서 실제 하위 서비스 대신 정해 둔 응답을 돌려주는 가짜 서버 | `support/MockDownstreamServer` (reactor-netty, `127.0.0.1`·임의 포트, ADR-025) | P1 | — | — |
-| Loopback 주소 | 자기 컴퓨터를 가리키는 주소 (`127.0.0.1`·`::1`·`localhost`) | 테스트 연결 감시기는 이 주소 밖 연결을 막음 (ADR-025) | P2 | — | RFC 6890 |
-| `HttpClientCustomizer` | Spring Cloud Gateway가 하위 전달용 Reactor Netty `HttpClient`를 만들 때 설정을 더하는 확장점 | 테스트 연결 감시기를 붙이는 곳 (ADR-025) | P2 | — | Spring Cloud Gateway 소스 |
+| Loopback 주소 | 자기 컴퓨터를 가리키는 주소 (`127.0.0.1`·`::1`·`localhost`) | 테스트 외부 연결 차단기는 IP 문자열 `127.0.0.1`·`::1`만 허용하고 그 밖 연결을 막음 (`localhost` 이름은 허용 안 함, ADR-025) | P2 | — | RFC 6890 |
+| 외부 연결 차단기 (테스트 전용, outbound connection guard) | 테스트 중 게이트웨이가 하위로 여는 연결을 검사해 자기 컴퓨터(loopback) 밖이면 연결 전에 막는 테스트 장치 | `support/LoopbackOnlyHttpClientConfiguration`의 `LoopbackOnlyGuard`. 테스트가 실수로 회사 서버·인터넷에 요청을 보내지 않게 함 (SKEL-009, ADR-025). 운영 코드에는 없음. 업계 표준 용어는 아니고 이 프로젝트 이름 (코드 이름 `Guard` = 지키는 것, 일반 개념은 테스트 네트워크 격리·외부(egress) 연결 차단) | P2 | — | — |
+| `HttpClientCustomizer` | Spring Cloud Gateway가 하위 전달용 Reactor Netty `HttpClient`를 만들 때 설정을 더하는 확장점 | 테스트 외부 연결 차단기를 붙이는 곳 (ADR-025) | P2 | — | Spring Cloud Gateway 소스 |
 
 ## 2. 학습 우선순위
 

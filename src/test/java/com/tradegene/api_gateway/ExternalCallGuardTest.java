@@ -21,7 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.support.LoopbackOnlyHttpClientConfiguration.LoopbackOnlyGuard;
 
 /**
- * 테스트 전용 연결 감시기 자기 검증 (SKEL-009): loopback 밖 주소로 가는 라우트는 연결을 시작하기 전에 막히고
+ * 테스트 전용 외부 연결 차단기 자기 검증 (SKEL-009): loopback 밖 주소로 가는 라우트는 연결을 시작하기 전에 막히고
  * 게이트웨이는 공통 응답 형식의 5xx 오류를 바로 돌려주는지 확인함.
  * 192.0.2.1은 문서용 예약 주소(RFC 5737 TEST-NET-1)라 실제 서버가 없음. 연결을 시도했다면 연결 시간 제한까지 기다렸을 것이므로
  * 응답 시간도 함께 봄.
@@ -51,7 +51,7 @@ class ExternalCallGuardTest {
     }
 
     @Test
-    @DisplayName("loopback 밖 주소로 가는 라우트는 감시기가 1건 거절하고 5xx·공통 응답 형식 오류를 바로 돌려주며, 응답 뒤에도 loopback 밖 채널이 만들어지지 않음")
+    @DisplayName("loopback 밖 주소로 가는 라우트는 차단기가 1건 거절하고 5xx·공통 응답 형식 오류를 바로 돌려주며, 응답 뒤에도 loopback 밖 채널이 만들어지지 않음")
     void loopback_밖_연결_차단() throws Exception {
         WebTestClient webTestClient = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
 
