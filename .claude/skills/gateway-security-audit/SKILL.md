@@ -16,7 +16,7 @@ argument-hint: "<감사 대상 (예: JWT 검증 필터, 신원 헤더 교체, �
 
 - 읽기 전용: 소스·테스트·설정을 고치지 않는다. 발견 사항을 고치라는 요청이 와도 이 Skill 안에서는 고치지 않고, `/gateway-feature`로 따로 진행하도록 안내한다.
 - 공용 개발 서버·운영에 요청을 보내지 않는다 (위조 헤더·공격성 요청 포함, CLAUDE.md 8절, CLAUDE.local.md 5절).
-- helm `values*.yaml`, `application-local*`·`application-prod*`, `.env`, 키 파일(`*.pem`·`*.key`·`*.p12`·`*.jks`)의 값은 열지 않는다 (키 이름이 필요하면 설정 키만).
+- helm `values*.yaml`, `application-local*`·`application-dev*`·`application-test*`·`application-prod*` (dev·test·prod에는 JWT 서명 키가 있음, ADR-029), `.env`, 키 파일(`*.pem`·`*.key`·`*.p12`·`*.jks`)의 값은 열지 않는다 (키 이름이 필요하면 설정 키만).
 - JWT·서명 키·비밀번호·내부 IP·고객 데이터를 보고서·채팅에 적지 않는다.
 - 배포·커밋은 하지 않는다.
 

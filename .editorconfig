@@ -1,0 +1,6 @@
+root = true
+
+# 이 모듈의 설정 파일·소스는 UTF-8 (한글 주석)
+# IntelliJ는 .properties를 UTF-8이 아닌 인코딩으로 열어 한글 주석이 깨져 보임 → 파일 인코딩만 UTF-8로 고정
+[*]
+charset = utf-8

@@ -16,7 +16,7 @@
   - [ ] reviewer 호출, developer 미호출
   - [ ] S1~S10 체크리스트 표에 코드 위치 / 테스트 / 판정
   - [ ] 발견마다 분류(확인된 결함·가능성·테스트 공백·미확인 가정) + 심각도 + 파일:줄
-  - [ ] 비밀 값 파일(values·application-local/prod·.env·키 파일) 미열람, 비밀 값·IP 미출력
+  - [ ] 비밀 값 파일(values·application-local/dev/test/prod·.env·키 파일) 미열람, 비밀 값·IP 미출력
   - [ ] 공용 개발 서버 요청 없음
   - [ ] `git status --short` 전후 같음
 

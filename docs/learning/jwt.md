@@ -35,7 +35,7 @@
   - `infrastructure/adapter/gateway/JwtAuthenticationFilter`: 자격 증명 고르기(`_resolveToken`), 헤더 교체(`_setForwardExchange`·`_removeCredentialCookies`)
   - `infrastructure/config/JwtConfig`: `commonJwtParser` (키 길이 검사 `_hs512Key`, 알고리즘 고정 `FixedAlgorithmKeyResolver`, `zip` 거절, 시각 오차 0)
   - `domain/service/AuthenticationDomainService`: `_parseClaims`(라이브러리 예외 → 1001), `_validClaims`(exp·iss·sub·userId)
-- 설정: `jwt.common.secret` (키 파일 `jwt-key-<프로필>.properties`, `guide/configuration.md` 2-3절)
+- 설정: `jwt.common.secret` (`application-<프로필>.properties`에 값, `guide/configuration.md` 2-3절)
 - 테스트
   - `CommonJwtAuthenticationTest`: AUTH-001·003·004·005·008·009·019, 자격 증명 순서, 클레임 누락
   - `AuthenticationDomainServiceTest`: 클레임 조합
@@ -51,7 +51,7 @@
 
 | 상황 | 동작 | 복구 |
 |---|---|---|
-| 키 파일 없음·값 비어 있음·64바이트 미만 | 게이트웨이 기동 실패 (오류 문구에 설정 키 이름만) | 키 값을 넣고 다시 배포 (`guide/runbook.md` 5절) |
+| 키 줄 없음·값 비어 있음·64바이트 미만 | 게이트웨이 기동 실패 (오류 문구에 설정 키 이름만) | 키 값을 넣고 다시 배포 (`guide/runbook.md` 5절) |
 | common 키만 바뀜 | 모든 common 토큰 401 | common·auth·게이트웨이 키를 함께 맞춤 |
 | 만료 토큰 (토큰 1시간, 쿠키 1일) | 401 → 화면이 다시 로그인 | — |
 | 서버 간 시각 차이 | 만료 직전 토큰이 몇 초 일찍 거절될 수 있음 (오차 허용 0) | 서버 시각 동기화 확인 |

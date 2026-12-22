@@ -76,8 +76,7 @@
 | 파드가 `Pending`에 머묾 | 기존 배포 템플릿은 같은 앱 파드를 한 노드에 두 개 이상 두지 않음 (Pod Anti-Affinity, 필수 조건) → 복제 수가 노드 수보다 많음 | 복제 수를 줄이거나 노드를 늘리도록 인프라에 요청 |
 | 하위 서비스 호출 실패 (`http://<서비스명>:8000`) | 게이트웨이가 기존 MSA와 다른 namespace에 설치됨 | 같은 namespace로 설치를 요청 |
 | 서버 로그에 경고가 안 보임 | 배포 템플릿이 `LOG_LEVEL=ERROR`를 넣음 | 정상. 4xx 거절은 접근 로그로 봄 |
-| 기동 실패, 로그에 `jwt.common.secret 설정이 없거나 비어 있음` 또는 `… 최소 길이(64바이트)보다 짧음` | 키 파일 `jwt-key-<프로필>.properties`의 값이 비었거나 짧음 | common 모듈의 같은 프로필 키 값을 키 파일에 넣고 다시 커밋 ([configuration.md](configuration.md) 2-3절) |
-| 기동 실패, 로그에 `jwt-key-<프로필>.properties`를 찾지 못한다는 설정 오류 | 키 파일이 SVN에 없음 (Git에서 받은 사본은 키 파일이 없음) | 키 파일을 만들어 SVN에 올림 |
+| 기동 실패, 로그에 `jwt.common.secret 설정이 없거나 비어 있음` 또는 `… 최소 길이(64바이트)보다 짧음` | `application-<프로필>.properties`의 `jwt.common.secret` 값이 없거나 짧음 | common 모듈의 같은 프로필 `jwt.secret` 값을 넣고 다시 커밋 ([configuration.md](configuration.md) 2-3절) |
 | 모든 요청이 401 `1001` | 게이트웨이 키가 common 키와 다름 (한쪽만 키를 바꿈) 또는 토큰 없이 호출 | 키 교체 절차(아래) 확인, 요청에 Bearer 또는 `test_token` 쿠키가 있는지 확인 |
 
 - 키 교체: common·auth·게이트웨이 세 모듈의 키 값을 함께 바꿔 배포합니다. 하나라도 어긋나면 그 발급처 토큰을 모두 거절합니다 (ADR-023).
