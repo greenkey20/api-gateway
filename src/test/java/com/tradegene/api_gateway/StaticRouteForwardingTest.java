@@ -34,6 +34,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.support.MockDownstreamServer;
 import com.tradegene.api_gateway.support.MockDownstreamServer.ReceivedRequest;
 import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
+import com.tradegene.api_gateway.support.TestJwtTokens;
 
 /**
  * 정적 라우트 전달 테스트: 테스트 안에서만 정한 라우트로 하위 서비스(목 서버) 응답이 바뀌지 않고 전달되는지,
@@ -41,6 +42,7 @@ import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
  * 라우트는 @DynamicPropertySource로만 넣음 (src/main 설정에는 라우트를 두지 않음).
  * 실제 포트에 HTTP로 붙는 클라이언트를 씀 → 요청이 실제 서버 이벤트 루프(webflux-http-nio-…)에서 처리됨.
  * 오류 코드·extraMessage 값은 고정하지 않음 (실패 원인별 코드는 이 테스트 범위 밖).
+ * 모든 라우트에 인증 필터가 걸리므로 요청마다 유효한 테스트 토큰(Bearer)을 붙임 (인증 자체는 CommonJwtAuthenticationTest).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class StaticRouteForwardingTest {
@@ -136,6 +138,7 @@ class StaticRouteForwardingTest {
         webTestClient = WebTestClient.bindToServer()
                 .baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(15))
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
                 .build();
         mockDownstream.clearReceived();
     }

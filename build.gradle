@@ -27,6 +27,8 @@ ext {
     set('springCloudVersion', "2025.0.3")
     set('archunitVersion', "1.5.1")
     set('blockhoundVersion', "1.0.19.RELEASE")
+    // JWT 검증 라이브러리 = common·auth와 같은 버전 (ADR-027)
+    set('jjwtVersion', "0.11.5")
     // 오픈소스 취약점 조치: Spring Boot 버전 관리가 tomcat 라이브러리 버전을 정하므로 속성으로 올림
     // (constraints로는 Boot 관리 버전 10.1.55가 이김). 지금 들어오는 tomcat 라이브러리는 tomcat-embed-el뿐
     // 이 속성은 버전을 강제로 고정함 → Spring Boot를 올릴 때 Boot 관리 버전이 이보다 높으면 이 줄을 지움
@@ -37,6 +39,11 @@ dependencies {
     // 게이트웨이 (WebFlux·Netty). tradegene-starter·spring-boot-starter-web은 쓰지 않음
     implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    // JWT 검증 (common build.gradle과 같은 모양: api는 compile, impl·jackson은 runtime)
+    implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
+    runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"
+    runtimeOnly "io.jsonwebtoken:jjwt-jackson:${jjwtVersion}"
 
     // 지표
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'

@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.support.TestJwtTokens;
 
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
@@ -132,8 +133,10 @@ class CorsTest {
     @Test
     @DisplayName("하위 서비스가 다른 값의 CORS 헤더를 붙여도 Allow-Origin·Allow-Credentials는 게이트웨이 값 1개씩")
     void 하위_CORS_헤더_중복_없음() {
+        // 전달 라우트에는 인증 필터가 걸리므로 유효한 테스트 토큰을 붙임
         EntityExchangeResult<String> result = webTestClient.get().uri("/mock/x")
                 .header(HttpHeaders.ORIGIN, ORIGIN)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)

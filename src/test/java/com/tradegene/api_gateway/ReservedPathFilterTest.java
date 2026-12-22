@@ -31,6 +31,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.support.MockDownstreamServer;
 import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
+import com.tradegene.api_gateway.support.TestJwtTokens;
 
 /**
  * 예약 경로 테스트 (ADR-008 4절): 게이트웨이 자신이 처리하는 앞부분(/admin·/api·/metrics)으로 온 요청은
@@ -183,7 +184,9 @@ class ReservedPathFilterTest {
     @Test
     @DisplayName("첫 조각이 예약어로 시작하기만 하는 /apix/y는 하위 서비스로 전달됨")
     void 조각_단위_비교_apix_전달() {
+        // 전달 라우트에는 인증 필터가 걸리므로 유효한 테스트 토큰을 붙임 (예약 경로 거절 경우는 토큰 없이 보냄)
         webTestClient.get().uri(gatewayUri("/apix/y"))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).isEqualTo("{\"forwarded\":true}");

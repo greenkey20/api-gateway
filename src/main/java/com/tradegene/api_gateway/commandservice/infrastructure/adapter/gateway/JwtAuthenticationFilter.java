@@ -1,0 +1,135 @@
+package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
+
+import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseInput;
+import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseOutput;
+import com.tradegene.api_gateway.commandservice.application.ports.in.AuthenticationUseCase;
+import com.tradegene.api_gateway.exception.DomainException;
+import com.tradegene.api_gateway.exception.ErrorInfo;
+import lombok.RequiredArgsConstructor;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.http.HttpCookie;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.stereotype.Component;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 전달 라우트 인증 필터 (ADR-028): 모든 라우트에 걸리고 예약 경로 필터 바로 뒤에 실행됨. 인증을 생략하는 경로는 없음.
+ * 1. 자격 증명 출처 (ADR-011 4절): Authorization이 있으면 그 헤더 1개·"Bearer " 접두·빈 값 아님일 때만 그 토큰을 씀
+ *    (아니면 거절, 쿠키로 내려가지 않음). 없으면 test_token 쿠키 1개만 있을 때 씀.
+ *    test_token·jwt_token 함께, jwt_token만(auth 검증은 P3-2), 같은 이름 쿠키·Authorization 중복, 아무것도 없음 → 거절
+ * 2. 검증 = AuthenticationUseCase (common HS512)
+ * 3. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
+ *    Authorization과 test_token·jwt_token 쿠키를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
+ * 실패는 모두 DomainException(ERROR_1001) 오류 신호 → 전역 예외 처리기가 401로 응답, 하위 호출 없음. 실패 사유는 응답·로그에 넣지 않음.
+ */
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
+
+    // ReservedPathFilter(HIGHEST_PRECEDENCE) 뒤. +1은 BlockHoundDetectionTest 테스트 필터, +20·+30은 P4 권한·사용량 제한 자리 (ADR-028)
+    private static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
+
+    private static final String BEARER_PREFIX = "Bearer ";
+
+    // common 발급 토큰 쿠키
+    private static final String COMMON_TOKEN_COOKIE = "test_token";
+
+    // auth 발급 토큰 쿠키 (P3-2 전에는 이 쿠키만 오면 거절)
+    private static final String AUTH_TOKEN_COOKIE = "jwt_token";
+
+    private static final Set<String> CREDENTIAL_COOKIES = Set.of(COMMON_TOKEN_COOKIE, AUTH_TOKEN_COOKIE);
+
+    // 신원 헤더 (기존 MSA와의 약속, CLAUDE.md 4절)
+    private static final String USER_ID_HEADER = "user_id";
+
+    private static final String EMPLOYEE_NUMBER_HEADER = "employee_number";
+
+    private final AuthenticationUseCase authenticationUseCase;
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        // 토큰 고르기에서 던진 예외도 오류 신호가 되게 defer 안에서 부름
+        return Mono.defer(() -> authenticationUseCase.verify(_setVerifyUseCaseInput(_resolveToken(exchange.getRequest()))))
+                // 검증 결과가 비어 있으면 통과시키지 않음 (fail closed)
+                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorInfo.ERROR_1001)))
+                .flatMap(output -> chain.filter(_setForwardExchange(exchange, output)));
+    }
+
+    @Override
+    public int getOrder() {
+        return ORDER;
+    }
+
+    private String _resolveToken(ServerHttpRequest request) {
+        List<String> authorizations = request.getHeaders().get(HttpHeaders.AUTHORIZATION);
+        if (authorizations != null) {
+            // Authorization이 있으면 이 헤더만 봄 → 형식이 틀려도 쿠키로 내려가지 않음
+            if (authorizations.size() != 1) {
+                throw new DomainException(ErrorInfo.ERROR_1001);
+            }
+            String value = authorizations.get(0);
+            if (value == null || !value.startsWith(BEARER_PREFIX) || value.length() == BEARER_PREFIX.length()) {
+                throw new DomainException(ErrorInfo.ERROR_1001);
+            }
+            return value.substring(BEARER_PREFIX.length());
+        }
+
+        MultiValueMap<String, HttpCookie> cookies = request.getCookies();
+        List<HttpCookie> commonTokens = cookies.get(COMMON_TOKEN_COOKIE);
+        List<HttpCookie> authTokens = cookies.get(AUTH_TOKEN_COOKIE);
+        boolean hasCommon = commonTokens != null && !commonTokens.isEmpty();
+        boolean hasAuth = authTokens != null && !authTokens.isEmpty();
+        // test_token만, 그리고 1개일 때만 씀. 두 쿠키 함께·jwt_token만·없음은 거절
+        if (!hasCommon || hasAuth || commonTokens.size() != 1) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+        return commonTokens.get(0).getValue();
+    }
+
+    private AuthenticationVerifyUseCaseInput _setVerifyUseCaseInput(String token) {
+        AuthenticationVerifyUseCaseInput input = new AuthenticationVerifyUseCaseInput();
+        input.setToken(token);
+        return input;
+    }
+
+    private ServerWebExchange _setForwardExchange(ServerWebExchange exchange, AuthenticationVerifyUseCaseOutput output) {
+        String forwardCookie = _setForwardCookie(exchange.getRequest().getCookies());
+        ServerHttpRequest request = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove(HttpHeaders.AUTHORIZATION);
+                    headers.remove(HttpHeaders.COOKIE);
+                    if (forwardCookie != null) {
+                        headers.set(HttpHeaders.COOKIE, forwardCookie);
+                    }
+                    // 이름 비교는 대소문자를 가리지 않음 → USER_ID 같은 변형·중복도 모두 지워짐
+                    headers.remove(USER_ID_HEADER);
+                    headers.remove(EMPLOYEE_NUMBER_HEADER);
+                    headers.set(USER_ID_HEADER, String.valueOf(output.getUserId()));
+                    headers.set(EMPLOYEE_NUMBER_HEADER, output.getEmployeeNumber());
+                })
+                .build();
+        return exchange.mutate().request(request).build();
+    }
+
+    // 하위로 보낼 Cookie 헤더 값: 토큰을 고를 때 쓴 것과 같은 파싱 결과(request.getCookies())에서 test_token·jwt_token을 빼고
+    // 나머지를 "name=value; …" 한 줄로 다시 만듦. 원문을 따로 나누지 않음 → 파서와 제거 기준이 어긋나 토큰이 하위로 새지 않음.
+    // 파서가 버린 잘못된 조각은 하위로 보내지 않음. 이름이 다른 쿠키 사이 순서는 유지하지 않음 (같은 이름끼리 순서는 유지). 남는 쿠키가 없으면 null
+    private String _setForwardCookie(MultiValueMap<String, HttpCookie> cookies) {
+        List<String> kept = new ArrayList<>();
+        cookies.forEach((name, values) -> {
+            if (!CREDENTIAL_COOKIES.contains(name)) {
+                values.forEach(cookie -> kept.add(cookie.getName() + "=" + cookie.getValue()));
+            }
+        });
+        return kept.isEmpty() ? null : String.join("; ", kept);
+    }
+}

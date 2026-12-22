@@ -13,8 +13,8 @@
 | `application-prod.properties` | 운영 | `SPRING_PROFILES_ACTIVE=prod` |
 | `logback-spring.xml` | 로그 형식 (모든 프로필 공통) | — |
 
-- 네 `application*.properties`는 지금 내용이 같습니다 (애플리케이션 이름·지표 경로·포트·CORS 헤더 중복 제거).
-- 테스트 코드(`src/test`)는 `application.properties`를 읽고, 필요한 값만 테스트 안에서 덮어씁니다 (예 `CorsTest`의 `@DynamicPropertySource`).
+- 네 `application*.properties`는 애플리케이션 이름·지표 경로·포트·CORS 헤더 중복 제거가 같고, `dev`·`test`·`prod`는 JWT 키 파일을 읽는 줄(2-3절)이 더 있습니다.
+- 테스트 코드(`src/test`)는 프로필 없이 `application.properties`와 `src/test/resources/config/application.properties`(테스트 전용 가짜 JWT 키)를 읽고, 필요한 값만 테스트 안에서 덮어씁니다 (예 `CorsTest`의 `@DynamicPropertySource`).
 
 ## 2. 환경 변수
 
@@ -43,7 +43,19 @@
 - 기존 common·auth와 같이 환경 변수가 아니라 설정 파일에 값으로 둡니다 (ADR-023). 키 줄만 별도 설정 파일로 나누고 프로필 설정 파일이 `spring.config.import`로 읽습니다.
 - 발급처(common·auth)마다 설정 키를 따로 둡니다. 값이 같아도 나눠 둡니다.
 - 키를 바꿀 때는 common·auth·게이트웨이 세 모듈의 값을 함께 바꿔 배포해야 합니다. 하나라도 어긋나면 그 발급처 토큰을 모두 거절합니다.
-- 설정 키 이름·파일 이름: 작성 예정 (JWT 검증 구현 때).
+- 설정 키·파일 (ADR-023 보완)
+
+| 항목 | 값 |
+|---|---|
+| common 키 | `jwt.common.secret` = 키 문자열 (UTF-8 바이트를 HS512 키로 씀, common 발급과 같음) |
+| auth 키 | `jwt.auth.secret` (P3-2에서 추가) |
+| 키 파일 | `src/main/resources/jwt-key-<프로필>.properties` (`dev`·`test`·`prod`), 키 줄만 둠 |
+| 읽는 방법 | `application-<프로필>.properties`의 `spring.config.import=classpath:jwt-key-<프로필>.properties` (`optional:` 없음 → 파일이 없으면 기동 실패) |
+| 로컬 실행 | `application-local.properties`(Git·SVN 모두 제외)에 키 줄을 두고 `--spring.profiles.active=local`로 실행. 프로필 없이 실행하면 키가 없어 기동 실패 |
+| 테스트 | `src/test/resources/config/application.properties`의 가짜 키 (실제 키 아님, 키 파일 없이도 테스트 통과) |
+| 형상 관리 | 키 파일은 Git 제외(`.gitignore`의 `jwt-key*.properties`), SVN에는 값을 넣어 올림 |
+
+- 키가 없거나 비었거나 64바이트(HS512 최소 길이) 미만이면 기동하지 않습니다. 오류 문구에는 설정 키 이름만 나오고 값·길이는 나오지 않습니다 ([runbook.md](runbook.md) 5절).
 
 ## 3. 고정 값
 
