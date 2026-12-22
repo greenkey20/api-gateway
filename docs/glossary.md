@@ -14,7 +14,13 @@
 | API Gateway | 클라이언트 요청이 들어오는 공통 입구. 인증·라우팅·정책을 한곳에서 처리 | 기존 서비스 코드를 바꾸지 않고 앞에 세우는 모듈 (`/app/api-gateway`) | P0 | `docs/learning/api-gateway.md` | microservices.io "API Gateway" 패턴, Microsoft .NET 마이크로서비스 가이드 |
 | Reverse Proxy | 클라이언트를 대신해 뒤쪽 서버로 요청을 전달하고 응답을 돌려주는 서버 | 게이트웨이의 기본 통신 구조. 하위 서비스 응답 본문은 바꾸지 않고 전달 | P0 | — | — |
 | Spring Cloud Gateway | 경로(route)·조건(predicate)·필터로 요청을 검사·전달하는 스프링 게이트웨이 라이브러리. Server WebFlux와 Server MVC가 있음 | Server WebFlux 사용 (ADR-001) | P0 | — | Spring Cloud Gateway 공식 문서 |
-| JWT | 서명된 JSON 클레임 묶음 (헤더·본문·서명). 서버는 서명·만료로 위조 여부를 확인 | 발급처 2곳의 토큰을 게이트웨이가 검증 (알고리즘·클레임 구조가 다름) | P0 | — | RFC 7519 |
+| JWT | 서명된 JSON 클레임 묶음 (헤더·본문·서명). 서버는 서명·만료로 위조 여부를 확인 | 발급처 2곳의 토큰을 게이트웨이가 검증 (알고리즘·클레임 구조가 다름). common 검증 구현 (P3-1) | P0 | `docs/learning/jwt.md` | RFC 7519 |
+| 클레임 (Claim) | JWT 본문의 이름-값 항목 (`sub`·`exp`·`iss` 등) | common `sub`(사번)·`userId`로 신원 헤더를 채움, `exp` 필수·`iss` 있으면 거절 (P3-1) | P0 | `docs/learning/jwt.md` | RFC 7519 4절 |
+| Bearer 토큰 | 가진 사람이 곧 권한자로 취급되는 토큰. `Authorization: Bearer <토큰>`으로 보냄 | 쿠키보다 먼저 봄, 형식이 틀리면 쿠키로 내려가지 않고 거절 (ADR-011) | P0 | `docs/learning/jwt.md` | RFC 6750 |
+| HMAC (HS256·HS512) | 같은 비밀 키로 서명하고 검증하는 방식. 숫자는 해시 길이(비트), HS512 키는 64바이트 이상 | common = HS512, auth = HS256. 키가 64바이트 미만이면 기동 실패 (ADR-023) | P0 | `docs/learning/jwt.md` | RFC 7518 3.2 |
+| 알고리즘 고정 (alg pinning) | 토큰 헤더의 `alg`를 믿지 않고 서버가 허용할 알고리즘 하나만 정하는 것. 안 하면 `alg none`·다른 알고리즘으로 바꾼 토큰을 받아 주는 알고리즘 혼동(alg confusion)이 생길 수 있음 | common은 HS512만 허용 → 같은 키로 HS256 서명한 토큰(auth 형식)도 거절 (ADR-027) | P0 | `docs/learning/jwt.md` | RFC 8725 3.1 |
+| 시각 오차 허용 (Clock Skew) | 서버 간 시계 차이를 만료 판정에서 얼마나 봐줄지 정하는 값 | 0 (만료 시각이 지나면 바로 거절) | P1 | `docs/learning/jwt.md` | RFC 7519 4.1.4 |
+| 압축 폭탄 (Zip Bomb) | 작게 압축된 값이 풀리면서 메모리·CPU를 크게 쓰게 하는 공격 | 헤더 `zip`이 있는 토큰은 서명 검증 전에 거절 (P3-1) | P1 | `docs/learning/jwt.md` | RFC 8725 3.6 |
 | Authentication (인증) | 요청한 사람이 누구인지 확인하는 것 | JWT 서명·만료·발급처 검증 | P0 | — | — |
 | Authorization (인가) | 확인된 사용자가 무엇을 할 수 있는지 판단하는 것 | API별 허용 역할 검사 (업무 데이터 소유 확인은 서비스 책임) | P0 | — | — |
 | Sanitize | 외부에서 들어온 신뢰할 수 없는 값을 지우고 검증한 값으로 다시 채우는 것 | 신원 헤더 2개와 `trace_id`를 항상 덮어씀 | P0 | — | 토스 SLASH23 사례 |
@@ -132,7 +138,7 @@
 
 | 우선 | 주제 | 쓰일 작업 (노션 작업 일지 2.1 WBS) |
 |---|---|---|
-| P0 | API Gateway, Reverse Proxy, JWT, Authentication/Authorization | P2 골격, P3 인증 |
+| P0 | API Gateway, Reverse Proxy, JWT(클레임·Bearer·HMAC·알고리즘 고정), Authentication/Authorization | P2 골격, P3 인증 |
 | P0 | WebFlux, Reactor, Netty, Event Loop, Blocking | P1-1 ADR-002, P2 골격 |
 | P0 | Redis Token Bucket, Atomicity, Lua Script | P4-7 사용량 제한 |
 | P1 | Circuit Breaker, Timeout, Bulkhead | P3-3 사용자 조회 타임아웃, P4-8 |

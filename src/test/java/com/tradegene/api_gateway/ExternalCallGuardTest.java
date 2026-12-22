@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
@@ -19,6 +20,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.support.LoopbackOnlyHttpClientConfiguration.LoopbackOnlyGuard;
+import com.tradegene.api_gateway.support.TestJwtTokens;
 
 /**
  * 테스트 전용 외부 연결 차단기 자기 검증 (SKEL-009): loopback 밖 주소로 가는 라우트는 연결을 시작하기 전에 막히고
@@ -56,7 +58,9 @@ class ExternalCallGuardTest {
         WebTestClient webTestClient = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
 
         long started = System.nanoTime();
+        // 전달 라우트에는 인증 필터가 걸리므로 유효한 테스트 토큰을 붙여 연결 단계까지 가게 함
         EntityExchangeResult<byte[]> result = webTestClient.get().uri(URI.create("http://localhost:" + port + "/outside/x"))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
                 .exchange()
                 .expectBody()
                 .returnResult();

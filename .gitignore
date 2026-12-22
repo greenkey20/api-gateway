@@ -26,6 +26,8 @@ application-local*.properties
 application-local*.yml
 application-prod*.properties
 application-prod*.yml
+# JWT 서명 키 전용 설정 파일 (ADR-023, SVN에는 올림)
+jwt-key*.properties
 *.pem
 *.key
 *.p12

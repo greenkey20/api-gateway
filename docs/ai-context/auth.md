@@ -62,7 +62,9 @@
   - `Authorization: Bearer` 먼저, 없으면 쿠키 `test_token`
   - 검증은 `extractAllClaims`(103~122), 성공하면 `request.setAttribute("username")`(76)
   - `common/…/security/JwtProvider.validateToken`·`getUsername`은 호출처 없음
-  - INFERRED 필터의 검증 동작이 발급 쪽 설정과 맞는지 확인되지 않음 → 게이트웨이는 common 필터의 검증 결과에 기대지 않음 (open-questions Q4)
+  - VERIFIED-SRC (2026-12-22 P3-1 조사) 필터의 검증 키 출처·키 바이트 해석·issuer 확인이 발급 쪽(`JwtProvider` 23~25: 설정 `jwt.secret`의 UTF-8 바이트, 알고리즘 지정 없이 `signWith(key)`)과 다름 (필터 30·31·59·139~143줄). 값은 기록하지 않음
+  - INFERRED 위 차이로 필터가 발급 토큰을 거절할 수 있음 → 게이트웨이는 common 필터의 검증 결과에 기대지 않고, 하위로 보낼 때 `Authorization`·`test_token`을 지움 (open-questions Q4, ADR-011)
+  - 게이트웨이 구현 = `guide/authentication.md` (jjwt 0.11.5 같은 버전, 키 = 설정 문자열 UTF-8 바이트로 발급과 같게, ADR-027)
 - 인가
   - 두 모듈 `SecurityConfig`(common 36~67)·`SecurityWebConfig`(auth 30~53) 모두 `permitAll("/**")` → 뒤의 `anyRequest().authenticated()`는 사실상 적용 안 됨
   - SecurityContext 미설정 → Spring Security가 막는 API 없음
