@@ -177,7 +177,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 다중 리뷰 (9단계 뒤, 2026-12-21 사용자 결정): Claude Code = 주 도구(분석·구현·1차 검토), 다른 모델 = 읽기 전용 2차 검토
     - 적용 범위: Codex = `src/main` 동작이 바뀌는 작업 (기능·결함 수정·리팩터링, 테스트 기반 코드 포함) 필수. 문서·테스트만 바뀐 작업은 reviewer만. Antigravity = 인증·신뢰 경계 핵심 변경, 또는 reviewer·Codex 의견 충돌 때만
     - 순서: reviewer `APPROVE` → Codex → (해당 시) Antigravity → 메인 세션이 지적을 한 표로 합침 (중복 제거, 지적마다 채택·기각과 근거) → 채택분은 developer 수정 → reviewer 재검토, 같은 도구에 해소 여부 재검토 → 사용자 최종 판정
-    - 입력 4가지 = 승인된 요구(완료 조건)·계획(ADR)·실제 diff(`src`만, 서명 키 파일 제외)·실제 테스트 결과. developer 자기평가는 넘기지 않음
+    - 입력 4가지 = 승인된 요구(완료 조건)·계획(ADR)·실제 diff(`src`만, 서명 키가 든 프로필 설정 파일 제외)·실제 테스트 결과. developer 자기평가는 넘기지 않음
     - 읽기 전용: 검토 도구는 파일을 고치지 않음 (Codex `--sandbox read-only`, Antigravity는 강제 장치가 없어 검토 전후 `git status` 비교). 결과 파일은 메인 세션이 씀
     - 외부 전송 확인: 회사 소스가 외부 서비스로 나가므로 작업마다 처음 호출 전에 요청문·보낼 범위를 보이고 사용자 확인. 같은 작업의 재검토는 보고만
     - 요청 양식·호출 방법·결과 파일 이름 = `docs/reviews/README.md`. 원문 = `docs/reviews/`, 요약 = 노션 tasks `## 검토`
@@ -236,7 +236,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 로그: MDC 대신 메시지에 `trace_id`를 넣거나 Reactor context-propagation 사용. 접근 로그 전용 logger만 INFO
 - 오류 코드: 4자리 숫자 코드, starter `ErrorInfo`에 추가하지 않음. 범용 오류(필수 누락·입력값 오류·시스템 오류)는 starter 값을 같은 뜻으로 재사용, 게이트웨이 고유 상황은 1xxx (ADR-014). `extraMessage` = starter와 같게 예외 문구 (`DomainException`은 `문구 - 추가`, 처리하지 못한 예외는 원문, ADR-019·020). 코드 표의 기준 = `guide/api.md` 오류 코드 절 (코드를 더하거나 바꾸면 그 표와 ADR을 고침)
 
-- 설정 파일 = 팀 관례 `.properties` (`application.properties` = 로컬, `application-dev`·`-prod`·`-test.properties` = 환경별, 2026-12-15 사용자 지적으로 yml에서 바꿈). 빈 패키지용 `package-info.java`는 두지 않음 (폴더는 첫 클래스가 생길 때 만듦). 들여쓰기 공백 4칸. 비밀 값(DB 비밀번호 등)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음. 예외: JWT 서명 키는 기존 common·auth처럼 설정 파일에 값으로 두되, 키 줄만 별도 설정 파일로 나눠 `spring.config.import`로 읽음 (SVN에는 올림, Git에는 키 파일만 제외, ADR-023, 2026-12-17 사용자 결정). 로그에는 어떤 비밀 값도 남기지 않음
+- 설정 파일 = 팀 관례 `.properties` (`application.properties` = 로컬, `application-dev`·`-prod`·`-test.properties` = 환경별, 2026-12-15 사용자 지적으로 yml에서 바꿈). 빈 패키지용 `package-info.java`는 두지 않음 (폴더는 첫 클래스가 생길 때 만듦). 들여쓰기 공백 4칸. 비밀 값(DB 비밀번호 등)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음. 예외: JWT 서명 키는 기존 common·auth처럼 `application-<프로필>.properties`에 값으로 둠 (SVN에는 올림, Git에는 키가 든 dev·test·prod 설정 파일을 넣지 않음, ADR-023·029, 2026-12-22 사용자 결정). 로그에는 어떤 비밀 값도 남기지 않음
 - 시각: 기록 = 실제 시각, 표시·업무 문자열 = 한국 시각. 컨테이너는 UTC → 모듈 단독으로 JVM 시간대를 바꾸지 않음
 - 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값과 커밋 종류 표시(`feat`·`docs` 등)는 영어 (10-4·10-5절). 주석·테스트 이름에 버전·날짜를 적지 않음
 
@@ -359,7 +359,7 @@ cd api_gateway
 | 배포 | 커밋 = 개발 서버 자동 배포 (Jenkins 잡 생성 뒤부터) | 배포와 무관 |
 
 - 두 저장소 모두 토큰·비밀번호·고객 데이터·운영 설정을 넣지 않음 (private 저장소여도 같음)
-- JWT 서명 키: SVN에는 기존 MSA처럼 설정 파일(키 전용 파일)로 올림, Git에는 넣지 않음 (키 파일 `.gitignore`, ADR-023)
+- JWT 서명 키: SVN에는 기존 MSA처럼 `application-<프로필>.properties`에 넣어 올림, Git에는 넣지 않음 (그 설정 파일들 `.gitignore`, ADR-029)
 
 ### 10-2. AI 권한
 

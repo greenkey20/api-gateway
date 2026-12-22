@@ -26,8 +26,9 @@ application-local*.properties
 application-local*.yml
 application-prod*.properties
 application-prod*.yml
-# JWT 서명 키 전용 설정 파일 (ADR-023, SVN에는 올림)
-jwt-key*.properties
+# JWT 서명 키가 들어 있는 프로필 설정 (ADR-029, SVN에는 값을 넣어 올림, Git에는 두지 않음)
+application-dev*.properties
+application-test*.properties
 *.pem
 *.key
 *.p12
