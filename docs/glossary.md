@@ -11,7 +11,7 @@
 
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
-| API Gateway | 클라이언트 요청이 들어오는 공통 입구. 인증·라우팅·정책을 한곳에서 처리 | 기존 서비스 코드를 바꾸지 않고 앞에 세우는 모듈 (`/app/api-gateway`) | P0 | `docs/learning/api-gateway.md` | microservices.io "API Gateway" 패턴, Microsoft .NET 마이크로서비스 가이드 |
+| API Gateway | 클라이언트 요청이 들어오는 공통 입구. 인증·라우팅·정책을 한곳에서 처리 | 기존 서비스 코드를 바꾸지 않고 앞에 세우는 모듈 | P0 | `docs/learning/api-gateway.md` | microservices.io "API Gateway" 패턴, Microsoft .NET 마이크로서비스 가이드 |
 | Reverse Proxy | 클라이언트를 대신해 뒤쪽 서버로 요청을 전달하고 응답을 돌려주는 서버 | 게이트웨이의 기본 통신 구조. 하위 서비스 응답 본문은 바꾸지 않고 전달 | P0 | — | — |
 | Spring Cloud Gateway | 경로(route)·조건(predicate)·필터로 요청을 검사·전달하는 스프링 게이트웨이 라이브러리. Server WebFlux와 Server MVC가 있음 | Server WebFlux 사용 (ADR-001) | P0 | — | Spring Cloud Gateway 공식 문서 |
 | JWT | 서명된 JSON 클레임 묶음 (헤더·본문·서명). 서버는 서명·만료로 위조 여부를 확인 | 발급처 2곳의 토큰을 게이트웨이가 검증 (알고리즘·클레임 구조가 다름). common 검증 구현 (P3-1) | P0 | `docs/learning/jwt.md` | RFC 7519 |
@@ -36,6 +36,12 @@
 | Host-only Cookie | Domain 속성 없이 설정해 발급한 호스트에만 보내지는 쿠키 | 발급처가 다른 쿠키 두 개가 같은 경로에 함께 실릴 수 있는 이유 → 출처 우선순위 결정 (ADR-011) | P2 | — | RFC 6265 |
 | RBAC | 역할(role)에 권한을 주고 사용자는 역할로 권한을 받는 방식 | API 권한을 기존 역할로 지정 | P1 | — | — |
 | ABAC | 사용자·대상·환경 속성 조합으로 권한을 정하는 방식 | 쓰지 않음 (비교 대상) | P2 | — | — |
+| JWE (JSON Web Encryption) | 내용까지 암호화한 토큰. 키가 있어야 읽을 수 있음. 서명만 한 것은 JWS | 웹 세션 쿠키가 JWE. common, auth, 게이트웨이 토큰은 JWS | P1 | `docs/learning/jwt.md` | RFC 7516 |
+| `jti` (JWT ID) | 토큰마다 다른 고유 번호 | 게이트웨이 토큰에 넣음(P3-6 예정). 토큰을 하나씩 취소하는 기능을 만들 때 씀 (L-2) | P2 | `docs/learning/jwt.md` | RFC 7519 4.1.7 |
+| 게이트웨이 토큰 | 게이트웨이가 발행하는 JWT | Python SDK가 로그인하면 받는 10시간 토큰, HS384 (P3-6 예정, ADR-033) | P0 | `docs/learning/jwt.md` | — |
+| NextAuth | Next.js용 로그인 라이브러리. 로그인에 성공하면 암호화한 세션 쿠키를 만듦 | `tradegene-desktop/web`이 씀. 세션 쿠키로 화면 사용자를 확인할 예정 (P3-7) | P1 | — | next-auth 4.24.14 |
+| API 키 | 프로그램마다 나눠 주는 긴 비밀 문자열 | 외부 연동 인증 후보. 운영 적용 때 다시 검토 (L-4) | P2 | — | — |
+| mTLS | 서버와 클라이언트가 서로 인증서를 확인하는 방식 | 외부 연동 인증 후보. 운영 적용 때 다시 검토 (L-4) | P2 | — | RFC 8705 |
 | OAuth2·OIDC | OAuth2 = 권한 위임 표준, OIDC = 그 위의 신원 확인 계층 | 쓰지 않음. SSO·외부 연동 검토 때 비교 대상 | P2 | — | — |
 
 ### 리액티브·실행 방식
@@ -77,7 +83,7 @@
 |---|---|---|---|---|---|
 | Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트, 미등록 경로 차단 | P1 | — | — |
 | Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 지금은 테스트에서만 `@DynamicPropertySource`로 둠, src/main 설정에는 없음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
-| Route·Predicate | 라우트 = 전달 대상과 조건의 묶음, Predicate = 요청이 그 라우트에 맞는지 판정하는 조건 (예 `Path=`) | 예약 경로 판정은 `Path=` 술어와 같은 경로 값(`valueToMatch`)으로 함 (ADR-024) | P1 | — | Spring Cloud Gateway 문서 |
+| Route·Predicate | 라우트 = "이 주소로 온 요청은 저 서비스로 보낸다"는 규칙 한 건, Predicate = 요청이 그 라우트에 맞는지 판정하는 조건 (예 `Path=`) | 예약 경로 판정은 `Path=` 술어와 같은 경로 값(`valueToMatch`)으로 함 (ADR-024). 서비스마다 라우트 1건 (ADR-032) | P1 | `docs/learning/api-gateway.md` | Spring Cloud Gateway 문서 |
 | GlobalFilter | 라우트가 매칭된 모든 요청에 적용되는 Spring Cloud Gateway 필터 | `ReservedPathFilter` (가장 먼저 실행) | P1 | — | Spring Cloud Gateway 문서 |
 | 예약 경로 (Reserved Path) | 게이트웨이 자신이 처리하고 하위로 넘기지 않는 경로 앞부분 | `/admin`·`/api`·`/metrics` (ADR-008), 전달 차단 = ADR-024 | P1 | — | — |
 | 경로 매개변수 (matrix variable) | 경로 조각 뒤 `;` 다음에 붙는 값 (`/api;x=1`). 경로 매칭 때는 떼고 봄 | 예약 경로 판정 우회 수단이라 떼고 판정 (ADR-024) | P2 | — | RFC 3986 3.3, Spring `PathContainer` |

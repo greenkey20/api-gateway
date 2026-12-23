@@ -26,6 +26,17 @@
   2. 앞 필터: 추적 ID 부여 → 토큰 검증 → 신원 헤더 재작성 → 권한·사용량 제한 확인
   3. 하위 서비스로 전달 (타임아웃·서킷 브레이커)
   4. 뒤 필터: 응답 헤더 추가(추적 ID), 접근 로그·지표 기록
+- 라우트(route): "이 주소로 온 요청은 저 서비스로 보낸다"는 규칙 한 건. 조건, 고칠 것, 보낼 곳으로 이루어짐
+
+  ```properties
+  spring.cloud.gateway.server.webflux.routes[0].id=bond-order
+  spring.cloud.gateway.server.webflux.routes[0].predicates[0]=Path=/app/bond-order/**
+  spring.cloud.gateway.server.webflux.routes[0].filters[0]=StripPrefix=2
+  spring.cloud.gateway.server.webflux.routes[0].uri=http://bond-order:8000
+  ```
+
+  - 뜻: `/app/bond-order/`로 시작하면, 앞의 두 칸(`/app/bond-order`)을 떼고, `http://bond-order:8000`으로 보냄
+  - 설정 파일에 적어도 됨. 바꾸려면 다시 배포해야 하므로, API가 많아지면 DB로 옮겨 실행 중에 바꾸게 함 (P4-4)
 - 신뢰 경계: 하위 서비스가 게이트웨이가 넣어 준 신원 헤더를 믿으려면 두 조건이 함께 필요
   - 게이트웨이가 외부에서 들어온 같은 이름의 헤더를 지우고 검증 결과로 다시 채움 (덮어쓰기)
   - 하위 서비스로 게이트웨이를 거치지 않고 들어오는 경로가 없음 (직접 접근 차단)
@@ -38,14 +49,13 @@
 - 공통 라이브러리에 검증을 넣는 대안(6절 ①)은 전체 서비스 재배포가 필요해 고르지 않음 (ADR-003, ADR-004)
 - 신원 헤더는 항상 지우고 검증한 토큰 값으로 다시 채움, 작업 대상 헤더는 그대로 전달 (ADR-005, 모듈 `CLAUDE.md` 3절)
 - 구현 방식 = Spring Cloud Gateway Server WebFlux (ADR-001)
-- 1/8까지는 별도 경로(`/app/api-gateway`)로 들어온 조회 요청만 처리, 기존 경로는 그대로 (ADR-007). 직접 접근 차단은 운영 적용 협의 항목 (1/8 이후)
+- 게이트웨이 전용 주소로 들어온 요청만 처리, 기존 주소는 그대로. 조회와 주문을 구분하지 않고 서비스 단위로 연결 (ADR-032, 라우트는 P3-6 예정). 직접 접근 차단은 운영 적용 협의 항목 (1/8 이후)
 
 ## 5. 관련 코드 (Code Reference)
 
-- 클래스: `ApiGatewayApplication` (골격만, P2-1). 인증·라우팅 필터는 구현 전 (`infrastructure/adapter/gateway`에 둘 예정, 모듈 `CLAUDE.md` 7절)
-- 메서드: 구현 전
-- 설정: `build.gradle` `implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'`. route 설정은 구현 전
-- 테스트: 구현 전
+- 클래스: `ReservedPathFilter` (예약 경로 전달 차단), `JwtAuthenticationFilter` (토큰 확인, 신원 헤더 교체). 둘 다 `infrastructure/adapter/gateway`
+- 설정: `build.gradle` `implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'`. 서버용 라우트 설정은 P3-6 예정
+- 테스트: `ReservedPathFilterTest`, `CommonJwtAuthenticationTest`, `AuthJwtAuthenticationTest`
 
 ## 6. 대안과 비교 (Alternatives and Trade-offs)
 
