@@ -5,7 +5,7 @@
 | 상태 | 채택 |
 | 결정일 | 2026-12-14 |
 | 결정자 | 사용자 (architect 추천안 승인) |
-| 보완 | 2026-12-15 사용자 결정 — 관리 경로 자격 증명 판정 순서(ADR-011보다 먼저), `Authorization` 형식 오류 거절, `detail-all` 응답 `user_id` 일치, `01` 전체 허용 유지·좁히기 보류 (교차 검토 `docs/reviews/ADR-010-013-review-codex-20261214.md` 지적 3·4·5). 상태·기존 결정 변경 없음 |
+| 보완 | 2026-12-15 사용자 결정 — 관리 경로 자격 증명 판정 순서(ADR-011보다 먼저), `Authorization` 형식 오류 거절, `detail-all` 응답 `user_id` 일치, `01` 전체 허용 유지·좁히기 보류 (교차 검토 `docs/reviews/ADR-010-013-review-codex-20261214.md` 지적 3·4·5). 상태·기존 결정 변경 없음. 2026-12-23 — SDK 로그인 `POST /api/user/login`은 관리 API가 아니므로 이 ADR의 허용 조건과 자격 증명 순서를 적용하지 않음 (ADR-033) |
 | 관련 | 이슈 #5 (P1-4)·#19 (P4-5, REG-008), open-questions Q24·Q16, ADR-008 (예약 경로 `/admin`·`/api`), ADR-011, `docs/ai-context/auth.md`·`admin-ui.md` |
 
 ## 1. 배경 (Context)

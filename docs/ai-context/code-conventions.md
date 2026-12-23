@@ -76,6 +76,10 @@
 | out Client = `ApiResponse<XxxResponse> detailXxx(…)`, Producer = `void pubXxx(XxxProducerDto)` | BM `ports/out/CommonClient.java` 6~18, `…Producer.java` 5~18 | 이름 적용. `ApiResponse`째 받을지는 P3-4 |
 | 이탈: RM `ports/out`에 UseCase, `application/service`에 DTO | RM `ports/out/ContractLegTransactionUseCase.java` | 미적용 [A: 이름 규칙] |
 
+- 게이트웨이 이름의 근거
+  - 뒤에 붙는 `UseCase`, `Service`, `DomainService`는 기존 서비스와 같음 (예: `BondMarketMakingOrderUseCase`, `BondMarketMakingOrderDomainService`)
+  - `Authentication`은 common과 auth의 토큰 확인 필터 `JwtAuthenticationFilter`에 있는 단어. `AuthenticationUseCase`, `AuthenticationService`는 게이트웨이에서 새로 만든 이름
+
 ### 3.4 `application/service`·`domain/service`
 
 | 관례 | 근거 | 게이트웨이 |

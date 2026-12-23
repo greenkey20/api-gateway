@@ -113,6 +113,41 @@
   - `menu_authorities`는 ROLE000001에 전체 메뉴 `02`. 현재 개발 DB 값은 조회 안 함
 - 게이트웨이 영향 [제안]: API 권한 표(`tagw.api_authorities`)는 `menu_authorities` 구조(api_id·role_id N:N)를 따르되 `access_pattern_type_code`는 두지 않음 → `apis` 행이 메서드+경로라 연결 자체로 조회/저장 구분. 역할 단위 조회 전용이 필요해지면 `trg.roles.access_pattern_type_code`를 읽는 방식이 기존 의미와 맞음 (1/8 이후 후보)
 
+### 1.7 `tradegene-desktop/web`의 로그인과 세션 쿠키 (VERIFIED-SRC, 2026-12-23)
+
+- 로그인을 부르는 쪽은 브라우저가 아니라 Next 서버. `src/pages/api/auth/[...nextauth].page.ts` 52~53행
+
+  ```ts
+  ? await API.authLoginUser(loginRequest, request)
+  : await API.loginUser(loginRequest, request);
+  ```
+
+  - common = 사번, 비밀번호 로그인. auth = KDB 로그인과 SSO 로그인
+- 비밀번호 5회 잠금은 common에 있음. `UserDomainService.java` 1191~1194행
+
+  ```java
+  int maxLoginAttemptCount = 5;
+
+  if (input.getLdapLoginYn().equals(Code.NO) && user.getLoginAttemptCount() >= maxLoginAttemptCount) {
+  ```
+
+  - `ldap_login_yn`이 없으면 이 줄에서 오류가 남 → 게이트웨이는 `N`을 보냄 (ADR-033)
+- 세션 쿠키 (next-auth 4.24.14, 라이브러리 배포본에서 확인)
+
+  | 항목 | 값 |
+  |---|---|
+  | 이름 | 웹 주소가 http면 `next-auth.session-token`, https면 `__Secure-next-auth.session-token` |
+  | 종류 | JWE. `alg` = `dir`, `enc` = `A256GCM` |
+  | 키 | `NEXTAUTH_SECRET`에서 HKDF(SHA-256, salt 빈 값, info `NextAuth.js Generated Encryption Key`)로 만든 32바이트 |
+  | 만료 확인 | 시각 차이 15초까지 허용 |
+  | 나뉜 쿠키 | 3,933자를 넘으면 이름 뒤에 `.0`, `.1`을 붙여 나눔. 라이브러리는 번호순으로 이어 붙이고, 빠진 번호가 있는지는 확인하지 않음 |
+  | 담긴 값 | `user_id`(사용자 번호), `username`(사번), `organization_id`, `session_id`, `user_all_detail` 등 |
+  | 유효 시간 | 10시간(151행). 세션을 조회할 때마다 다시 발급되어 만료가 뒤로 밀림 |
+
+  - `encode`, `decode`, `cookies`, `secret`을 따로 설정하지 않음 → 라이브러리 기본값
+  - 세션 하나만 유효하게 하는 `validateSession` 호출은 주석 처리됨 (157행)
+- UNCONFIRMED 실제 쿠키를 Java로 풀 수 있는지, 실제 로그인에서 쿠키가 몇 개로 나뉘는지 → P3-7 첫 테스트
+
 ## 2. 토큰 명세 비교 (VERIFIED-SRC; 알고리즘·클레임·유효시간·`kid`는 REPORTED 12/11 사용자 확인과도 일치)
 
 | 항목 | common 토큰 | auth 토큰 |

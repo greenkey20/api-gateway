@@ -17,6 +17,23 @@
    - Kafka 헤더 camelCase `traceId`·`userId`·`entityId`·`portfolioId`·`employeeNumber`·`sagaName` + `eventDateTime`
 5. `starter/…/interceptor/KafkaConsumerInterceptor.java` 37·44·56: 없으면 새 UUID, MDC·WorkContext 설정
 
+- 서비스끼리는 JWT를 쓰지 않음. 받은 신원 헤더를 `FeignInterceptor`가 그대로 다음 서비스로 넘김
+
+  ```java
+  requestTemplate.header("user_id", String.valueOf(WorkContextUtil.getUserId()));
+  requestTemplate.header("entity_id", String.valueOf(WorkContextUtil.getEntityId()));
+  requestTemplate.header("portfolio_id", String.valueOf(WorkContextUtil.getPortfolioId()));
+  ```
+
+- `entity_id`와 `portfolio_id`는 화면 코드가 세션 값으로 채움. 게이트웨이는 그대로 전달함 (`tradegene-desktop/web/src/hooks/use-api-headers.ts`)
+
+  ```ts
+  user_id: session?.user_id,
+  portfolio_id: session?.portfolio_id,
+  entity_id: session?.organization_id,
+  employee_number: session?.username,
+  ```
+
 - 등록: `starter/…/autoconfigure/WebMvcAutoConfiguration.java` 15~45 (`addInterceptors`, CORS `/**`·`allowedOriginPatterns("*")`·GET·POST·모든 헤더·credentials)
 - VERIFIED-SRC 정리는 `postHandle`에서만 (47~54), `afterCompletion`은 비어 있음 (57~59)
 - INFERRED 컨트롤러 예외 때 `postHandle`이 불리지 않음 → MDC·ThreadLocal이 같은 스레드의 다음 요청에 남을 수 있음

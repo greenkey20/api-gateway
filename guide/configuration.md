@@ -5,6 +5,8 @@
 
 ## 1. 설정 파일
 
+- 프로필은 환경(로컬, dev, test, prod)마다 다른 설정 파일을 고르는 이름입니다. 예를 들어 프로필이 `dev`이면 `application.properties`를 읽은 뒤 `application-dev.properties`를 덧붙여 읽고, 같은 설정이 있으면 `dev` 값을 씁니다.
+
 | 파일 | 쓰는 곳 | 선택 방법 |
 |---|---|---|
 | `application.properties` | 로컬 실행 (`bootRun`)·프로필 없이 기동 | 기본 |
