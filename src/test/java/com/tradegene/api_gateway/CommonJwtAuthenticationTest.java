@@ -450,7 +450,7 @@ class CommonJwtAuthenticationTest {
                         }),
                 Arguments.of("AUTH-010b test_token·jwt_token 함께",
                         cookie("test_token=" + valid + "; jwt_token=" + valid)),
-                Arguments.of("jwt_token만 (P3-2 전)",
+                Arguments.of("jwt_token에 common 토큰 (auth 규칙으로 검증되어 거절)",
                         cookie("jwt_token=" + valid)),
                 Arguments.of("Authorization 2개 (둘 다 유효)",
                         (Consumer<HttpHeaders>) headers -> {

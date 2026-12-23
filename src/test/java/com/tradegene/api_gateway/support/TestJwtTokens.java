@@ -18,9 +18,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 테스트용 common JWT 생성기. 모든 토큰은 테스트 안에서 정한 가짜 키로 서명함 (실제 서명 키 사용 금지, CLAUDE.md 8절).
- * TEST_SECRET은 src/test/resources/config/application.properties의 jwt.common.secret과 같은 값이어야 함.
- * 기본 토큰 모양 = common 발급과 같음 (UserDomainService 750~753·JwtProvider: sub = 사번, userId·roles = 문자열, iat·exp, kid 헤더, HS512).
+ * 테스트용 JWT 생성기 (common·auth). 모든 토큰은 테스트 안에서 정한 가짜 키로 서명함 (실제 서명 키 사용 금지, CLAUDE.md 8절).
+ * TEST_SECRET·AUTH_TEST_SECRET·AUTH_ISSUER는 src/test/resources/config/application.properties의
+ * jwt.common.secret·jwt.auth.secret·jwt.auth.issuer와 같은 값이어야 함.
+ * common 토큰 모양 = common 발급과 같음 (UserDomainService 750~753·JwtProvider: sub = 사번, userId·roles = 문자열, iat·exp, kid 헤더, HS512).
+ * auth 토큰 모양 = auth 발급과 같음 (auth JwtProvider.generateToken: sub = 사용자 ID 문자열, iat·exp·iss, kid 헤더, HS256).
  */
 public final class TestJwtTokens {
 
@@ -32,6 +34,15 @@ public final class TestJwtTokens {
     public static final String EMPLOYEE_NUMBER = "E12345";
 
     public static final String USER_ID = "42";
+
+    // auth 가짜 키 (common 가짜 키와 다른 값). HS256 최소는 32바이트지만, 같은 키 바이트로 HS512 서명한 토큰도 만들 수 있게 64바이트 이상으로 둠
+    public static final String AUTH_TEST_SECRET = "test-only-fake-auth-jwt-signing-key-not-used-by-any-server-hs-abcdefgh";
+
+    // auth 가짜 기대 발급자 (iss)
+    public static final String AUTH_ISSUER = "test-fake-auth-issuer";
+
+    // auth 토큰의 sub (사용자 ID 문자열)
+    public static final String AUTH_USER_ID = "77";
 
     private TestJwtTokens() {
     }
@@ -119,6 +130,80 @@ public final class TestJwtTokens {
         long exp = Instant.now().plus(Duration.ofHours(1)).getEpochSecond();
         String payload = "{\"roles\":\"1\",\"userId\":\"999\",\"sub\":\"" + EMPLOYEE_NUMBER + "\",\"exp\":" + exp + "}";
         return parts[0] + "." + base64Url(payload) + "." + parts[2];
+    }
+
+    /* ===== auth 토큰 ===== */
+
+    /** auth 발급과 같은 모양의 클레임 (sub 제외): iss = 테스트 기대 발급자. */
+    public static Map<String, Object> authClaims() {
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("iss", AUTH_ISSUER);
+        return claims;
+    }
+
+    /** 유효한 auth 토큰 (HS256, auth 테스트 키, sub = AUTH_USER_ID, 1시간 뒤 만료). */
+    public static String validAuthToken() {
+        return hs256Auth(authClaims(), AUTH_USER_ID, Instant.now().plus(Duration.ofHours(1)));
+    }
+
+    /** 클레임·sub·exp를 정해 HS256·auth 테스트 키로 서명함. sub·exp가 null이면 넣지 않음. */
+    public static String hs256Auth(Map<String, Object> claims, String subject, Instant expiration) {
+        return sign(AUTH_TEST_SECRET, SignatureAlgorithm.HS256, claims, subject, expiration);
+    }
+
+    /** 키 문자열(UTF-8 바이트)·HMAC 알고리즘·클레임·sub·exp를 모두 정해 서명함. sub·exp가 null이면 넣지 않음. */
+    public static String sign(String secret, SignatureAlgorithm algorithm, Map<String, Object> claims, String subject,
+            Instant expiration) {
+        return builder(claims, subject, expiration)
+                .signWith(hmacKey(secret, algorithm), algorithm)
+                .compact();
+    }
+
+    /** auth 모양 토큰을 테스트 안에서 만든 RSA 키로 RS256 서명함. */
+    public static String authRs256() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            KeyPair keyPair = generator.generateKeyPair();
+            return builder(authClaims(), AUTH_USER_ID, Instant.now().plus(Duration.ofHours(1)))
+                    .signWith(keyPair.getPrivate(), SignatureAlgorithm.RS256)
+                    .compact();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 서명 없는 auth 모양 토큰 (헤더 alg = none, 서명 칸 비움). */
+    public static String authAlgNone() {
+        long exp = Instant.now().plus(Duration.ofHours(1)).getEpochSecond();
+        String payload = "{\"sub\":\"" + AUTH_USER_ID + "\",\"iss\":\"" + AUTH_ISSUER + "\",\"exp\":" + exp + "}";
+        return base64Url("{\"alg\":\"none\",\"kid\":\"my-app-key\"}") + "." + base64Url(payload) + ".";
+    }
+
+    /** auth 테스트 키·HS256으로 서명했지만 본문을 DEFLATE로 압축한 토큰 (헤더 zip = DEF). */
+    public static String authCompressed() {
+        return builder(authClaims(), AUTH_USER_ID, Instant.now().plus(Duration.ofHours(1)))
+                .compressWith(CompressionCodecs.DEFLATE)
+                .signWith(hmacKey(AUTH_TEST_SECRET, SignatureAlgorithm.HS256), SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    /** 유효한 auth 토큰의 본문(payload) sub만 바꾸고 원래 서명을 그대로 붙인 토큰. */
+    public static String authTamperedPayload() {
+        String[] parts = validAuthToken().split("\\.");
+        long exp = Instant.now().plus(Duration.ofHours(1)).getEpochSecond();
+        String payload = "{\"sub\":\"999\",\"iss\":\"" + AUTH_ISSUER + "\",\"exp\":" + exp + "}";
+        return parts[0] + "." + base64Url(payload) + "." + parts[2];
+    }
+
+    /** 토큰의 헤더 칸(첫 세그먼트)을 주어진 문자열로 바꿈 (Base64URL 인코딩 없이 그대로 넣음). 서명은 그대로라 검증은 실패함. */
+    public static String replaceHeaderSegment(String token, String rawHeaderSegment) {
+        return rawHeaderSegment + token.substring(token.indexOf('.'));
+    }
+
+    /** JSON 문자열을 Base64URL(패딩 없음)로 인코딩함. */
+    public static String base64UrlJson(String json) {
+        return base64Url(json);
     }
 
     private static JwtBuilder builder(Map<String, Object> claims, String subject, Instant expiration) {

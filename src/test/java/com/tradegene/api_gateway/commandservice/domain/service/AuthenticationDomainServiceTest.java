@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.env.MockEnvironment;
 
+import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.infrastructure.config.JwtConfig;
@@ -22,18 +24,38 @@ import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.support.TestJwtTokens;
 
+import io.jsonwebtoken.SignatureAlgorithm;
+
 /**
- * common JWT 검증 규칙 단위 테스트 (스프링 컨텍스트 없음). 검증기는 실제 설정(JwtConfig)으로 만들고 키만 테스트 키를 씀.
+ * JWT 검증 규칙 단위 테스트 (스프링 컨텍스트 없음). 검증기는 실제 설정(JwtConfig)으로 만들고 키·발급자만 테스트 값을 씀.
+ * 출처별(test_token = common, jwt_token = auth, Bearer = 헤더 alg로 고름) 규칙과 발급처 교차 거절을 봄.
  * 실패는 사유와 관계없이 DomainException(ERROR_1001)이고 예외 문구는 오류 문구 그대로(라이브러리 문구·토큰 없음)인지 봄.
  */
 class AuthenticationDomainServiceTest {
 
-    private final AuthenticationDomainService domainService = new AuthenticationDomainService(
-            new JwtConfig().commonJwtParser(new MockEnvironment().withProperty("jwt.common.secret", TestJwtTokens.TEST_SECRET)));
+    // common·auth 키가 서로 다른 검증기 (테스트 설정과 같음)
+    private final AuthenticationDomainService domainService = domainService(TestJwtTokens.TEST_SECRET, TestJwtTokens.AUTH_TEST_SECRET);
+
+    // common·auth 키 바이트가 같은 검증기 (개발 서버에서 관찰된 경우): 알고리즘 고정·iss 규칙만으로 교차 거절하는지 봄
+    private final AuthenticationDomainService sameKeyDomainService = domainService(TestJwtTokens.TEST_SECRET, TestJwtTokens.TEST_SECRET);
+
+    private static AuthenticationDomainService domainService(String commonSecret, String authSecret) {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("jwt.common.secret", commonSecret)
+                .withProperty("jwt.auth.secret", authSecret)
+                .withProperty("jwt.auth.issuer", TestJwtTokens.AUTH_ISSUER);
+        JwtConfig config = new JwtConfig();
+        return new AuthenticationDomainService(config.commonJwtParser(environment), config.authJwtParser(environment));
+    }
 
     private static AuthenticationVerifyDomainServiceInput input(String token) {
+        return input(token, TokenSourceCode.COMMON);
+    }
+
+    private static AuthenticationVerifyDomainServiceInput input(String token, TokenSourceCode source) {
         AuthenticationVerifyDomainServiceInput input = new AuthenticationVerifyDomainServiceInput();
         input.setToken(token);
+        input.setSource(source);
         return input;
     }
 
@@ -113,13 +135,175 @@ class AuthenticationDomainServiceTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("규칙에 어긋난 토큰은 DomainException(1001), 예외 문구 = 오류 문구 그대로")
+    @DisplayName("test_token(common) 규칙에 어긋난 토큰은 DomainException(1001), 예외 문구 = 오류 문구 그대로")
     @MethodSource("rejected")
     void 거절(String caseName, String token) {
-        assertThatThrownBy(() -> domainService.verify(input(token)))
+        assertRejected(() -> domainService.verify(input(token)));
+    }
+
+    private static void assertRejected(ThrowingCallable call) {
+        assertThatThrownBy(call)
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_1001))
                 .hasMessage(ErrorInfo.ERROR_1001.getMessage())
                 .hasNoCause();
+    }
+
+    /* ===== 출처 ===== */
+
+    @Test
+    @DisplayName("출처가 없으면 DomainException(1001)")
+    void 출처_없음_거절() {
+        assertRejected(() -> domainService.verify(input(TestJwtTokens.validToken(), null)));
+    }
+
+    /* ===== auth (jwt_token) ===== */
+
+    private static Map<String, Object> authClaimsWith(String name, Object value) {
+        Map<String, Object> claims = TestJwtTokens.authClaims();
+        if (value == null) {
+            claims.remove(name);
+        } else {
+            claims.put(name, value);
+        }
+        return claims;
+    }
+
+    @Test
+    @DisplayName("유효한 auth 토큰은 userId = sub(long)이고 사번은 null (토큰에 사번이 없음)")
+    void 유효한_auth_토큰_통과() {
+        AuthenticationVerifyDomainServiceOutput output = domainService.verify(
+                input(TestJwtTokens.validAuthToken(), TokenSourceCode.AUTH));
+
+        assertThat(output.getUserId()).isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
+        assertThat(output.getEmployeeNumber()).isNull();
+    }
+
+    @Test
+    @DisplayName("auth 토큰 sub가 long 최댓값이면 통과함 (범위 끝)")
+    void auth_sub_long_최댓값_통과() {
+        String token = TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), String.valueOf(Long.MAX_VALUE), future());
+
+        assertThat(domainService.verify(input(token, TokenSourceCode.AUTH)).getUserId()).isEqualTo(Long.MAX_VALUE);
+    }
+
+    static Stream<Arguments> authRejected() {
+        String userId = TestJwtTokens.AUTH_USER_ID;
+        return Stream.of(
+                Arguments.of("토큰 빈 문자열", ""),
+                Arguments.of("형식 아님", "abc.def"),
+                Arguments.of("다른 키로 서명", TestJwtTokens.sign(TestJwtTokens.OTHER_SECRET, SignatureAlgorithm.HS256,
+                        TestJwtTokens.authClaims(), userId, future())),
+                Arguments.of("본문 변조", TestJwtTokens.authTamperedPayload()),
+                Arguments.of("alg none", TestJwtTokens.authAlgNone()),
+                Arguments.of("RS256", TestJwtTokens.authRs256()),
+                Arguments.of("같은 키 바이트 HS512", TestJwtTokens.sign(TestJwtTokens.AUTH_TEST_SECRET, SignatureAlgorithm.HS512,
+                        TestJwtTokens.authClaims(), userId, future())),
+                Arguments.of("zip 헤더", TestJwtTokens.authCompressed()),
+                Arguments.of("exp 없음", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), userId, null)),
+                Arguments.of("만료", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), userId, Instant.now().minusSeconds(1))),
+                Arguments.of("exp 문자열", TestJwtTokens.hs256Auth(authClaimsWith("exp", "abc"), userId, null)),
+                Arguments.of("iss 없음", TestJwtTokens.hs256Auth(authClaimsWith("iss", null), userId, future())),
+                Arguments.of("iss 다름", TestJwtTokens.hs256Auth(authClaimsWith("iss", "other-issuer"), userId, future())),
+                Arguments.of("iss 숫자", TestJwtTokens.hs256Auth(authClaimsWith("iss", 1), userId, future())),
+                Arguments.of("sub 없음", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), null, future())),
+                Arguments.of("sub 숫자 아님", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "abc", future())),
+                Arguments.of("sub 0", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "0", future())),
+                Arguments.of("sub -1", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "-1", future())),
+                Arguments.of("sub long 초과", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "9223372036854775808", future())),
+                Arguments.of("sub JSON 숫자", TestJwtTokens.hs256Auth(authClaimsWith("sub", 77), null, future())),
+                Arguments.of("common 토큰(HS512)", TestJwtTokens.validToken()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("jwt_token(auth) 규칙에 어긋난 토큰은 DomainException(1001), 예외 문구 = 오류 문구 그대로")
+    @MethodSource("authRejected")
+    void auth_거절(String caseName, String token) {
+        assertRejected(() -> domainService.verify(input(token, TokenSourceCode.AUTH)));
+    }
+
+    /* ===== 발급처 교차 ===== */
+
+    @Test
+    @DisplayName("키가 다를 때: common 토큰은 auth 규칙에서, auth 토큰은 common 규칙에서 거절되고 각자 규칙에서는 통과함")
+    void 키가_다를_때_교차_거절() {
+        assertRejected(() -> domainService.verify(input(TestJwtTokens.validToken(), TokenSourceCode.AUTH)));
+        assertRejected(() -> domainService.verify(input(TestJwtTokens.validAuthToken(), TokenSourceCode.COMMON)));
+        assertThat(domainService.verify(input(TestJwtTokens.validToken(), TokenSourceCode.COMMON)).getEmployeeNumber())
+                .isEqualTo(TestJwtTokens.EMPLOYEE_NUMBER);
+        assertThat(domainService.verify(input(TestJwtTokens.validAuthToken(), TokenSourceCode.AUTH)).getUserId())
+                .isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
+    }
+
+    @Test
+    @DisplayName("키 바이트가 같을 때도 알고리즘 고정·iss 규칙만으로 교차 거절되고 각자 규칙에서는 통과함")
+    void 키가_같을_때_교차_거절() {
+        String key = TestJwtTokens.TEST_SECRET;
+        String commonToken = TestJwtTokens.validToken();
+        String authToken = TestJwtTokens.sign(key, SignatureAlgorithm.HS256, TestJwtTokens.authClaims(),
+                TestJwtTokens.AUTH_USER_ID, future());
+        // 같은 키 바이트로 알고리즘만 바꾼 경우
+        String commonShapedHs256 = TestJwtTokens.sign(key, SignatureAlgorithm.HS256, TestJwtTokens.commonClaims(),
+                TestJwtTokens.EMPLOYEE_NUMBER, future());
+        String authShapedHs512 = TestJwtTokens.sign(key, SignatureAlgorithm.HS512, TestJwtTokens.authClaims(),
+                TestJwtTokens.AUTH_USER_ID, future());
+
+        assertRejected(() -> sameKeyDomainService.verify(input(commonToken, TokenSourceCode.AUTH)));
+        assertRejected(() -> sameKeyDomainService.verify(input(authToken, TokenSourceCode.COMMON)));
+        assertRejected(() -> sameKeyDomainService.verify(input(commonShapedHs256, TokenSourceCode.AUTH)));
+        assertRejected(() -> sameKeyDomainService.verify(input(authShapedHs512, TokenSourceCode.COMMON)));
+        assertRejected(() -> sameKeyDomainService.verify(input(authShapedHs512, TokenSourceCode.AUTH)));
+        // Bearer: 헤더 alg대로 경로를 고른 뒤에도 거절 (HS512 auth 모양 → common 경로에서 iss 있음, HS256 common 모양 → auth 경로에서 iss 없음)
+        assertRejected(() -> sameKeyDomainService.verify(input(authShapedHs512, TokenSourceCode.BEARER)));
+        assertRejected(() -> sameKeyDomainService.verify(input(commonShapedHs256, TokenSourceCode.BEARER)));
+        assertThat(sameKeyDomainService.verify(input(commonToken, TokenSourceCode.COMMON)).getEmployeeNumber())
+                .isEqualTo(TestJwtTokens.EMPLOYEE_NUMBER);
+        assertThat(sameKeyDomainService.verify(input(authToken, TokenSourceCode.AUTH)).getUserId())
+                .isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
+    }
+
+    /* ===== Bearer (헤더 alg로 발급처 고르기) ===== */
+
+    @Test
+    @DisplayName("Bearer: HS512 common 토큰은 common 규칙으로, HS256 auth 토큰은 auth 규칙으로 통과함")
+    void Bearer_헤더_alg로_발급처_고름() {
+        AuthenticationVerifyDomainServiceOutput common = domainService.verify(input(TestJwtTokens.validToken(), TokenSourceCode.BEARER));
+        AuthenticationVerifyDomainServiceOutput auth = domainService.verify(input(TestJwtTokens.validAuthToken(), TokenSourceCode.BEARER));
+
+        assertThat(common.getUserId()).isEqualTo(Long.parseLong(TestJwtTokens.USER_ID));
+        assertThat(common.getEmployeeNumber()).isEqualTo(TestJwtTokens.EMPLOYEE_NUMBER);
+        assertThat(auth.getUserId()).isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
+        assertThat(auth.getEmployeeNumber()).isNull();
+    }
+
+    static Stream<Arguments> bearerRejected() {
+        String valid = TestJwtTokens.validToken();
+        return Stream.of(
+                Arguments.of("alg HS384", TestJwtTokens.replaceHeaderSegment(valid,
+                        TestJwtTokens.base64UrlJson("{\"alg\":\"HS384\"}"))),
+                Arguments.of("alg none", TestJwtTokens.algNone()),
+                Arguments.of("alg 소문자 hs512", TestJwtTokens.replaceHeaderSegment(valid,
+                        TestJwtTokens.base64UrlJson("{\"alg\":\"hs512\"}"))),
+                Arguments.of("alg 숫자", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("{\"alg\":512}"))),
+                Arguments.of("alg 없음", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("{}"))),
+                Arguments.of("헤더 JSON 배열", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("[\"HS512\"]"))),
+                Arguments.of("헤더 JSON 아님", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("not-json"))),
+                Arguments.of("헤더 Base64URL 아님", TestJwtTokens.replaceHeaderSegment(valid, "!!!")),
+                Arguments.of("헤더 빈 칸", TestJwtTokens.replaceHeaderSegment(valid, "")),
+                Arguments.of("점 없음", "abcdef"),
+                Arguments.of("RS256", TestJwtTokens.rs256()),
+                // 헤더는 HS512라고 하지만 실제로는 HS256 서명 → common 경로로 가서 알고리즘·서명 검증에서 거절
+                Arguments.of("헤더 HS512로 바꾼 auth 토큰", TestJwtTokens.replaceHeaderSegment(TestJwtTokens.validAuthToken(),
+                        TestJwtTokens.base64UrlJson("{\"alg\":\"HS512\",\"kid\":\"my-app-key\"}"))),
+                // 헤더는 HS256이라고 하지만 실제로는 HS512 서명한 common 토큰 → auth 경로로 가서 서명·iss 검증에서 거절
+                Arguments.of("헤더 HS256으로 바꾼 common 토큰", TestJwtTokens.replaceHeaderSegment(valid,
+                        TestJwtTokens.base64UrlJson("{\"alg\":\"HS256\",\"kid\":\"my-app-key\"}"))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Bearer: 헤더 alg가 HS512·HS256이 아니거나 헤더를 읽을 수 없거나 고른 규칙에서 실패하면 DomainException(1001)")
+    @MethodSource("bearerRejected")
+    void Bearer_거절(String caseName, String token) {
+        assertRejected(() -> domainService.verify(input(token, TokenSourceCode.BEARER)));
     }
 }

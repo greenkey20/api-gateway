@@ -26,20 +26,25 @@
 
 - 발급처 2곳(common HS512·auth HS256)의 토큰을 게이트웨이가 검증하고 신원 헤더(`user_id`·`employee_number`)를 검증 값으로 덮어씀 → 하위 서비스는 게이트웨이를 믿음
 - common 검증 (P3-1): HS512만 허용, `zip` 거절, `exp` 필수, 시각 오차 0, `iss` 있으면 거절(auth 토큰 구분), `sub`·`userId` 모양 검사. 실패는 모두 401 `1001`, 사유는 응답에 넣지 않음
-- 개발 서버는 두 발급처 키가 같음 → 알고리즘 고정·`iss` 거절이 auth 토큰을 common 토큰으로 오인하지 않게 하는 장치
+- auth 검증 (P3-2): HS256만 허용, `zip` 거절, `exp` 필수, 시각 오차 0, `iss` = `jwt.auth.issuer` 필수(ADR-031), `sub` = 0보다 큰 long. 사번 조회(P3-3) 전에는 검증을 통과해도 401
+- Bearer는 서명 확인 전 헤더 `alg`로 경로만 고르고(HS512 → common, HS256 → auth), 고른 `JwtParser`가 다시 강제 (ADR-030)
+- 개발·테스트·운영 설정 파일상 두 발급처 키가 같음 → 알고리즘 고정과 `iss` 규칙(common은 있으면 거절, auth는 필수)이 두 토큰을 서로 오인하지 않게 하는 장치
 - 라이브러리 = common·auth와 같은 jjwt 0.11.5 (ADR-027), 필터 = 전역 필터 1개 (ADR-028), 규칙 전체 = `guide/authentication.md`
 
 ## 5. 관련 코드 (Code Reference)
 
 - 클래스 (`commandservice` 아래)
-  - `infrastructure/adapter/gateway/JwtAuthenticationFilter`: 자격 증명 고르기(`_resolveToken`), 헤더 교체(`_setForwardExchange`·`_removeCredentialCookies`)
-  - `infrastructure/config/JwtConfig`: `commonJwtParser` (키 길이 검사 `_hs512Key`, 알고리즘 고정 `FixedAlgorithmKeyResolver`, `zip` 거절, 시각 오차 0)
-  - `domain/service/AuthenticationDomainService`: `_parseClaims`(라이브러리 예외 → 1001), `_validClaims`(exp·iss·sub·userId)
-- 설정: `jwt.common.secret` (`application-<프로필>.properties`에 값, `guide/configuration.md` 2-3절)
+  - `infrastructure/adapter/gateway/JwtAuthenticationFilter`: 자격 증명·출처 고르기(`_resolveCredential`), 사번 없는 신원 거절(`_validIdentity`, P3-3 전 임시), 헤더 교체(`_setForwardExchange`·`_removeCredentialCookies`)
+  - `infrastructure/config/JwtConfig`: `commonJwtParser`(HS512)·`authJwtParser`(HS256·`requireIssuer`). 공통 = 키 길이 검사 `_hmacKey`, 알고리즘 고정 `FixedAlgorithmKeyResolver`, `zip` 거절, 시각 오차 0 (`_parserBuilder`)
+  - `domain/service/AuthenticationDomainService`: 출처별 분기, Bearer 헤더 `alg` 읽기(`_readHeaderAlgorithm`), `_parseClaims`(라이브러리 예외 → 1001), common·auth 클레임 검사. `JwtParser` 빈 2개는 명시 생성자 + `@Qualifier`
+  - `domain/code/TokenSourceCode`: 출처 COMMON·AUTH·BEARER
+- 설정: `jwt.common.secret`·`jwt.auth.secret`·`jwt.auth.issuer` (`application-<프로필>.properties`에 값, `guide/configuration.md` 2-3절)
 - 테스트
   - `CommonJwtAuthenticationTest`: AUTH-001·003·004·005·008·009·019, 자격 증명 순서, 클레임 누락
   - `AuthenticationDomainServiceTest`: 클레임 조합
-  - `JwtConfigTest`: 키 없음·짧음 → 기동 실패, 라이브러리 기본 동작 관찰 (기본 파서는 같은 키의 HS256·`exp` 없는 토큰·압축 토큰을 통과시킴 → 이 설정은 거절)
+  - `JwtConfigTest`: 키 없음·짧음, auth issuer 없음·빈 값 → 기동 실패, 라이브러리 기본 동작 관찰 (기본 파서는 같은 키의 HS256·`exp` 없는 토큰·압축 토큰을 통과시킴 → 이 설정은 거절)
+  - `AuthJwtAuthenticationTest`: AUTH-006·007·010, Bearer 헤더 `alg` 판별 (HTTP)
+  - `AuthenticationDomainServiceTest`: auth 클레임, 키가 다를 때·같을 때 교차 거절, Bearer 경로
 
 ## 6. 대안과 비교 (Alternatives and Trade-offs)
 
@@ -56,6 +61,10 @@
 | 만료 토큰 (토큰 1시간, 쿠키 1일) | 401 → 화면이 다시 로그인 | — |
 | 서버 간 시각 차이 | 만료 직전 토큰이 몇 초 일찍 거절될 수 있음 (오차 허용 0) | 서버 시각 동기화 확인 |
 | 위조 신원 헤더 | 검증 값으로 덮어씀 | — |
+| auth 키·issuer 줄 없음·빈 값·키 32바이트 미만 | 기동 실패 (문구에 설정 키 이름만) | auth 같은 프로필 값(issuer는 auth 코드 상수)을 넣고 다시 배포 |
+| auth가 issuer 상수를 바꿈 | 모든 auth 토큰 401 (fail closed) | `jwt.auth.issuer`를 같은 값으로 맞춤 (ADR-031) |
+| 헤더 `alg`만 바꾼 토큰 (alg 혼동 시도) | 고른 `JwtParser`의 고정 알고리즘·`iss` 규칙에 걸려 401 | — |
+| 사번 조회 전 auth 토큰 (P3-3 전) | 검증을 통과해도 401 (사번 없음 → 대체값 금지) | P3-3에서 사번 조회로 바꿈 |
 
 ## 8. 면접 설명 (Interview Explanation)
 

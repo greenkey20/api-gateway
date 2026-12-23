@@ -2,17 +2,18 @@
 
 - 게이트웨이가 하위 서비스로 넘기는 요청을 어떻게 인증하고 신원 헤더를 어떻게 바꾸는지 적습니다.
 - 설계 배경 = [architecture.md](architecture.md), 키 설정 = [configuration.md](configuration.md) 2-3절, 오류 코드 = [api.md](api.md).
-- 상태: common 발급처 구현됨 (P3-1). auth 발급처·사용자 조회는 미구현 (P3-2 이후). 관리 API(`/admin`·`/api`) 인가는 별도 작업 (ADR-010).
+- 상태: common·auth 발급처 토큰 검증 구현됨 (P3-1·P3-2). auth 토큰의 사번 조회는 미구현 (P3-3) → 그 전까지 auth 토큰은 검증을 통과해도 401. 관리 API(`/admin`·`/api`) 인가는 별도 작업 (ADR-010).
 
 ## 1. 발급처
 
 | 발급처 | 전달 방법 | 서명 | 클레임 | 상태 |
 |---|---|---|---|---|
 | common | `Authorization: Bearer <토큰>` 또는 쿠키 `test_token` | HS512 | `sub`(사번)·`userId`(사용자 ID 문자열)·`roles`·`iat`·`exp`, `iss` 없음 | 구현됨 |
-| auth | 쿠키 `jwt_token` | HS256 | `sub`(= common `userId`)·`iss`·`iat`·`exp`, 사번·역할 없음 | 미구현 (P3-2). 지금은 `jwt_token`만 오면 401 |
+| auth | `Authorization: Bearer <토큰>` 또는 쿠키 `jwt_token` | HS256 | `sub`(= common `userId`)·`iss`·`iat`·`exp`, 사번·역할 없음 | 토큰 검증 구현됨. 사번 조회(P3-3) 전에는 검증을 통과해도 401 |
 
 - 두 발급처의 토큰 헤더 `kid`가 같아 kid로 발급처를 구분할 수 없습니다. 게이트웨이는 쿠키 이름·서명 알고리즘·`iss` 유무로 구분합니다.
-- 개발 서버에서는 두 발급처의 서명 키가 같습니다 (관찰). 그래서 common 검증은 HS512만 받고 `iss`가 있는 토큰을 거절합니다 → auth 토큰이 common 토큰으로 통과하지 않습니다. 운영 키가 같은지는 모르므로 설정 키를 발급처별로 나눕니다.
+- 개발·테스트·운영 설정 파일에서 두 발급처의 서명 키가 같습니다. 그래서 두 가지로 서로 오인하지 않게 합니다: 알고리즘 고정(common = HS512만, auth = HS256만), `iss` 규칙 반대(common은 `iss`가 있으면 거절, auth는 `iss`가 꼭 기대값이어야 함). 실제 운영 값이 같은지는 모르므로 설정 키를 발급처별로 나눕니다.
+- Bearer는 이름이 없으므로 서명 확인 전에 토큰 헤더의 `alg`로 경로만 고릅니다: `HS512` → common 규칙, `HS256` → auth 규칙, 그 밖이나 헤더를 읽을 수 없으면 401. 고른 뒤에는 그 발급처 규칙이 알고리즘·서명·`iss`를 다시 검사하므로 `alg`만 바꾼 토큰은 통과하지 못합니다 (ADR-030).
 
 ## 2. 적용 범위
 
@@ -31,11 +32,12 @@
    | `Authorization` 헤더 2개 이상 | 401 |
    | `Authorization` 없음, `test_token` 쿠키 1개 | 그 토큰으로 검증 (값이 따옴표로 감싸져 있으면 따옴표를 뺀 값) |
    | `Authorization` 없음, `test_token`과 `jwt_token`이 함께 | 401 |
-   | `Authorization` 없음, `jwt_token`만 | 401 (auth 검증은 P3-2) |
-   | 같은 이름 쿠키(`test_token`)가 2개 이상 | 401 |
+   | `Authorization` 없음, `jwt_token` 쿠키 1개 | 그 토큰으로 auth 규칙 검증 (사번 조회 전이라 통과해도 401) |
+   | 같은 이름 쿠키(`test_token` 또는 `jwt_token`)가 2개 이상 | 401 |
+   | 두 쿠키 없이 다른 이름 쿠키만 | 401 |
    | 아무것도 없음 | 401 |
 
-2. 토큰 검증
+2. 토큰 검증 (common)
 
    | 검사 | 실패하면 |
    |---|---|
@@ -46,6 +48,18 @@
    | `iss` 없음 | 401 |
    | `sub` = 비어 있지 않은 문자열, 제어 문자 없음 | 401 |
    | `userId` = 숫자만 든 문자열, long 범위, 0보다 큼 | 401 |
+
+   토큰 검증 (auth)
+
+   | 검사 | 실패하면 |
+   |---|---|
+   | 서명 (HS256, 키 = `jwt.auth.secret`) | 401 |
+   | 헤더 `alg`가 정확히 `HS256` (HS512·`none` 등은 서명이 맞아도 거절) | 401 |
+   | 헤더 `zip`(압축) 없음 | 401 |
+   | `exp` 있음, 지나지 않음 (시각 오차 허용 0) | 401 |
+   | `iss` 있음, `jwt.auth.issuer`와 같음 | 401 |
+   | `sub` = 숫자만 든 문자열, long 범위, 0보다 큼 → `user_id` (JSON 숫자 `sub`는 거절) | 401 |
+   | 사번 있음 (P3-3 전에는 auth 토큰에 사번이 없어 항상 거절) | 401 |
 
 3. 하위로 보낼 요청 고치기
 
@@ -67,15 +81,16 @@
 
 ## 5. 서명 키
 
-- 키 설정 = [configuration.md](configuration.md) 2-3절. 키가 없거나 64바이트 미만이면 게이트웨이가 기동하지 않습니다.
+- 키 설정 = [configuration.md](configuration.md) 2-3절. common 키가 64바이트 미만, auth 키가 32바이트 미만이거나, 키·`jwt.auth.issuer`가 없으면 게이트웨이가 기동하지 않습니다.
 - 키를 바꿀 때는 common·auth·게이트웨이를 함께 바꿉니다 ([runbook.md](runbook.md) 5절).
 
 ## 6. 확인 상태
 
 | 항목 | 상태 |
 |---|---|
-| 위 1~4절 동작 | 로컬 테스트로 확인 (`CommonJwtAuthenticationTest`·`AuthenticationDomainServiceTest`·`JwtConfigTest`) |
-| 실제 common 로그인 토큰 통과 | 서버 미확인 (개발 서버 배포 뒤 정상 토큰으로 확인) |
+| 위 1~4절 동작 | 로컬 테스트로 확인 (`CommonJwtAuthenticationTest`·`AuthJwtAuthenticationTest`·`AuthenticationDomainServiceTest`·`JwtConfigTest`) |
+| 실제 common 로그인 토큰 통과 | 내 PC에서 dev 설정으로 확인 (P3-1). 개발 서버 라우트로는 서버 미확인 |
+| 실제 auth(SSO) 토큰 검증 | 서버 미확인 (사번 조회 P3-3 뒤 확인) |
 | 운영 키·클레임이 개발과 같은지 | 모름 |
 
 ## 7. 관련 코드
@@ -83,6 +98,7 @@
 | 역할 | 클래스 (`commandservice` 아래) |
 |---|---|
 | 필터 (자격 증명 고르기·헤더 교체) | `infrastructure/adapter/gateway/JwtAuthenticationFilter` |
-| 검증기 설정 (키·HS512 고정·zip 거절) | `infrastructure/config/JwtConfig` |
-| 클레임 검사 | `domain/service/AuthenticationDomainService` |
+| `JwtParser` 설정 (발급처별 키·알고리즘 고정·zip 거절·auth `iss`) | `infrastructure/config/JwtConfig` |
+| 발급처 분기·Bearer `alg` 판별·클레임 검사 | `domain/service/AuthenticationDomainService` |
+| 자격 증명 출처 | `domain/code/TokenSourceCode` |
 | 진입점 | `application/ports/in/AuthenticationUseCase` → `application/service/AuthenticationService` |

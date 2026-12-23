@@ -42,19 +42,29 @@
 
 - 기존 common·auth와 같이 환경 변수가 아니라 프로필 설정 파일 `application-<프로필>.properties`에 값으로 둡니다 (ADR-023·029).
 - 발급처(common·auth)마다 설정 키를 따로 둡니다. 값이 같아도 나눠 둡니다.
+- 기존 MSA와 이름이 다릅니다. common·auth는 각자 자기 키 1개만 읽어 `jwt.secret` 하나를 쓰고, 게이트웨이는 두 발급처 키를 함께 읽어 발급처별 이름을 씁니다. 값은 같은 프로필 파일에서 옮겨 씁니다.
+
+  | 게이트웨이 설정 | 값을 가져오는 곳 |
+  |---|---|
+  | `jwt.common.secret` | common 같은 프로필 `application-<프로필>.properties`의 `jwt.secret` |
+  | `jwt.auth.secret` | auth 같은 프로필 `application-<프로필>.properties`의 `jwt.secret` |
+  | `jwt.auth.issuer` | auth 소스의 issuer 코드 상수 (`JwtProvider`). auth 설정의 `jwt.issuer` 줄은 어느 코드도 읽지 않고 값도 달라서 쓰지 않음 (ADR-031) |
+
+- `=`와 `:`: `.properties`에서 둘 다 이름과 값을 나누는 기호로 뜻이 같습니다 (common·auth 파일은 `jwt.*` 줄만 `:`). 게이트웨이는 `=`를 씁니다. 값 끝 공백은 값에 들어가니 넣지 않습니다.
 - 키를 바꿀 때는 common·auth·게이트웨이 세 모듈의 값을 함께 바꿔 배포해야 합니다. 하나라도 어긋나면 그 발급처 토큰을 모두 거절합니다.
 - 설정 키·파일 (ADR-023 보완, ADR-029)
 
 | 항목 | 값 |
 |---|---|
 | common 키 | `jwt.common.secret` = 키 문자열 (UTF-8 바이트를 HS512 키로 씀, common 발급과 같음) |
-| auth 키 | `jwt.auth.secret` (P3-2에서 추가) |
-| 키 위치 | `src/main/resources/application-<프로필>.properties` (`dev`·`test`·`prod`)의 `jwt.common.secret=` 줄. 값 = common 같은 프로필의 `jwt.secret` 값 |
-| 로컬 실행 | `application-local.properties`(Git·SVN 모두 제외)에 키 줄을 두고 `--spring.profiles.active=local`로 실행. 프로필 없이 실행하면 키가 없어 기동 실패 |
+| auth 키 | `jwt.auth.secret` = 키 문자열 (UTF-8 바이트를 HS256 키로 씀, 32바이트 이상) |
+| auth 발급처 이름 | `jwt.auth.issuer` = auth 토큰 `iss`와 비교할 값 (ADR-031) |
+| 키 위치 | `src/main/resources/application-<프로필>.properties` (`dev`·`test`·`prod`)의 `jwt.common.secret=`·`jwt.auth.secret=`·`jwt.auth.issuer=` 줄 |
+| 로컬 실행 | `application-local.properties`(Git·SVN 모두 제외)에 위 세 줄을 두고 `--spring.profiles.active=local`로 실행. 프로필 없이 실행하거나 한 줄이라도 없으면 기동 실패 |
 | 테스트 | `src/test/resources/config/application.properties`의 가짜 키 (실제 키 아님, 프로필 설정 파일 없이도 테스트 통과) |
 | 형상 관리 | 세 프로필 설정 파일은 Git 제외(`.gitignore`의 `application-dev*`·`application-test*`·`application-prod*.properties`), SVN에는 값을 넣어 올림 |
 
-- 키가 없거나 비었거나 64바이트(HS512 최소 길이) 미만이면 기동하지 않습니다. 오류 문구에는 설정 키 이름만 나오고 값·길이는 나오지 않습니다 ([runbook.md](runbook.md) 5절).
+- 키·issuer가 없거나 비었거나, common 키가 64바이트(HS512 최소 길이)·auth 키가 32바이트(HS256 최소 길이) 미만이면 기동하지 않습니다. 오류 문구에는 설정 키 이름만 나오고 값·길이는 나오지 않습니다 ([runbook.md](runbook.md) 5절).
 
 ## 3. 고정 값
 
