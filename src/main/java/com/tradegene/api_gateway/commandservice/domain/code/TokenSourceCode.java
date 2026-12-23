@@ -1,0 +1,12 @@
+package com.tradegene.api_gateway.commandservice.domain.code;
+
+/**
+ * 검증할 JWT를 어디서 꺼냈는지 (자격 증명 출처, ADR-011). 출처가 발급처 검증 규칙을 정함.
+ * 기준 모듈의 domain/code는 String 상수 클래스(Code)지만, 출처는 switch로 빠짐없이 나눠야 해서 enum으로 둠 (승인된 계획).
+ */
+public enum TokenSourceCode {
+
+    COMMON,     // test_token 쿠키 → common 규칙 (HS512)
+    AUTH,       // jwt_token 쿠키 → auth 규칙 (HS256·iss)
+    BEARER      // Authorization Bearer → 토큰 헤더 alg로 common·auth 규칙 중 하나를 고름
+}

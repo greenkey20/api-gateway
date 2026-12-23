@@ -118,9 +118,9 @@
 | 항목 | common 토큰 | auth 토큰 |
 |---|---|---|
 | 발급 API | common `POST /api/user/login` | auth `POST /api/user/login`, `/api/sso/agentProc`, `/api/sso/woori/complete` |
-| `iss` | 없음 | 코드 고정 상수 (`jwt.issuer` 설정은 어떤 코드도 읽지 않음) |
+| `iss` | 없음 | 코드 고정 상수 (`jwt.issuer` 설정은 어떤 코드도 읽지 않고 값도 상수와 다름). 상수는 `JwtProvider` 20행과 `util/JwtUtil` 20행 두 곳, 값이 같음 (VERIFIED-SRC 2026-12-23 P3-2, 값 비교만) |
 | 알고리즘 | HS512 (키 길이로 선택) | HS256 (명시) |
-| 서명 키 출처 | `jwt.secret` | `jwt.secret` |
+| 서명 키 출처 | `jwt.secret` | `jwt.secret` (dev·test·prod 설정 파일 값이 common과 같음, VERIFIED-SRC 2026-12-23 P3-2 해시 비교, 값은 기록 안 함. 운영 서버 실제 값은 모름) |
 | `kid` | 고정 문자열 | 같은 고정 문자열 |
 | `sub` | 사번 (`user_defined_field`) | `userId` |
 | 사용자 ID | `userId` 클레임 (문자열) | `sub` |

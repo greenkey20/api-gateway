@@ -29,6 +29,7 @@ public class AuthenticationService implements AuthenticationUseCase {
     private AuthenticationVerifyDomainServiceInput _setVerifyDomainServiceInput(AuthenticationVerifyUseCaseInput input) {
         AuthenticationVerifyDomainServiceInput domainServiceInput = new AuthenticationVerifyDomainServiceInput();
         domainServiceInput.setToken(input.getToken());
+        domainServiceInput.setSource(input.getSource());
         return domainServiceInput;
     }
 

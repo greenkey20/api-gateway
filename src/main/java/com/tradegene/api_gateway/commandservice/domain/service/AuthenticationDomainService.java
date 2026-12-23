@@ -1,30 +1,53 @@
 package com.tradegene.api_gateway.commandservice.domain.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtParser;
-import lombok.RequiredArgsConstructor;
+import io.jsonwebtoken.SignatureAlgorithm;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.util.Base64;
 import java.util.regex.Pattern;
 
 /**
- * common 발급 JWT 검증 (HS512, 클레임 sub = 사번·userId = 사용자 ID 문자열).
- * 서명·알고리즘(HS512만)·zip 거절·만료(시각 오차 0)는 JwtParser(JwtConfig)가, exp 필수·iss 없음·sub·userId 모양은 이 클래스가 봄.
+ * 발급처별 JWT 검증. 출처(TokenSourceCode)가 규칙을 정함: test_token = common, jwt_token = auth,
+ * Bearer = 서명 확인 전에 토큰 헤더 alg만 읽어 HS512 → common·HS256 → auth (그 밖·읽기 실패 = 거절). 읽은 alg는 경로 선택에만 씀.
+ * - common (HS512): 클레임 sub = 사번·userId = 사용자 ID 문자열. exp 필수·iss 없음·sub·userId 모양을 이 클래스가 봄
+ * - auth (HS256): 클레임 sub = 사용자 ID 문자열·iss. exp 필수·sub 모양을 이 클래스가 보고, iss = 기대 발급자는 authJwtParser가 봄.
+ *   사번이 토큰에 없어 employeeNumber = null로 돌려줌 (사번 조회는 호출하는 쪽 몫)
+ * 서명·알고리즘 고정·zip 거절·만료(시각 오차 0)는 발급처별 JwtParser(JwtConfig)가 함.
  * 실패는 사유와 관계없이 DomainException(ERROR_1001) 하나로 끝냄 → 응답·예외 문구에 토큰·클레임·라이브러리 예외 문구를 넣지 않음.
  */
 @Component
-@RequiredArgsConstructor
 public class AuthenticationDomainService {
 
     private static final String CLAIM_USER_ID = "userId";
 
+    private static final String HEADER_ALGORITHM = "alg";
+
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
 
+    // Bearer 토큰 헤더(JSON) 읽기용. 설정을 바꾸지 않으므로 여러 스레드가 같이 써도 됨
+    private static final ObjectMapper HEADER_READER = new ObjectMapper();
+
     private final JwtParser commonJwtParser;
+
+    private final JwtParser authJwtParser;
+
+    // JwtParser 빈이 발급처마다 하나씩이라 이름으로 골라 받음. lombok @RequiredArgsConstructor는 @Qualifier를 생성자로 옮기지 않아 생성자를 직접 씀
+    public AuthenticationDomainService(@Qualifier("commonJwtParser") JwtParser commonJwtParser,
+            @Qualifier("authJwtParser") JwtParser authJwtParser) {
+        this.commonJwtParser = commonJwtParser;
+        this.authJwtParser = authJwtParser;
+    }
 
     public AuthenticationVerifyDomainServiceOutput verify(AuthenticationVerifyDomainServiceInput input) {
         /* =================================================================
@@ -33,35 +56,81 @@ public class AuthenticationDomainService {
         _checkVerifyInput(input);
 
         /* =================================================================
-         * 3. 거래정합성 검증 (서명·알고리즘·만료, 클레임)
+         * 3. 거래정합성 검증 (발급처 고르기, 서명·알고리즘·만료, 클레임)
          * ================================================================= */
-        Claims claims = _parseClaims(input.getToken());
-        _validClaims(claims);
+        TokenSourceCode issuer = _resolveIssuer(input.getSource(), input.getToken());
+        boolean common = issuer == TokenSourceCode.COMMON;
+        Claims claims = _parseClaims(common ? commonJwtParser : authJwtParser, input.getToken());
+        if (common) {
+            _validCommonClaims(claims);
+        } else {
+            _validAuthClaims(claims);
+        }
 
         /* =================================================================
          * 5. 출력값 조립
          * ================================================================= */
-        return _setVerifyDomainServiceOutput(claims);
+        return common ? _setCommonVerifyDomainServiceOutput(claims) : _setAuthVerifyDomainServiceOutput(claims);
     }
 
-    // 토큰이 없거나 비어 있으면 인증 실패 (필수 누락 0001이 아니라 인증 실패 1001로 통일)
+    // 토큰이 없거나 비어 있거나 출처가 없으면 인증 실패 (필수 누락 0001이 아니라 인증 실패 1001로 통일)
     private void _checkVerifyInput(AuthenticationVerifyDomainServiceInput input) {
-        if (input == null || input.getToken() == null || input.getToken().isBlank()) {
+        if (input == null || input.getToken() == null || input.getToken().isBlank() || input.getSource() == null) {
             throw new DomainException(ErrorInfo.ERROR_1001);
         }
     }
 
+    // 출처 → 발급처 (COMMON·AUTH). Bearer는 토큰 헤더 alg로 고름
+    private TokenSourceCode _resolveIssuer(TokenSourceCode source, String token) {
+        return switch (source) {
+            case COMMON -> TokenSourceCode.COMMON;
+            case AUTH -> TokenSourceCode.AUTH;
+            case BEARER -> _resolveBearerIssuer(_readHeaderAlgorithm(token));
+        };
+    }
+
+    // HS512 → common, HS256 → auth, 그 밖(none·HS384·RS256 등) → 1001
+    private TokenSourceCode _resolveBearerIssuer(String algorithm) {
+        if (SignatureAlgorithm.HS512.getValue().equals(algorithm)) {
+            return TokenSourceCode.COMMON;
+        }
+        if (SignatureAlgorithm.HS256.getValue().equals(algorithm)) {
+            return TokenSourceCode.AUTH;
+        }
+        throw new DomainException(ErrorInfo.ERROR_1001);
+    }
+
+    // 서명 확인 전 헤더(첫 세그먼트, Base64URL → JSON 객체)의 alg 문자열. 경로 선택에만 쓰고, 고른 JwtParser가 알고리즘을 다시 강제함.
+    // 세그먼트가 없거나 디코딩·JSON 해석에 실패하거나 alg가 문자열이 아니면 1001 (원인 예외 문구는 넘기지 않음)
+    private String _readHeaderAlgorithm(String token) {
+        int headerEnd = token.indexOf('.');
+        if (headerEnd <= 0) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+        JsonNode header;
+        try {
+            byte[] headerBytes = Base64.getUrlDecoder().decode(token.substring(0, headerEnd));
+            header = HEADER_READER.readTree(headerBytes);
+        } catch (IOException | RuntimeException e) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+        if (header == null || !header.isObject() || !header.path(HEADER_ALGORITHM).isTextual()) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+        return header.path(HEADER_ALGORITHM).asText();
+    }
+
     // 라이브러리 예외(JwtException·IllegalArgumentException 등)와 신뢰할 수 없는 입력을 읽다 난 그 밖 런타임 예외는 모두 1001.
     // 원인 예외 문구에는 토큰 헤더·클레임이 들어갈 수 있어 넘기지 않음
-    private Claims _parseClaims(String token) {
+    private Claims _parseClaims(JwtParser jwtParser, String token) {
         try {
-            return commonJwtParser.parseClaimsJws(token).getBody();
+            return jwtParser.parseClaimsJws(token).getBody();
         } catch (RuntimeException e) {
             throw new DomainException(ErrorInfo.ERROR_1001);
         }
     }
 
-    private void _validClaims(Claims claims) {
+    private void _validCommonClaims(Claims claims) {
         // exp 필수: jjwt 0.11.5는 exp가 없으면 만료 검사를 건너뛰고 통과시킴
         if (claims.get(Claims.EXPIRATION) == null) {
             throw new DomainException(ErrorInfo.ERROR_1001);
@@ -78,6 +147,18 @@ public class AuthenticationDomainService {
         }
     }
 
+    // iss = 기대 발급자는 authJwtParser(requireIssuer)가 이미 봄
+    private void _validAuthClaims(Claims claims) {
+        // exp 필수: jjwt 0.11.5는 exp가 없으면 만료 검사를 건너뛰고 통과시킴
+        if (claims.get(Claims.EXPIRATION) == null) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+        // sub = 사용자 ID (common userId와 같은 규칙)
+        if (_parseUserId(claims.get(Claims.SUBJECT)) == null) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+    }
+
     // sub = 사번 → 하위 헤더 값으로 쓰므로 문자열이고 비어 있지 않으며 제어 문자(CR·LF 등)가 없어야 함
     private boolean _isValidSubject(Object subject) {
         if (!(subject instanceof String value) || value.isBlank()) {
@@ -86,7 +167,7 @@ public class AuthenticationDomainService {
         return value.chars().noneMatch(Character::isISOControl);
     }
 
-    // userId = 숫자만 든 문자열, long 범위, 0보다 큼. 아니면 null
+    // 사용자 ID = 숫자만 든 문자열, long 범위, 0보다 큼. 아니면 null
     private Long _parseUserId(Object userId) {
         if (!(userId instanceof String value) || !DIGITS.matcher(value).matches()) {
             return null;
@@ -100,10 +181,17 @@ public class AuthenticationDomainService {
         return parsed > 0 ? parsed : null;
     }
 
-    private AuthenticationVerifyDomainServiceOutput _setVerifyDomainServiceOutput(Claims claims) {
+    private AuthenticationVerifyDomainServiceOutput _setCommonVerifyDomainServiceOutput(Claims claims) {
         AuthenticationVerifyDomainServiceOutput output = new AuthenticationVerifyDomainServiceOutput();
         output.setUserId(_parseUserId(claims.get(CLAIM_USER_ID)));
         output.setEmployeeNumber((String) claims.get(Claims.SUBJECT));
+        return output;
+    }
+
+    // auth 토큰에는 사번이 없음 → employeeNumber는 채우지 않음 (대체값 금지)
+    private AuthenticationVerifyDomainServiceOutput _setAuthVerifyDomainServiceOutput(Claims claims) {
+        AuthenticationVerifyDomainServiceOutput output = new AuthenticationVerifyDomainServiceOutput();
+        output.setUserId(_parseUserId(claims.get(Claims.SUBJECT)));
         return output;
     }
 }

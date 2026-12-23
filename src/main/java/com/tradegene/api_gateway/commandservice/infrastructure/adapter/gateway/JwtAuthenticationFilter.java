@@ -3,6 +3,7 @@ package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseOutput;
 import com.tradegene.api_gateway.commandservice.application.ports.in.AuthenticationUseCase;
+import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import lombok.RequiredArgsConstructor;
@@ -24,10 +25,12 @@ import java.util.Set;
 /**
  * 전달 라우트 인증 필터 (ADR-028): 모든 라우트에 걸리고 예약 경로 필터 바로 뒤에 실행됨. 인증을 생략하는 경로는 없음.
  * 1. 자격 증명 출처 (ADR-011 4절): Authorization이 있으면 그 헤더 1개·"Bearer " 접두·빈 값 아님일 때만 그 토큰을 씀
- *    (아니면 거절, 쿠키로 내려가지 않음). 없으면 test_token 쿠키 1개만 있을 때 씀.
- *    test_token·jwt_token 함께, jwt_token만(auth 검증은 P3-2), 같은 이름 쿠키·Authorization 중복, 아무것도 없음 → 거절
- * 2. 검증 = AuthenticationUseCase (common HS512)
- * 3. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
+ *    (아니면 거절, 쿠키로 내려가지 않음, 발급처는 검증 쪽이 토큰 헤더 alg로 고름). 없으면 test_token(common)·jwt_token(auth) 쿠키 중
+ *    하나만, 그것도 1개만 있을 때 그 발급처 토큰으로 씀.
+ *    test_token·jwt_token 함께, 같은 이름 쿠키·Authorization 중복, 이름 모를 쿠키만, 아무것도 없음 → 거절
+ * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256)
+ * 3. 사번 없이 통과한 신원(auth 토큰)은 거절 (사번 조회 전, 아래 _validIdentity)
+ * 4. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
  *    Authorization과 test_token·jwt_token 쿠키를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
  * 실패는 모두 DomainException(ERROR_1001) 오류 신호 → 전역 예외 처리기가 401로 응답, 하위 호출 없음. 실패 사유는 응답·로그에 넣지 않음.
  */
@@ -43,7 +46,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     // common 발급 토큰 쿠키
     private static final String COMMON_TOKEN_COOKIE = "test_token";
 
-    // auth 발급 토큰 쿠키 (P3-2 전에는 이 쿠키만 오면 거절)
+    // auth 발급 토큰 쿠키
     private static final String AUTH_TOKEN_COOKIE = "jwt_token";
 
     private static final Set<String> CREDENTIAL_COOKIES = Set.of(COMMON_TOKEN_COOKIE, AUTH_TOKEN_COOKIE);
@@ -58,9 +61,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         // 토큰 고르기에서 던진 예외도 오류 신호가 되게 defer 안에서 부름
-        return Mono.defer(() -> authenticationUseCase.verify(_setVerifyUseCaseInput(_resolveToken(exchange.getRequest()))))
+        return Mono.defer(() -> authenticationUseCase.verify(_resolveCredential(exchange.getRequest())))
                 // 검증 결과가 비어 있으면 통과시키지 않음 (fail closed)
                 .switchIfEmpty(Mono.error(() -> new DomainException(ErrorInfo.ERROR_1001)))
+                .doOnNext(this::_validIdentity)
                 .flatMap(output -> chain.filter(_setForwardExchange(exchange, output)));
     }
 
@@ -69,7 +73,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return ORDER;
     }
 
-    private String _resolveToken(ServerHttpRequest request) {
+    private AuthenticationVerifyUseCaseInput _resolveCredential(ServerHttpRequest request) {
         List<String> authorizations = request.getHeaders().get(HttpHeaders.AUTHORIZATION);
         if (authorizations != null) {
             // Authorization이 있으면 이 헤더만 봄 → 형식이 틀려도 쿠키로 내려가지 않음
@@ -80,7 +84,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             if (value == null || !value.startsWith(BEARER_PREFIX) || value.length() == BEARER_PREFIX.length()) {
                 throw new DomainException(ErrorInfo.ERROR_1001);
             }
-            return value.substring(BEARER_PREFIX.length());
+            return _setVerifyUseCaseInput(value.substring(BEARER_PREFIX.length()), TokenSourceCode.BEARER);
         }
 
         MultiValueMap<String, HttpCookie> cookies = request.getCookies();
@@ -88,17 +92,31 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         List<HttpCookie> authTokens = cookies.get(AUTH_TOKEN_COOKIE);
         boolean hasCommon = commonTokens != null && !commonTokens.isEmpty();
         boolean hasAuth = authTokens != null && !authTokens.isEmpty();
-        // test_token만, 그리고 1개일 때만 씀. 두 쿠키 함께·jwt_token만·없음은 거절
-        if (!hasCommon || hasAuth || commonTokens.size() != 1) {
+        // 두 쿠키 함께·둘 다 없음(이름 모를 쿠키만 포함)은 거절
+        if (hasCommon == hasAuth) {
             throw new DomainException(ErrorInfo.ERROR_1001);
         }
-        return commonTokens.get(0).getValue();
+        // 같은 이름 쿠키가 여러 개면 거절
+        List<HttpCookie> tokens = hasCommon ? commonTokens : authTokens;
+        if (tokens.size() != 1) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+        return _setVerifyUseCaseInput(tokens.get(0).getValue(), hasCommon ? TokenSourceCode.COMMON : TokenSourceCode.AUTH);
     }
 
-    private AuthenticationVerifyUseCaseInput _setVerifyUseCaseInput(String token) {
+    private AuthenticationVerifyUseCaseInput _setVerifyUseCaseInput(String token, TokenSourceCode source) {
         AuthenticationVerifyUseCaseInput input = new AuthenticationVerifyUseCaseInput();
         input.setToken(token);
+        input.setSource(source);
         return input;
+    }
+
+    // 사번이 없는 신원(검증을 통과한 auth 토큰)은 하위로 보내지 않음 (employee_number를 비우거나 대체값으로 채우지 않음).
+    // P3-3에서 이 자리를 사번 조회(common-query detail-all)로 사번을 채우는 단계로 바꿈
+    private void _validIdentity(AuthenticationVerifyUseCaseOutput output) {
+        if (output.getEmployeeNumber() == null) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
     }
 
     private ServerWebExchange _setForwardExchange(ServerWebExchange exchange, AuthenticationVerifyUseCaseOutput output) {
