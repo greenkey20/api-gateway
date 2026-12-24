@@ -37,9 +37,10 @@
 | RBAC | 역할(role)에 권한을 주고 사용자는 역할로 권한을 받는 방식 | API 권한을 기존 역할로 지정 | P1 | — | — |
 | ABAC | 사용자·대상·환경 속성 조합으로 권한을 정하는 방식 | 쓰지 않음 (비교 대상) | P2 | — | — |
 | JWE (JSON Web Encryption) | 내용까지 암호화한 토큰. 키가 있어야 읽을 수 있음. 서명만 한 것은 JWS | 웹 세션 쿠키가 JWE. common, auth, 게이트웨이 토큰은 JWS | P1 | `docs/learning/jwt.md` | RFC 7516 |
+| HKDF (HMAC-based Key Derivation Function) | 비밀 값 하나에서 정한 길이의 암호 키를 만드는 계산 | 웹의 `NEXTAUTH_SECRET`에서 세션 쿠키를 푸는 32바이트 키를 만듦 (ADR-035) | P2 | — | RFC 5869 |
 | `jti` (JWT ID) | 토큰마다 다른 고유 번호 | 게이트웨이 토큰에 넣음. 토큰을 하나씩 취소하는 기능을 만들 때 씀 (L-2) | P2 | `docs/learning/jwt.md` | RFC 7519 4.1.7 |
 | 게이트웨이 토큰 | 게이트웨이가 발행하는 JWT | Python SDK가 로그인하면 받는 10시간 토큰, HS384 (ADR-033) | P0 | `docs/learning/jwt.md` | — |
-| NextAuth | Next.js용 로그인 라이브러리. 로그인에 성공하면 암호화한 세션 쿠키를 만듦 | `tradegene-desktop/web`이 씀. 세션 쿠키로 화면 사용자를 확인할 예정 (P3-7) | P1 | — | next-auth 4.24.14 |
+| NextAuth | Next.js용 로그인 라이브러리. 로그인에 성공하면 암호화한 세션 쿠키를 만듦 | `tradegene-desktop/web`이 씀. 세션 쿠키로 화면 사용자를 확인함 (ADR-035, 구현은 P3-7) | P1 | — | next-auth 4.24.14 |
 | API 키 | 프로그램마다 나눠 주는 긴 비밀 문자열 | 외부 연동 인증 후보. 운영 적용 때 다시 검토 (L-4) | P2 | — | — |
 | mTLS | 서버와 클라이언트가 서로 인증서를 확인하는 방식 | 외부 연동 인증 후보. 운영 적용 때 다시 검토 (L-4) | P2 | — | RFC 8705 |
 | OAuth2·OIDC | OAuth2 = 권한 위임 표준, OIDC = 그 위의 신원 확인 계층 | 쓰지 않음. SSO·외부 연동 검토 때 비교 대상 | P2 | — | — |
