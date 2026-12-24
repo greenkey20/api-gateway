@@ -38,7 +38,7 @@
 - VERIFIED-SRC 정리는 `postHandle`에서만 (47~54), `afterCompletion`은 비어 있음 (57~59)
 - INFERRED 컨트롤러 예외 때 `postHandle`이 불리지 않음 → MDC·ThreadLocal이 같은 스레드의 다음 요청에 남을 수 있음
 - VERIFIED-SRC 응답 헤더로 `trace_id`를 돌려주는 코드 없음
-- VERIFIED-SRC `WebAutoConfiguration` 37행 `ForwardedHeaderFilter` 빈 → MVC 모듈의 `X-Forwarded-*` 처리
+- VERIFIED-SRC `WebAutoConfiguration` 37행 `ForwardedHeaderFilter` 빈 → MVC 모듈의 `X-Forwarded-*` 처리. 컨트롤러에서는 `X-Forwarded-For`를 읽을 수 없음 → common, auth의 로그인 이력 IP는 화면이 보내는 `HTTP_CLIENT_IP`(`appAxios.ts`)로 저장됨
 
 ## 2. 오류 처리 (VERIFIED-SRC)
 

@@ -23,7 +23,7 @@ import com.tradegene.api_gateway.support.RawDownstreamServer;
 import com.tradegene.api_gateway.support.TestJwtTokens;
 
 /**
- * 외부에서 보낸 X-Forwarded-* 헤더가 접속 IP·라우트·예약 경로 판정을 바꾸지 않는지 확인함.
+ * 외부에서 보낸 X-Forwarded-*·HTTP_CLIENT_IP 헤더가 접속 IP·라우트·예약 경로 판정을 바꾸지 않는지 확인함.
  * Spring Boot는 쿠버네티스에서 forward-headers-strategy 기본값이 NATIVE가 되므로 쿠버네티스 환경으로 띄워 봄.
  * 관리 화면에서 framework 방식을 쓰게 되면(ADR-008) 이 테스트가 실패함 → 접속 IP를 얻는 방법과 함께 다시 정해야 함.
  */
@@ -65,11 +65,12 @@ class ForwardedHeaderTest {
         downstream.clear();
         webTestClient = WebTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port)
                 .defaultHeader("X-Forwarded-For", FORGED_IP)
+                .defaultHeader("HTTP_CLIENT_IP", FORGED_IP)
                 .build();
     }
 
     @Test
-    @DisplayName("위조한 X-Forwarded-For가 있어도 common에는 실제 접속 주소만 1개 감")
+    @DisplayName("위조한 X-Forwarded-For·HTTP_CLIENT_IP가 있어도 common에는 실제 접속 주소만 1개 감")
     void 접속_IP_위조_무시() {
         webTestClient.post().uri("/api/user/login")
                 .bodyValue(Map.of("user_defined_field", "E1", "password", "test-only-password"))
@@ -77,7 +78,8 @@ class ForwardedHeaderTest {
                 .expectStatus().isOk();
 
         assertThat(downstream.receivedCount()).isEqualTo(1);
-        assertThat(downstream.receivedRequests().get(0).headers().get("X-Forwarded-For")).containsExactly("127.0.0.1");
+        assertThat(downstream.receivedRequests().get(0).headers().get("HTTP_CLIENT_IP")).containsExactly("127.0.0.1");
+        assertThat(downstream.receivedRequests().get(0).headers().toString()).doesNotContain(FORGED_IP);
     }
 
     @Test
@@ -89,16 +91,16 @@ class ForwardedHeaderTest {
                 .expectStatus().isOk();
 
         assertThat(downstream.receivedRequests()).hasSize(1);
-        assertThat(downstream.receivedRequests().get(0).headers().toString()).doesNotContain(FORGED_IP);
+        assertThat(downstream.receivedRequests().get(0).headers()).doesNotContainKey("X-Forwarded-For");
     }
 
     @Test
-    @DisplayName("접속 IP를 모르면 common에 X-Forwarded-For를 보내지 않음 (빈 값이나 null 문자열도 아님)")
+    @DisplayName("접속 IP를 모르면 common에 HTTP_CLIENT_IP를 보내지 않음 (빈 값이나 null 문자열도 아님)")
     void 접속_IP_없으면_헤더_없음() {
         assertThat(commonClient.login("E1", "test-only-password", null).block(Duration.ofSeconds(10))).isNotNull();
 
         assertThat(downstream.receivedRequests()).hasSize(1);
-        assertThat(downstream.receivedRequests().get(0).headers()).doesNotContainKey("X-Forwarded-For");
+        assertThat(downstream.receivedRequests().get(0).headers()).doesNotContainKey("HTTP_CLIENT_IP");
     }
 
     @Test

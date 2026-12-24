@@ -165,7 +165,8 @@ class UserLoginTest {
         assertThat(received.requestLine()).isEqualTo("POST /api/user/login HTTP/1.1");
         assertThat(objectMapper.readTree(received.body())).isEqualTo(objectMapper.valueToTree(Map.of(
                 "user_defined_field", TestJwtTokens.EMPLOYEE_NUMBER, "password", PASSWORD, "ldap_login_yn", "N")));
-        assertThat(received.headers().get("X-Forwarded-For")).containsExactly("127.0.0.1");
+        assertThat(received.headers().get("HTTP_CLIENT_IP")).containsExactly("127.0.0.1");
+        assertThat(received.headers()).doesNotContainKey("X-Forwarded-For");
         assertThat(received.headers().containsKey(HttpHeaders.AUTHORIZATION)).isFalse();
     }
 
