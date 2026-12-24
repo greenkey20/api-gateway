@@ -25,15 +25,15 @@
 
 ## 4. 이 프로젝트 적용 (Tradegene Application)
 
-- 기존 MSA와 같은 정책: 모든 경로, origin 패턴 `*`, GET·POST, 모든 헤더, credentials 허용 (ADR-016)
+- 모든 경로, GET·POST, 모든 헤더, credentials 허용은 기존 MSA와 같음 (ADR-016)
 - 게이트웨이 전역 웹 필터가 처리 → 사전 요청은 하위로 보내지 않고 게이트웨이가 바로 응답, 게이트웨이 자체 오류 응답에도 CORS 헤더
 - 하위 서비스도 CORS 헤더를 붙이므로 `Access-Control-Allow-Origin`·`-Allow-Credentials`는 게이트웨이 값 하나만 남김
-- 허용 origin 목록으로 좁힐지는 미결 (open-questions Q16)
+- 허용 origin은 기존 MSA와 다르게 설정에 적은 화면 주소만 (ADR-038). 목록에 없으면 실제 요청도 403 → 하위 서비스까지 가지 않음
 
 ## 5. 관련 코드 (Code Reference)
 
 - 클래스: `commandservice/infrastructure/config/CorsConfig.java` (`CorsWebFilter` 빈)
-- 메서드: `CorsConfig.corsWebFilter()` — starter `WebMvcAutoConfiguration` 35~41행과 같은 값(origin 패턴 `*`, GET·POST, 모든 헤더, credentials)을 코드에 둠 (ADR-021)
+- 메서드: `CorsConfig.corsWebFilter()` — GET·POST, 모든 헤더, credentials는 starter `WebMvcAutoConfiguration` 35~41행과 같은 값. 허용 주소는 `gateway.cors.allowed-origins`에서 읽고 모양이 틀리면 기동 실패 (ADR-038)
 - 설정: `application*.properties`
   - `spring.cloud.gateway.server.webflux.default-filters[0]=DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST`
 - 테스트: `CorsTest`
@@ -57,7 +57,8 @@
 
 - 하위 서비스와 게이트웨이가 둘 다 `Access-Control-Allow-Origin`을 붙임 → 값 2개 → 브라우저가 응답 거절 (화면 콘솔에 CORS 오류). 중복 제거 필터로 막음. 확인됨(실행): 필터 없이 돌리면 두 헤더가 각 2개
 - 허용하지 않은 메서드(DELETE 등)로 사전 요청 → 403 → 브라우저가 실제 요청을 안 보냄. 화면이 DELETE를 쓰게 되면 허용 메서드를 늘려야 함
-- 모든 origin + credentials 허용 → 다른 사이트가 사용자 쿠키를 실어 호출하고 응답을 읽을 수 있음 (Q16). 복구 = 설정 값을 허용 목록으로 바꿈
+- 모든 origin + credentials 허용 → 다른 사이트가 사용자 쿠키를 실어 호출하고 응답을 읽을 수 있음 → 허용 목록으로 막음 (ADR-038)
+- 허용 목록에 화면 주소가 빠짐 → 그 화면의 요청이 모두 403. 프로토콜과 포트까지 같아야 함
 
 ## 8. 면접 설명 (Interview Explanation)
 

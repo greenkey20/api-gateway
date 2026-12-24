@@ -29,8 +29,10 @@
 | Fail closed | 확인할 수 없으면 허용하지 않고 거절하는 원칙 | 토큰 검증·사용자 조회 실패·시간 초과 → 거절, 대체값 없음. 관리 API 인가(ADR-010)·쿠키 둘 공존(ADR-011)도 이 원칙 | P0 | — | — |
 | Fail open | 확인할 수 없으면 허용하는 원칙 (fail closed의 반대) | 신원 확인이 아닌 보호 장치에만: 사용량 제한 Redis 장애 시 통과 (ADR-013, 1/8까지) | P1 | — | — |
 | 409 Conflict | 요청이 대상 자원의 현재 상태와 충돌해 처리할 수 없음을 뜻하는 HTTP 상태 코드 | 관리 API 중복 등록 거절 = 409·`1007` (ADR-014). 기존 MSA에는 선례가 없음 | P2 | — | RFC 9110 15.5.10 |
-| CSRF (Cross-Site Request Forgery) | 다른 사이트가 사용자 브라우저에 저장된 쿠키를 실어 요청을 보내게 하는 공격 | 관리 API 자격 증명·관리 경로 CORS를 정할 때 고려 (ADR-010) | P1 | — | OWASP CSRF |
-| CORS (Cross-Origin Resource Sharing) | 브라우저가 다른 출처(scheme·host·port)의 서버 응답을 읽어도 되는지 서버가 응답 헤더(`Access-Control-Allow-*`)로 알려 주는 규칙 | 기존 MSA와 같은 정책을 게이트웨이 전역 웹 필터로 적용, 하위 CORS 헤더는 게이트웨이 값 하나만 남김 (ADR-016, P2-2). origin 제한은 미결 (Q16) | P1 | `docs/learning/cors.md` | MDN "Cross-Origin Resource Sharing (CORS)" |
+| CSRF (Cross-Site Request Forgery) | 다른 사이트가 사용자 브라우저에 저장된 쿠키를 실어 요청을 보내게 하는 공격 | 화면 쿠키로 온 요청은 허용한 화면 주소에서 온 것만 받음 (ADR-038). 관리 API 자격 증명을 정할 때도 고려 (ADR-010) | P1 | — | OWASP CSRF |
+| CORS (Cross-Origin Resource Sharing) | 브라우저가 다른 출처(scheme·host·port)의 서버 응답을 읽어도 되는지 서버가 응답 헤더(`Access-Control-Allow-*`)로 알려 주는 규칙 | 게이트웨이 전역 웹 필터로 적용, 하위 CORS 헤더는 게이트웨이 값 하나만 남김 (ADR-016). 설정에 적은 화면 주소만 허용 (ADR-038) | P1 | `docs/learning/cors.md` | MDN "Cross-Origin Resource Sharing (CORS)" |
+| Origin 헤더 | 브라우저가 요청을 시킨 화면의 주소(프로토콜, 호스트, 포트)를 적어 보내는 헤더. 화면 코드가 바꿀 수 없음 | 허용한 화면에서 온 요청인지 확인함 (ADR-038) | P1 | `docs/learning/cors.md` | RFC 6454 |
+| 웹소켓 (WebSocket) | HTTP로 연결을 시작한 뒤 끊지 않고 양쪽이 메시지를 주고받는 방식 | 화면의 실시간 시세 연결. 인증은 연결을 맺을 때 한 번 (`guide/architecture.md` 3-6절) | P1 | — | RFC 6455 |
 | Preflight (사전 요청) | 실제 요청 전에 브라우저가 `OPTIONS` 메서드로 허용 메서드·헤더를 묻는 요청 | 게이트웨이가 하위로 보내지 않고 바로 응답. 허용 안 된 메서드(예 DELETE)는 403 | P1 | `docs/learning/cors.md` | MDN "Preflight request" |
 | SameSite 쿠키 속성 | 다른 사이트에서 시작된 요청에 쿠키를 실을지 정하는 속성 (Strict·Lax·None) | 게이트웨이 관리 쿠키 = Strict (ADR-010) | P1 | — | MDN Set-Cookie |
 | Host-only Cookie | Domain 속성 없이 설정해 발급한 호스트에만 보내지는 쿠키 | 발급처가 다른 쿠키 두 개가 같은 경로에 함께 실릴 수 있는 이유 → 출처 우선순위 결정 (ADR-011) | P2 | — | RFC 6265 |
@@ -40,7 +42,7 @@
 | HKDF (HMAC-based Key Derivation Function) | 비밀 값 하나에서 정한 길이의 암호 키를 만드는 계산 | 웹의 `NEXTAUTH_SECRET`에서 세션 쿠키를 푸는 32바이트 키를 만듦 (ADR-035) | P2 | — | RFC 5869 |
 | `jti` (JWT ID) | 토큰마다 다른 고유 번호 | 게이트웨이 토큰에 넣음. 토큰을 하나씩 취소하는 기능을 만들 때 씀 (L-2) | P2 | `docs/learning/jwt.md` | RFC 7519 4.1.7 |
 | 게이트웨이 토큰 | 게이트웨이가 발행하는 JWT | Python SDK가 로그인하면 받는 10시간 토큰, HS384 (ADR-033) | P0 | `docs/learning/jwt.md` | — |
-| NextAuth | Next.js용 로그인 라이브러리. 로그인에 성공하면 암호화한 세션 쿠키를 만듦 | `tradegene-desktop/web`이 씀. 세션 쿠키로 화면 사용자를 확인함 (ADR-035, 구현은 P3-7) | P1 | — | next-auth 4.24.14 |
+| NextAuth | Next.js용 로그인 라이브러리. 로그인에 성공하면 암호화한 세션 쿠키를 만듦 | `tradegene-desktop/web`이 씀. 세션 쿠키로 화면 사용자를 확인함 (ADR-035) | P1 | — | next-auth 4.24.14 |
 | API 키 | 프로그램마다 나눠 주는 긴 비밀 문자열 | 쓰지 않음. 만들 조건은 ADR-037 | P2 | — | — |
 | mTLS | 서버와 클라이언트가 서로 인증서를 확인하는 방식 | 쓰지 않음. 고객사가 요구할 때만 검토 (ADR-037) | P2 | — | RFC 8705 |
 | OAuth2·OIDC | OAuth2 = 권한 위임 표준, OIDC = 그 위의 신원 확인 계층 | 쓰지 않음. SSO·외부 연동 검토 때 비교 대상 | P2 | — | — |

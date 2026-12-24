@@ -59,7 +59,8 @@
   - `domain/service/AuthenticationDomainService`: 출처별 분기, Bearer 헤더 `alg` 읽기(`_readHeaderAlgorithm`), `_parseClaims`(라이브러리 예외 → 1001), common·auth·게이트웨이 클레임 검사. `JwtParser` 빈 3개는 명시 생성자 + `@Qualifier`
   - `domain/service/GatewayTokenDomainService`: 게이트웨이 토큰 서명. jjwt 0.11.5는 서명할 때마다 jar 파일을 읽어 이벤트 루프를 막음 → JSON 변환기를 직접 넘김 (`serializeToJsonWith`)
   - 검증 쪽 JSON 변환기는 첫 사용 때 잠금을 잡고 준비됨 → 첫 요청이 겹치면 이벤트 루프가 기다림. 기동할 때 미리 준비함 (`JwtConfig._prepare`, `AuthenticationDomainService.HEADER_READER`)
-  - `domain/code/TokenSourceCode`: 출처 COMMON·AUTH·GATEWAY·BEARER
+  - 웹 세션 쿠키(JWE): `JwtConfig.webSessionDecrypter`(키 만들기), `WebSessionCookieResolver`(조각 잇기), `AuthenticationDomainService`의 `SESSION` 갈래(해독, 만료, 신원)
+  - `domain/code/TokenSourceCode`: 출처 COMMON·AUTH·GATEWAY·SESSION·BEARER
 - 설정: `jwt.common.secret`·`jwt.auth.secret`·`jwt.auth.issuer`·`jwt.gateway.secret` (`application-<프로필>.properties`에 값, `guide/configuration.md` 2-3절)
 - 테스트
   - `CommonJwtAuthenticationTest`: AUTH-001·003·004·005·008·009·019, 자격 증명 순서, 클레임 누락
@@ -69,6 +70,7 @@
   - `AuthenticationDomainServiceTest`: auth 클레임, 키가 다를 때·같을 때 교차 거절, Bearer 경로
   - `GatewayTokenDomainServiceTest`: 발급한 토큰의 클레임 6개, 10시간, `jti`가 매번 다름
   - `GatewayJwtAuthenticationTest`: 게이트웨이 토큰의 만료, 변조, 다른 키, `iss`, common·auth와 교차 거절
+  - `SessionCookieAuthenticationTest`: 웹 세션 쿠키의 통과와 거절, 조각, 인증 순서
 
 ## 6. 대안과 비교 (Alternatives and Trade-offs)
 
@@ -89,6 +91,7 @@
 | auth가 issuer 상수를 바꿈 | 모든 auth 토큰 401 (fail closed) | `jwt.auth.issuer`를 같은 값으로 맞춤 (ADR-031) |
 | 헤더 `alg`만 바꾼 토큰 (alg 혼동 시도) | 고른 `JwtParser`의 고정 알고리즘·`iss` 규칙에 걸려 401 | — |
 | 게이트웨이 키를 바꿈 | 이미 발급한 게이트웨이 토큰이 모두 401 | SDK가 다시 로그인 |
+| 화면의 `NEXTAUTH_SECRET`만 바꿈 | 화면에서 온 요청이 모두 401 | `jwt.web-session.secret`을 같은 값으로 맞춤 |
 | 로그인 뒤 계정을 정지하거나 비밀번호를 바꿈 | 이미 준 게이트웨이 토큰은 10시간까지 통과 | 급하면 게이트웨이 키 교체 (전체 무효). 하나씩 취소는 L-2 |
 | 사번 조회 전 auth 토큰 (P3-3 전) | 검증을 통과해도 401 (사번 없음 → 대체값 금지) | P3-3에서 사번 조회로 바꿈 |
 

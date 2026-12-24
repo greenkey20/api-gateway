@@ -29,6 +29,8 @@ ext {
     set('blockhoundVersion', "1.0.19.RELEASE")
     // JWT 검증 라이브러리 = common·auth와 같은 버전 (ADR-027)
     set('jjwtVersion', "0.11.5")
+    // 웹 세션 쿠키(JWE) 해독 (ADR-035)
+    set('nimbusJoseJwtVersion', "10.11.1")
     // 오픈소스 취약점 조치: Spring Boot 버전 관리가 tomcat 라이브러리 버전을 정하므로 속성으로 올림
     // (constraints로는 Boot 관리 버전 10.1.55가 이김). 지금 들어오는 tomcat 라이브러리는 tomcat-embed-el뿐
     // 이 속성은 버전을 강제로 고정함 → Spring Boot를 올릴 때 Boot 관리 버전이 이보다 높으면 이 줄을 지움
@@ -45,20 +47,17 @@ dependencies {
     runtimeOnly "io.jsonwebtoken:jjwt-impl:${jjwtVersion}"
     runtimeOnly "io.jsonwebtoken:jjwt-jackson:${jjwtVersion}"
 
+    // 웹 세션 쿠키 확인: JWE 해독 = nimbus-jose-jwt (jjwt 0.11.5는 JWE 미지원), 키 만들기(HKDF) = BouncyCastle (Java 17에 없음) (ADR-035)
+    implementation "com.nimbusds:nimbus-jose-jwt:${nimbusJoseJwtVersion}"
+    // bcprov 1.84 = 기존 모듈과 같은 취약점 조치 버전. 전이 의존으로 들어오는 것도 이 버전으로 맞춰짐
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.84'
+
     // 지표
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 
     // lombok
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
-
-    // 오픈소스 취약점 조치: 전이 의존으로 들어오는 라이브러리의 버전만 기존 모듈과 같게 올림
-    // implementation으로 넣지 않음 → tomcat-embed-core 등 서블릿 컨테이너가 새로 들어오지 않게 함
-    constraints {
-        implementation('org.bouncycastle:bcprov-jdk18on:1.84') {
-            because '기존 모듈과 같은 취약점 조치 버전'
-        }
-    }
 
     // 테스트
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

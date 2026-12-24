@@ -25,9 +25,9 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 예약 경로 전달 차단, 테스트 기반(목 서버·BlockHound·외부 연결 차단기) | 구현됨 |
 | 공통 약속: 공통 응답 형식(`ApiResponse`)·오류 코드·로그 한 줄 형식·CORS | 구현됨 |
 | JWT 검증(common, auth, 게이트웨이 토큰), 신원 헤더 교체 | 구현됨 (auth 토큰은 사번 조회가 없어 아직 거절) |
-| SDK 로그인과 게이트웨이 토큰, 서비스 라우트 28개 | 구현됨 (개발 서버 설정에서만 켬, 서버 미확인) |
+| SDK 로그인과 게이트웨이 토큰, 서비스 라우트 30개 | 구현됨 (개발 서버 설정에서만 켬, 서버 미확인) |
 | 하위 요청 전체 시간 제한 130초, 연결 실패와 시간 초과 구분 | 구현됨 |
-| 화면의 웹 세션 쿠키 확인 | 미구현 |
+| 화면의 웹 세션 쿠키 확인, 허용한 화면 주소만 받기, 웹소켓 | 구현됨 (화면은 아직 연결 전) |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
 | 사용량 제한·API별 타임아웃·서킷 브레이커 | 미구현 |
 | 추적 ID·접근 로그 | 구현됨 |
@@ -101,15 +101,17 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `TraceIdTest` | 추적 ID 덮어쓰기, 하위 요청과 응답 헤더가 같은 값, 오류 응답과 common 로그인 호출에도 있음 |
 | `AccessLogTest` | 요청 1건 = 1줄 (정상, 거절, 시간 초과, 클라이언트 끊김), 인증 실패 사유, 비밀번호와 토큰 미기록, `LOG_LEVEL=ERROR`에서도 출력 |
 | `LogFormatTest` | 로그 한 줄 = `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` |
-| `CorsTest` | 사전 요청 허용·거절, 하위 CORS 헤더 중복 없음, 게이트웨이 오류 응답에도 CORS 헤더 (목 하위 서버 사용) |
+| `CorsTest`, `CorsConfigTest` | 허용한 화면 주소만 통과, 틀린 설정이면 기동 실패, 사전 요청 허용·거절, 하위 CORS 헤더 중복 없음, 게이트웨이 오류 응답에도 CORS 헤더 (목 하위 서버 사용) |
 | `StaticRouteForwardingTest` | 정적 라우트 → 목 서버: 본문·상태·업무 헤더 그대로, 하위 404·500 그대로, 하위 중지·응답 시간 초과 = 5xx 공통 오류 형식 |
 | `ReservedPathFilterTest` | 예약 경로(`/admin`·`/api`·`/metrics`)와 우회 형태(`;`·점 조각·`%2F`·`%5C`·대소문자·인코딩) 404 `1003`·하위 0건, `/apix`·actuator 정상 |
 | `BlockHoundDetectionTest` | BlockHound 동작 확인: 논블로킹 스레드·서버 이벤트 루프의 블로킹 검출, `boundedElastic()` 격리는 허용 |
 | `ExternalCallGuardTest` | 외부 연결 차단기 자기 검증: loopback 밖 대상 거절, 실제 채널 0 |
 | `MainConfigRouteTest` | 프로필 없는 기본 설정에는 라우트 0개 |
 | `CommonJwtAuthenticationTest`, `AuthJwtAuthenticationTest`, `GatewayJwtAuthenticationTest` | 발급처별 토큰의 통과와 거절 (만료, 변조, 다른 키, 교차), 신원 헤더 교체 |
+| `SessionCookieAuthenticationTest` | 웹 세션 쿠키의 통과와 거절, 조각 잇기, 인증 순서, `Origin` 없는 요청 거절, 하위로 쿠키를 보내지 않음 |
+| `WebSocketRouteTest` | 웹소켓 연결의 인증과 화면 주소 확인, 메시지 전달과 크기, 시간 제한 뒤 유지 |
 | `UserLoginTest`, `UserLoginConnectFailureTest`, `UserLoginDisabledTest` | SDK 로그인의 성공 응답, 실패 상황별 상태와 코드, common 호출 건수, 로그에 비밀번호와 토큰 없음, 끄면 404 |
-| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 28개 (dev 설정 파일이 없으면 건너뜀) |
+| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 30개 (dev 설정 파일이 없으면 건너뜀) |
 | `ForwardedHeaderTest` | 외부에서 꾸민 `X-Forwarded-*`가 접속 IP와 경로 판정을 바꾸지 않음 |
 | `RouteDeadlineTest`, `RouteDeadlineRealTimeTest` | 전체 시간 제한과 하위 연결 정리. 뒤의 것은 실제 130초를 재며 평소에는 건너뜀 |
 | `HttpClientRetryTest` | 연결이 끊겨도 게이트웨이가 요청을 다시 보내지 않음 |

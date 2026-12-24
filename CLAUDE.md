@@ -61,6 +61,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 검증: 서명, `exp`, 발급처 판별 규칙(쿠키 이름·클레임), 예상 클레임 구조
 - 자격 증명 출처: Authorization Bearer 우선, Bearer 없이 common·auth 쿠키가 함께 오면 거절 (ADR-011)
   - `Authorization` 헤더가 있는데 Bearer 형식이 아니거나 비었으면 쿠키로 내려가지 않고 거절 (ADR-011 보완)
+  - Bearer가 없으면 웹 세션 쿠키를 먼저 봄. 세션 쿠키가 있으면 common·auth 쿠키는 보지 않고, 세션이 틀리면 거절 (ADR-035)
 - common 토큰은 HS512만 허용: 토큰 헤더의 `alg`를 믿지 않음 (`none`·HS256 등 거절, 개발 서버는 두 발급처 키가 같아 auth 토큰 오인 방지)
 - auth 토큰의 사번·역할 = common-query `/api/user/detail-all` 조회 + 짧은 TTL 캐시 (비동기·타임아웃)
 - 실패하면 거절 (fail closed): 검증 실패·조회 실패·조회 시간 초과에 통과시키지 않음, 대체값 금지 (2절 공통 규칙)
@@ -80,7 +81,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 4 | 공통 응답 형식 (ApiResponse) | `{"status":"success"\|"error","content":…}` |
 | 5 | 오류 칸 | `content = {errorCode, errorMessage, extraMessage}` (camelCase) |
 | 6 | 성공 본문 칸 | snake_case (`@JsonNaming(SnakeCaseStrategy)`) |
-| 7 | CORS | 모든 origin 패턴, GET·POST, 모든 헤더, credentials 허용. 하위 서비스 CORS 헤더와 중복 제거 |
+| 7 | CORS | 설정에 적은 화면 주소만(ADR-038), GET·POST, 모든 헤더, credentials 허용. 하위 서비스 CORS 헤더와 중복 제거 |
 | 8 | 로그 한 줄 | `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` (starter `logback-spring.xml`과 같게) |
 | 9 | 지표·헬스 | `/metrics/prometheus`, `/metrics/health/readiness`·`liveness`, 태그 `application` |
 | 10 | 서비스 주소 | `http://<서비스명>:8000` |

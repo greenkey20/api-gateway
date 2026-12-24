@@ -10,6 +10,7 @@ import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
@@ -32,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * 접근 로그 필터: 요청 1건이 끝나면 1줄을 남김 (ADR-006·ADR-022). 전용 logger(access-log)는 LOG_LEVEL과 관계없이 INFO임.
  * - 찍는 시점: 정상 = 응답을 다 보낸 뒤, 응답 전 오류 = 전역 예외 처리기가 상태를 정해 응답을 확정할 때,
- *   응답 중 오류(aborted)·클라이언트 끊김(cancel) = 바로. 겹쳐도 요청마다 1줄
+ *   응답 중 오류(aborted)·클라이언트 끊김(cancel) = 바로, 웹소켓 = 연결이 닫힐 때(status=101, 누가 닫았는지는 구분하지 않고 complete). 겹쳐도 요청마다 1줄
  * - uri = 처음 받은 경로만. 쿼리 문자열·헤더·쿠키·본문은 토큰이나 고객 정보가 들어올 수 있어 남기지 않음. 없는 값은 -
  * - 헬스 체크·지표 수집(/metrics)의 성공(2xx)은 남기지 않음
  */
@@ -84,6 +85,12 @@ public class AccessLogFilter implements WebFilter, Ordered {
     }
 
     private void _onComplete(RequestLog requestLog) {
+        if (_isWebSocketOpened(requestLog)) {
+            // 필터는 연결을 맺자마자 끝남 → 클라이언트와의 연결이 닫힐 때 남김 (이미 닫혔으면 바로 불림)
+            requestLog.channel().closeFuture().addListener(
+                    ignored -> _write(requestLog, END_COMPLETE, HttpStatus.SWITCHING_PROTOCOLS));
+            return;
+        }
         if (requestLog.exchange().getResponse().isCommitted()) {
             // 응답을 보내던 중 클라이언트가 끊으면 reactor-netty가 취소가 아니라 완료 신호를 줌 → 연결 상태로 구분함
             _write(requestLog, _isClientGone(requestLog) ? END_CANCEL : END_COMPLETE);
@@ -153,13 +160,25 @@ public class AccessLogFilter implements WebFilter, Ordered {
         return requestLog.channel() != null && !requestLog.channel().isActive();
     }
 
+    // 웹소켓으로 바뀐 연결인지 (오류 없이 끝난 요청에서만 봄). 조건은 WebsocketRoutingFilter가 웹소켓으로 넘기는 조건과 같음.
+    // 응답 객체의 상태는 웹소켓이어도 200이라 구분에 쓰지 못함
+    private boolean _isWebSocketOpened(RequestLog requestLog) {
+        ServerWebExchange exchange = requestLog.exchange();
+        return requestLog.channel() != null && exchange.getResponse().isCommitted()
+                && exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR) != null
+                && "websocket".equalsIgnoreCase(exchange.getRequest().getHeaders().getUpgrade());
+    }
+
     private void _write(RequestLog requestLog, String end) {
+        _write(requestLog, end, _status(requestLog.exchange().getResponse(), end));
+    }
+
+    private void _write(RequestLog requestLog, String end, HttpStatusCode status) {
         if (!requestLog.written().compareAndSet(false, true)) {
             return;
         }
         ServerWebExchange exchange = requestLog.exchange();
         String path = exchange.getRequest().getPath().value();
-        HttpStatusCode status = _status(exchange.getResponse(), end);
         if (_isMetricsSuccess(path, status, end)) {
             return;
         }

@@ -135,9 +135,8 @@
 
 - 사실: `/**`, `allowedOriginPatterns("*")`, GET·POST, 모든 헤더, credentials 허용
 - 근거: `tradegene-starter/…/autoconfigure/WebMvcAutoConfiguration.java` 36~39 (VERIFIED-SRC)
-- 적용: 적용 + 하위 응답의 CORS 헤더 중복 제거 (결정됨, ADR-016, P2-2 구현)
+- 적용: GET·POST, 모든 헤더, credentials는 같게 + 하위 응답의 CORS 헤더 중복 제거 (ADR-016). 허용 주소는 다르게: 설정에 적은 화면 주소만 (ADR-038)
 - 이유: 화면 axios `withCredentials`
-- 주의: origin 목록 제한 여부는 open-questions Q16
 
 ## PAT-007 로그 한 줄 형식·logger별 레벨
 
