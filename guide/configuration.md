@@ -81,6 +81,9 @@
 | 애플리케이션 이름 | `api-gateway` (지표 태그 `application`) | `spring.application.name` |
 | 포트 | 8000 | `server.port` |
 | 지표·헬스 기준 경로 | `/metrics` (노출 = `prometheus`·`health`만) | `management.endpoints.web.*` |
+| 라우트별 하위 서비스 지표 | 켬 (`spring.cloud.gateway.requests`) | `spring.cloud.gateway.server.webflux.metrics.enabled` |
+| 지연 구간 | 0.1, 0.3, 1, 3, 10, 30, 130초. 두 지표가 같음. 마지막 값은 라우트 전체 시간 제한에 맞춤 → 제한을 바꾸면 같이 바꿈 | `management.metrics.distribution.slo.*` |
+| 지표의 HTTP 메서드 이름 | 표준 메서드만 그대로 남기고 나머지는 `UNKNOWN` (이름마다 시계열이 늘지 않게 함. 묶기 전 이름은 게이트웨이 메모리에 조금씩 남음) | 코드 `MetricsConfig` (설정 파일 아님) |
 | 검사 경로 | `/metrics/health/readiness`·`/metrics/health/liveness` | `management.endpoint.health.probes.enabled=true` |
 | 하위 CORS 헤더 중복 제거 | `Access-Control-Allow-Origin`·`Access-Control-Allow-Credentials`, 먼저 붙은 값(게이트웨이 값)만 남김 | `spring.cloud.gateway.server.webflux.default-filters[0]` |
 | 외부 `X-Forwarded-*` 헤더 | 믿지 않음 (`none`). 쿠버네티스에서는 기본값이 믿는 쪽이라 직접 끔 | `server.forward-headers-strategy` |

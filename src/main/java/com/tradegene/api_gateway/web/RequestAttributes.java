@@ -18,6 +18,9 @@ public final class RequestAttributes {
     // 거절 사유 코드 (String). 응답에는 넣지 않음
     public static final String FAILURE_REASON = RequestAttributes.class.getName() + ".failureReason";
 
+    // 응답을 보내기 전에 클라이언트가 먼저 끊어 난 오류인지 (Boolean, 맞을 때만 넣음). 게이트웨이 고장과 구분해 로그를 남기는 데 씀
+    public static final String CLIENT_DISCONNECTED = RequestAttributes.class.getName() + ".clientDisconnected";
+
     // 추적 ID를 주고받는 HTTP 헤더 이름 (기존 MSA와의 약속)
     public static final String TRACE_ID_HEADER = "trace_id";
 

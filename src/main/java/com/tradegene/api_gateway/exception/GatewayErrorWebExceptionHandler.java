@@ -38,6 +38,7 @@ import java.net.UnknownHostException;
  * - 하위 서비스 연결 실패(ConnectException, 연결 시간 초과 포함. NoRouteToHostException)·이름 풀이 실패(UnknownHostException) → 1005, 504 ResponseStatusException → 1006.
  *   extraMessage는 고정 문구만 (예외 문구에 내부 주소가 있음). 예외 자체의 종류만 보고 원인 사슬은 뒤지지 않음
  *   → 요청을 보낸 뒤 연결이 끊긴 경우는 9999 (처리 여부를 알 수 없음)
+ * - 응답 전에 클라이언트가 먼저 끊어 난 연결 오류(AccessLogFilter가 표시함) → WARN 1줄 (스택 없음). 받을 상대가 없어 응답은 아래와 같게 둠
  * - 그 밖 5xx ResponseStatusException과 그 밖 예외 → 500·9999, extraMessage = 예외 문구 ex.getMessage() (starter RestErrorHandler.exception과 같음), ERROR 로그 (예외 포함)
  * 오류 코드와 거절 사유는 요청 속성에 적어 접근 로그(AccessLogFilter)가 씀. 사유는 응답에 넣지 않음.
  * 하위 서비스가 돌려준 응답은 예외가 아니므로 여기를 거치지 않고 그대로 전달됨.
@@ -98,6 +99,12 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
             log.error("대상 서비스 호출 실패 method={} path={} errorCode={}",
                     request.getMethod(), request.getPath().value(), downstreamError.getCode(), ex);
             return domainException(exchange, new DomainException(downstreamError), downstreamError.getHttpStatus().value());
+        }
+
+        if (exchange.getAttribute(RequestAttributes.CLIENT_DISCONNECTED) != null) {
+            // 게이트웨이 고장이 아니므로 ERROR 건수에 섞이지 않게 함
+            log.warn("클라이언트가 먼저 끊음 method={} path={}", request.getMethod(), request.getPath().value());
+            return exception(exchange, ex);
         }
 
         // 요청 본문·헤더 값(토큰 포함)은 기록하지 않고 메서드·경로만 남김

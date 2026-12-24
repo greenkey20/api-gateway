@@ -3,7 +3,10 @@ package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.FailureReasonException;
 import com.tradegene.api_gateway.web.RequestAttributes;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.netty.channel.Channel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.cloud.gateway.route.Route;
@@ -36,9 +39,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   응답 중 오류(aborted)·클라이언트 끊김(cancel) = 바로, 웹소켓 = 연결이 닫힐 때(status=101, 누가 닫았는지는 구분하지 않고 complete). 겹쳐도 요청마다 1줄
  * - uri = 처음 받은 경로만. 쿼리 문자열·헤더·쿠키·본문은 토큰이나 고객 정보가 들어올 수 있어 남기지 않음. 없는 값은 -
  * - 헬스 체크·지표 수집(/metrics)의 성공(2xx)은 남기지 않음
+ * 같은 시점에 요청 전체 시간을 지표(api-gateway.requests)로도 남김. 하위 서비스의 응답 헤더까지의 시간은 라이브러리 지표(spring.cloud.gateway.requests)로 봄.
+ * 라이브러리 지표에는 인증 거절과 시간 초과가 없어 라우트별 오류 수는 이 지표로 셈
  */
 @Slf4j(topic = "access-log")
 @Component
+@RequiredArgsConstructor
 public class AccessLogFilter implements WebFilter, Ordered {
 
     // TraceIdFilter 바로 뒤, CORS 앞 → CORS 거절도 남음
@@ -53,6 +59,10 @@ public class AccessLogFilter implements WebFilter, Ordered {
     private static final String NONE = "-";
 
     private static final String METRICS_PATH = "/metrics";
+
+    private static final String REQUESTS_METRIC = "api-gateway.requests";
+
+    private final MeterRegistry meterRegistry;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -106,6 +116,10 @@ public class AccessLogFilter implements WebFilter, Ordered {
             // 요청 본문을 받던 중 클라이언트가 끊으면 취소가 아니라 오류로 올 수 있음. 전역 예외 처리기가 만드는 500은 받을 상대가 없으므로 남기지 않음.
             // 예외 종류만으로는 하위 서비스 쪽 끊김과 구분되지 않아 클라이언트 연결과 요청 본문만 봄
             if (_isClientDisconnected(requestLog) || (requestLog.bodyFailed().get() && ex instanceof IOException)) {
+                // 연결 오류일 때만 표시함 → 끊긴 뒤에 난 게이트웨이 결함은 처리기가 ERROR로 남김
+                if (ex instanceof IOException || ex instanceof AbortedException) {
+                    requestLog.exchange().getAttributes().put(RequestAttributes.CLIENT_DISCONNECTED, true);
+                }
                 _write(requestLog, END_CANCEL);
                 return;
             }
@@ -183,17 +197,34 @@ public class AccessLogFilter implements WebFilter, Ordered {
             return;
         }
 
-        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - requestLog.startedAt());
+        long elapsedNanos = System.nanoTime() - requestLog.startedAt();
         Route route = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
+        String routeId = route == null ? NONE : route.getId();
+        String statusCode = status == null ? NONE : String.valueOf(status.value());
+        String errorCode = exchange.getAttributeOrDefault(RequestAttributes.ERROR_CODE, NONE);
         try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestAttributes.TRACE_ID_MDC_KEY,
                 exchange.getAttribute(RequestAttributes.TRACE_ID))) {
             log.info("access method={} uri={} route={} status={} elapsedMs={} userId={} errorCode={} reason={} end={}",
-                    exchange.getRequest().getMethod(), path, route == null ? NONE : route.getId(),
-                    status == null ? NONE : status.value(), elapsedMs,
-                    exchange.getAttributeOrDefault(RequestAttributes.USER_ID, NONE),
-                    exchange.getAttributeOrDefault(RequestAttributes.ERROR_CODE, NONE),
+                    exchange.getRequest().getMethod(), path, routeId, statusCode, TimeUnit.NANOSECONDS.toMillis(elapsedNanos),
+                    exchange.getAttributeOrDefault(RequestAttributes.USER_ID, NONE), errorCode,
                     exchange.getAttributeOrDefault(RequestAttributes.FAILURE_REASON, NONE), end);
         }
+        // 웹소켓은 연결이 열려 있던 시간이라 지연으로 세지 않음
+        if (status != HttpStatus.SWITCHING_PROTOCOLS) {
+            _record(routeId, statusCode, errorCode, end, elapsedNanos);
+        }
+    }
+
+    // 태그는 값의 종류가 정해진 것만 씀. 경로·사용자 ID·추적 ID를 넣으면 지표가 끝없이 늘고 개인 정보가 남음
+    private void _record(String routeId, String statusCode, String errorCode, String end, long elapsedNanos) {
+        Timer.builder(REQUESTS_METRIC)
+                .description("요청을 받은 때부터 응답을 다 보낼 때까지의 시간")
+                .tag("route", routeId)
+                .tag("status", statusCode)
+                .tag("errorCode", errorCode)
+                .tag("end", end)
+                .register(meterRegistry)
+                .record(elapsedNanos, TimeUnit.NANOSECONDS);
     }
 
     // 응답을 확정하기 전에 클라이언트가 끊었으면 보낸 상태가 없음 → null

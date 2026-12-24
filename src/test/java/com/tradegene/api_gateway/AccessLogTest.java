@@ -32,14 +32,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LoggingInitializationContext;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.reactive.function.server.RequestPredicates;
+import org.springframework.web.reactive.function.server.RouterFunction;
+import org.springframework.web.reactive.function.server.RouterFunctions;
+import org.springframework.web.reactive.function.server.ServerResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.support.RawDownstreamServer;
@@ -78,6 +84,18 @@ class AccessLogTest {
         Thread.sleep(300);
         socket.close();
     };
+
+    @TestConfiguration
+    static class DefectRoute {
+
+        // 본문을 읽다 끊긴 뒤 게이트웨이 코드에서 결함이 난 상황
+        @Bean
+        RouterFunction<ServerResponse> defectRoute() {
+            return RouterFunctions.route(RequestPredicates.POST("/test-defect"), request -> request.bodyToMono(String.class)
+                    .onErrorMap(ex -> new IllegalStateException("test-defect"))
+                    .then(ServerResponse.ok().build()));
+        }
+    }
 
     private static RawDownstreamServer downstream;
 
@@ -145,6 +163,11 @@ class AccessLogTest {
                 .toList();
     }
 
+    /** 전역 예외 처리기가 남긴 줄. 접근 로그보다 늦게 나올 수 있음. */
+    private static List<String> handlerLines(CapturedOutput output, String path) {
+        return output.getOut().lines().filter(line -> line.contains(" path=" + path)).toList();
+    }
+
     /** 접근 로그는 응답이 도착한 직후에 찍힐 수 있어 기다린 뒤, 잠시 더 기다려도 2줄이 되지 않는지 봄. */
     private static String singleLine(CapturedOutput output, String path) throws InterruptedException {
         await().atMost(Duration.ofSeconds(5)).until(() -> !accessLines(output, path).isEmpty());
@@ -180,6 +203,14 @@ class AccessLogTest {
                 + "\r\nAuthorization: Bearer " + TestJwtTokens.validToken() + "\r\n\r\n");
         await().atMost(Duration.ofSeconds(5)).until(() -> downstream.receivedCount() == 1);
         return socket;
+    }
+
+    private static void readUntilClosed(Socket socket) {
+        try {
+            socket.getInputStream().readAllBytes();
+        } catch (IOException e) {
+            // 테스트가 소켓을 닫으면 끝남
+        }
     }
 
     private HttpResponse<String> login(String employeeNumber) throws Exception {
@@ -349,8 +380,34 @@ class AccessLogTest {
         }
         assertLine(singleLine(output, path), null, "POST", path, login ? "-" : ROUTE, "-",
                 login ? "-" : TestJwtTokens.USER_ID, "-", "-", "cancel");
+        // 게이트웨이 고장이 아니므로 처리기도 ERROR를 남기지 않음. 로그인은 본문을 읽던 오류가 처리기까지 와 WARN 1줄이 남음
+        if (login) {
+            await().atMost(Duration.ofSeconds(5)).until(() -> !handlerLines(output, path).isEmpty());
+        }
+        assertThat(handlerLines(output, path)).noneMatch(line -> line.contains("[ERROR]"));
+        if (login) {
+            assertThat(handlerLines(output, path)).singleElement().asString().contains("[WARN]", "클라이언트가 먼저 끊음", "method=POST");
+            if (!reset) {
+                // RST는 빼고 봄: 끊긴 연결을 정리하며 reactor-netty가 같은 오류를 한 번 더 내보내 "onErrorDropped" ERROR를 스스로 남길 수 있음
+                assertThat(output.getOut().lines().filter(line -> line.contains("[ERROR]") || line.startsWith("\tat "))).isEmpty();
+            }
+        }
         assertThat(downstream.receivedCount()).isZero();
         assertThat(common.receivedCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("클라이언트가 끊은 뒤라도 연결 오류가 아닌 예외는 처리기가 ERROR로 남김 (게이트웨이 결함을 숨기지 않음)")
+    void 끊긴_뒤에_난_결함(CapturedOutput output) throws Exception {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            RawDownstreamServer.write(socket, "POST /test-defect HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\nabc");
+            Thread.sleep(300);
+        }
+
+        assertThat(singleLine(output, "/test-defect")).endsWith(" end=cancel");
+        await().atMost(Duration.ofSeconds(5)).until(() -> !handlerLines(output, "/test-defect").isEmpty());
+        assertThat(handlerLines(output, "/test-defect")).singleElement().asString()
+                .contains("[ERROR]", "게이트웨이 내부 오류");
     }
 
     @Test
@@ -365,6 +422,8 @@ class AccessLogTest {
             assertThat(response.statusCode()).isEqualTo(500);
             assertLine(singleLine(output, path), traceId(response), "POST", path, ROUTE, "500",
                     TestJwtTokens.USER_ID, "9999", "-", "complete");
+            assertThat(handlerLines(output, path)).singleElement().asString()
+                    .contains("[ERROR]", "게이트웨이 내부 오류");
         }
     }
 
@@ -433,6 +492,12 @@ class AccessLogTest {
                         .isEqualTo("HTTP/1.1 " + status);
                 if (connection.equals("close")) {
                     socket.getInputStream().readAllBytes();
+                } else {
+                    // 연결이 닫히지 않아 끝을 기다릴 수 없음 → 따로 읽음. 읽지 않으면 큰 응답은 받는 쪽 버퍼가 차서
+                    // 게이트웨이가 다 보내지 못하고 제한 시간에 걸릴 수 있음
+                    Thread reader = new Thread(() -> readUntilClosed(socket));
+                    reader.setDaemon(true);
+                    reader.start();
                 }
                 assertLine(singleLine(output, path), null, method, path, ROUTE, String.valueOf(status),
                         TestJwtTokens.USER_ID, "-", "-", "complete");
