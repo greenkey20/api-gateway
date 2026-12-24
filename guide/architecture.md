@@ -6,6 +6,10 @@
 - 화면·외부 호출과 기존 MSA 사이에 서서 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리합니다. 기존 MSA 소스는 바꾸지 않습니다.
 - 하위 서비스는 쿠버네티스 서비스 이름으로 `http://<서비스>:8000`을 HTTP로 부릅니다. 받은 경로를 바꾸는 규칙은 [api.md](api.md) "하위 서비스 호출"에 있습니다.
 - 패키지는 기존 command 모듈 표준을 따릅니다 (`com.tradegene.api_gateway.commandservice` 아래 `application`·`domain`·`infrastructure`). 의존 방향과 클래스 작성 모양 일부(이름 접미사·DTO에 record 금지·필드 주입 금지 등)는 ArchUnit 테스트로 강제합니다.
+- `commandservice` 밖의 `exception`과 `web` 패키지는 새 계층이 아니라 공통 라이브러리 `tradegene-starter`의 같은 이름 패키지에 해당합니다. 게이트웨이는 starter를 쓰지 않아 직접 둡니다 (ADR-019).
+- 상수를 두는 곳은 두 군데입니다.
+  - 업무 코드값과 판정 사유: `domain/code` (기존 모듈의 `Code.java`와 같은 자리)
+  - 요청을 처리하며 필터끼리 주고받는 값의 이름과 추적 ID 헤더 이름: `web/RequestAttributes` (기존 모듈에 없는 클래스). WebFlux는 처리 도중 스레드가 바뀔 수 있어 값을 요청 객체에 붙여 넘깁니다. `exception`의 전역 예외 처리기도 이 이름을 쓰는데, `exception`은 `commandservice`를 참조하지 않으므로 `domain/code`에 두지 않습니다.
 
 ## 2. 요청 흐름
 
