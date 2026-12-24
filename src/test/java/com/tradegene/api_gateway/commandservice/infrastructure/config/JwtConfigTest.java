@@ -42,20 +42,26 @@ class JwtConfigTest {
 
     private static final String AUTH_ISSUER_PROPERTY = "jwt.auth.issuer";
 
+    private static final String GATEWAY_SECRET_PROPERTY = "jwt.gateway.secret";
+
     private static final String COMMON_PARSER = "commonJwtParser";
 
     private static final String AUTH_PARSER = "authJwtParser";
+
+    private static final String GATEWAY_PARSER = "gatewayJwtParser";
 
     // common 설정을 보는 테스트: auth 설정은 유효한 테스트 값
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(JwtConfig.class)
             .withPropertyValues(AUTH_SECRET_PROPERTY + "=" + TestJwtTokens.AUTH_TEST_SECRET,
-                    AUTH_ISSUER_PROPERTY + "=" + TestJwtTokens.AUTH_ISSUER);
+                    AUTH_ISSUER_PROPERTY + "=" + TestJwtTokens.AUTH_ISSUER,
+                    GATEWAY_SECRET_PROPERTY + "=" + TestJwtTokens.GATEWAY_TEST_SECRET);
 
     // auth 설정을 보는 테스트: common 설정은 유효한 테스트 값
     private final ApplicationContextRunner authContextRunner = new ApplicationContextRunner()
             .withUserConfiguration(JwtConfig.class)
-            .withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET);
+            .withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET,
+                    GATEWAY_SECRET_PROPERTY + "=" + TestJwtTokens.GATEWAY_TEST_SECRET);
 
     @Test
     @DisplayName("jwt.common.secret 설정이 없으면 기동 실패, 문구에 키 이름이 있음")
@@ -93,11 +99,11 @@ class JwtConfigTest {
     }
 
     @Test
-    @DisplayName("64바이트 키는 기동하고 common·auth JwtParser 빈이 이름대로 하나씩 만들어짐")
+    @DisplayName("64바이트 키는 기동하고 common·auth·게이트웨이 JwtParser 빈이 이름대로 하나씩 만들어짐")
     void 키_64바이트_기동() {
         contextRunner.withPropertyValues(PROPERTY + "=" + "k".repeat(64)).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBeansOfType(JwtParser.class)).containsOnlyKeys(COMMON_PARSER, AUTH_PARSER);
+            assertThat(context.getBeansOfType(JwtParser.class)).containsOnlyKeys(COMMON_PARSER, AUTH_PARSER, GATEWAY_PARSER);
         });
     }
 
@@ -208,7 +214,7 @@ class JwtConfigTest {
         authContextRunner.withPropertyValues(AUTH_SECRET_PROPERTY + "=" + "a".repeat(32),
                 AUTH_ISSUER_PROPERTY + "=" + TestJwtTokens.AUTH_ISSUER).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBeansOfType(JwtParser.class)).containsOnlyKeys(COMMON_PARSER, AUTH_PARSER);
+            assertThat(context.getBeansOfType(JwtParser.class)).containsOnlyKeys(COMMON_PARSER, AUTH_PARSER, GATEWAY_PARSER);
         });
     }
 
@@ -270,6 +276,31 @@ class JwtConfigTest {
                     TestJwtTokens.hs256Auth(otherIssuer, TestJwtTokens.AUTH_USER_ID, future)))
                     .isInstanceOf(IncorrectClaimException.class);
         });
+    }
+
+    /* ===== 게이트웨이 (gatewayJwtKey·gatewayJwtParser) ===== */
+
+    @ParameterizedTest(name = "길이 {0}")
+    @DisplayName("jwt.gateway.secret이 비었거나 48바이트(HS384 최소) 미만이면 기동 실패, 문구에 키 이름만 있고 값은 없음")
+    @ValueSource(ints = {0, 1, 47})
+    void 게이트웨이_키_부족_기동_실패(int length) {
+        String secret = "g".repeat(length);
+        contextRunner.withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET, GATEWAY_SECRET_PROPERTY + "=" + secret)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    Throwable root = rootCause(context.getStartupFailure());
+                    assertThat(root).isInstanceOf(IllegalStateException.class).hasMessageContaining(GATEWAY_SECRET_PROPERTY);
+                    if (length > 1) {
+                        assertThat(root).hasMessageNotContaining(secret);
+                    }
+                });
+    }
+
+    @Test
+    @DisplayName("48바이트 게이트웨이 키는 기동함")
+    void 게이트웨이_키_48바이트_기동() {
+        contextRunner.withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET,
+                GATEWAY_SECRET_PROPERTY + "=" + "g".repeat(48)).run(context -> assertThat(context).hasNotFailed());
     }
 
     private static Throwable rootCause(Throwable throwable) {

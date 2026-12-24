@@ -5,7 +5,7 @@
 | 상태 | 채택 |
 | 결정일 | 2026-12-23 |
 | 결정자 | 사용자 |
-| 관련 | P3-6, P6-4, L-2, L-4, ADR-026 (기각), ADR-010, ADR-011, ADR-024, ADR-027, ADR-029, ADR-030, ADR-032 |
+| 관련 | P3-6, P6-4, L-2, L-4, ADR-026 (기각), ADR-010, ADR-011, ADR-024, ADR-027, ADR-029, ADR-030, ADR-032, ADR-034 |
 
 ## 1. 배경 (Context)
 
@@ -62,7 +62,7 @@ SDK        → 게이트웨이  API 호출 + Authorization: Bearer <게이트웨
 
   | 이름 | 약자 풀이 | 넣는 값 |
   |---|---|---|
-  | `iss` | Issuer, 발급자 | 게이트웨이 |
+  | `iss` | Issuer, 발급자 | `api-gateway` |
   | `sub` | Subject, 토큰의 주인 | 사번 |
   | `userId` | common 토큰의 이름을 그대로 씀 | 사용자 번호 |
   | `jti` | JWT ID, 토큰 고유 번호 | 임의의 고유 값 |
@@ -76,9 +76,11 @@ SDK        → 게이트웨이  API 호출 + Authorization: Bearer <게이트웨
 - common 호출
   - `ldap_login_yn` = `N`을 보냄. 값이 없으면 common이 오류를 냄
   - 사용자 IP를 `X-Forwarded-For`로 전달. common이 이 헤더로 로그인 이력의 IP를 저장함
+    - 실제 접속 주소가 IPv4일 때만 보냄. 이력의 IP 칸이 15자라 IPv6은 들어가지 않음
+    - 밖에서 보낸 `X-Forwarded-For`는 꾸밀 수 있어 쓰지 않음. 쿠버네티스에서 Spring Boot는 이 헤더를 기본으로 믿으므로 `server.forward-headers-strategy=none`으로 끔
   - 자동으로 다시 부르지 않음. common은 비밀번호가 5회 틀리면 계정을 잠금
-  - 응답을 기다리는 시간에 한도를 둠
-- 응답: 본문에 토큰, `Cache-Control: no-store`. 비밀번호와 토큰은 로그에 남기지 않음
+  - 연결 1초, 응답 본문을 다 받을 때까지 5초
+- 응답: 본문에 `access_token`, `token_type`, `expires_in`, `user_id`. `Cache-Control: no-store`. 비밀번호와 토큰은 로그에 남기지 않음
 - 로그인 API는 설정으로 켜고 끔
 - 오류 응답
 
@@ -106,17 +108,23 @@ SDK        → 게이트웨이  API 호출 + Authorization: Bearer <게이트웨
 - 한 사람의 토큰만 막는 기능이 없음 → L-2에서 정함. 방법 후보는 취소한 토큰의 `jti`를 만료 시각까지 Redis에 두고 요청마다 확인하는 것
 - 프로그램이 사용자 비밀번호를 저장하게 될 수 있음 → L-4
 
+- NodePort를 지나면 접속 주소가 노드 주소로 바뀔 수 있음 → 로그인 이력에 실제 PC의 IP가 남는지 개발 서버에서 확인
+- 관리 화면은 `forward-headers-strategy=framework`를 쓰기로 함(ADR-008) → 관리 화면을 만들 때(P4) 이 설정과 맞춰야 함
+
 ## 6. 검증 (Verification)
 
 | ID | 조건 | 기대 결과 | 실제 결과 |
 |---|---|---|---|
-| ADR33-001 | 로그인 성공 | 응답 본문에 게이트웨이 토큰, `Cache-Control: no-store` | 미확인 (P3-6) |
-| ADR33-002 | 4절 오류 응답 표의 모든 상황 | 표와 같음, common 호출 1건 | 미확인 (P3-6) |
-| ADR33-003 | common 토큰의 서명, 만료, 사번이 잘못됨 | 게이트웨이 토큰을 발행하지 않음 | 미확인 (P3-6) |
-| ADR33-004 | 게이트웨이 토큰이 만료, `exp` 없음, 다른 키, `iss` 없음이나 불일치, 알고리즘 변조 | 401 `1001` | 미확인 (P3-6) |
-| ADR33-005 | common, auth 토큰의 기존 테스트 | 그대로 통과 | 미확인 (P3-6) |
-| ADR33-006 | 로그인 요청 처리 뒤 로그 | 비밀번호와 토큰 없음 | 미확인 (P3-6) |
-| ADR33-007 | 로그인 API를 설정으로 끔 | 404 | 미확인 (P3-6) |
+| ADR33-001 | 로그인 성공 | 응답 본문에 게이트웨이 토큰, `Cache-Control: no-store` | 확인됨(실행) (`UserLoginTest`) |
+| ADR33-002 | 4절 오류 응답 표의 모든 상황 | 표와 같음, common 호출 1건 | 확인됨(실행) (`UserLoginTest`, `UserLoginConnectFailureTest`). 필수값 누락은 common 호출 0건, 연결 실패는 전달 0건 |
+| ADR33-003 | common 토큰의 서명, 만료, 사번이 잘못됨 | 게이트웨이 토큰을 발행하지 않음 | 확인됨(실행) (`UserLoginTest`) |
+| ADR33-004 | 게이트웨이 토큰이 만료, `exp` 없음, 다른 키, `iss` 없음이나 불일치, 알고리즘 변조 | 401 `1001` | 확인됨(실행) (`GatewayJwtAuthenticationTest`) |
+| ADR33-005 | common, auth 토큰의 기존 테스트 | 그대로 통과 | 확인됨(실행) (`CommonJwtAuthenticationTest`, `AuthJwtAuthenticationTest` 파일 변경 없이 통과) |
+| ADR33-006 | 로그인 요청 처리 뒤 로그 | 비밀번호와 토큰 없음 | 확인됨(실행) (`UserLoginTest`, DEBUG 로그) |
+| ADR33-007 | 로그인 API를 설정으로 끔 | 404 | 확인됨(실행) (`UserLoginDisabledTest`) |
+| ADR33-008 | 쿠버네티스 환경에서 `X-Forwarded-For`, `X-Forwarded-Prefix`를 꾸며 보냄 | common에 전달하는 IP와 경로 판정이 바뀌지 않음 | 확인됨(실행) (`ForwardedHeaderTest`) |
+| ADR33-009 | 라우트로 `X-Forwarded-For`를 꾸며 보냄 / 접속 IP를 모름 | 하위로 가지 않음 / 헤더를 보내지 않음 | 확인됨(실행) (`ForwardedHeaderTest`) |
+| ADR33-010 | 개발 서버에서 실제 계정으로 로그인 | 토큰을 받고 조회와 주문이 전달됨 | 서버 미확인 |
 
 ## 7. 다시 검토할 조건
 

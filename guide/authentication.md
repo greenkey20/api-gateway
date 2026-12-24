@@ -2,7 +2,7 @@
 
 - 게이트웨이가 하위 서비스로 넘기는 요청을 어떻게 인증하고 신원 헤더를 어떻게 바꾸는지 적습니다.
 - 설계 배경 = [architecture.md](architecture.md), 키 설정 = [configuration.md](configuration.md) 2-3절, 오류 코드 = [api.md](api.md).
-- 상태: common·auth 발급처 토큰 검증 구현됨 (P3-1·P3-2). auth 토큰의 사번 조회는 미구현 (P3-3) → 그 전까지 auth 토큰은 검증을 통과해도 401. 관리 API(`/admin`·`/api`) 인가는 별도 작업 (ADR-010).
+- 상태: common, auth, 게이트웨이 토큰 검증과 SDK 로그인 구현됨 (P3-1, P3-2, P3-6). auth 토큰의 사번 조회는 미구현 (P3-3) → 그 전까지 auth 토큰은 검증을 통과해도 401. 관리 API(`/admin`·`/api`) 인가는 별도 작업 (ADR-010).
 
 ## 1. 발급처
 
@@ -10,16 +10,18 @@
 |---|---|---|---|---|
 | common | `Authorization: Bearer <토큰>` 또는 쿠키 `test_token` | HS512 | `sub`(사번)·`userId`(사용자 ID 문자열)·`roles`·`iat`·`exp`, `iss` 없음 | 구현됨 |
 | auth | `Authorization: Bearer <토큰>` 또는 쿠키 `jwt_token` | HS256 | `sub`(= common `userId`)·`iss`·`iat`·`exp`, 사번·역할 없음 | 토큰 검증 구현됨. 사번 조회(P3-3) 전에는 검증을 통과해도 401 |
+| 게이트웨이 | `Authorization: Bearer <토큰>`만. 쿠키로는 받지 않음 | HS384 | `iss`(`api-gateway`), `sub`(사번), `userId`(사용자 ID 문자열), `jti`, `iat`, `exp`(발급 10시간 뒤) | 구현됨 (ADR-033) |
 
-- 두 발급처의 토큰 헤더 `kid`가 같아 kid로 발급처를 구분할 수 없습니다. 게이트웨이는 쿠키 이름·서명 알고리즘·`iss` 유무로 구분합니다.
-- 개발·테스트·운영 설정 파일에서 두 발급처의 서명 키가 같습니다. 그래서 두 가지로 서로 오인하지 않게 합니다: 알고리즘 고정(common = HS512만, auth = HS256만), `iss` 규칙 반대(common은 `iss`가 있으면 거절, auth는 `iss`가 꼭 기대값이어야 함). 실제 운영 값이 같은지는 모르므로 설정 키를 발급처별로 나눕니다.
-- Bearer는 이름이 없으므로 서명 확인 전에 토큰 헤더의 `alg`로 경로만 고릅니다: `HS512` → common 규칙, `HS256` → auth 규칙, 그 밖이나 헤더를 읽을 수 없으면 401. 고른 뒤에는 그 발급처 규칙이 알고리즘·서명·`iss`를 다시 검사하므로 `alg`만 바꾼 토큰은 통과하지 못합니다 (ADR-030).
+- common과 auth의 토큰 헤더 `kid`가 같아 kid로 발급처를 구분할 수 없습니다. 게이트웨이는 쿠키 이름·서명 알고리즘·`iss` 유무로 구분합니다.
+- 개발·테스트·운영 설정 파일에서 common과 auth의 서명 키가 같습니다. 그래서 두 가지로 서로 오인하지 않게 합니다: 알고리즘 고정(common = HS512만, auth = HS256만), `iss` 규칙 반대(common은 `iss`가 있으면 거절, auth는 `iss`가 꼭 기대값이어야 함). 실제 운영 값이 같은지는 모르므로 설정 키를 발급처별로 나눕니다.
+- Bearer는 이름이 없으므로 서명 확인 전에 토큰 헤더의 `alg`로 경로만 고릅니다: `HS512` → common 규칙, `HS256` → auth 규칙, `HS384` → 게이트웨이 규칙, 그 밖이나 헤더를 읽을 수 없으면 401. 고른 뒤에는 그 발급처 규칙이 알고리즘·서명·`iss`를 다시 검사하므로 `alg`만 바꾼 토큰은 통과하지 못합니다 (ADR-030).
 
 ## 2. 적용 범위
 
 - 게이트웨이 라우트로 하위 서비스에 넘기는 모든 요청에 적용합니다 (전역 필터 `JwtAuthenticationFilter`, ADR-028). 인증을 건너뛰는 라우트는 없습니다.
 - 예약 경로(`/admin`·`/api`·`/metrics`)는 예약 경로 필터가 먼저 404로 막으므로 이 필터까지 오지 않습니다.
-- 게이트웨이 자신의 지표·헬스(`/metrics/...`)와 관리 API는 라우트를 거치지 않아 대상이 아닙니다.
+- 게이트웨이 자신의 지표·헬스(`/metrics/...`)와 관리 API, SDK 로그인(`POST /api/user/login`)은 라우트를 거치지 않아 대상이 아닙니다.
+- `/app/common/api/user/login`은 라우트이므로 토큰이 필요합니다.
 
 ## 3. 처리 순서
 
@@ -61,6 +63,17 @@
    | `sub` = 숫자만 든 문자열, long 범위, 0보다 큼 → `user_id` (JSON 숫자 `sub`는 거절) | 401 |
    | 사번 있음 (P3-3 전에는 auth 토큰에 사번이 없어 항상 거절) | 401 |
 
+   토큰 검증 (게이트웨이)
+
+   | 검사 | 실패하면 |
+   |---|---|
+   | 서명 (HS384, 키 = `jwt.gateway.secret`) | 401 |
+   | 헤더 `alg`가 정확히 `HS384` | 401 |
+   | 헤더 `zip`(압축) 없음 | 401 |
+   | `exp` 있음, 지나지 않음 (시각 오차 허용 0) | 401 |
+   | `iss` = `api-gateway` | 401 |
+   | `sub`, `userId` = common 토큰과 같은 규칙 | 401 |
+
 3. 하위로 보낼 요청 고치기
 
    | 헤더 | 처리 |
@@ -79,26 +92,43 @@
 - 하위 서비스는 호출하지 않습니다.
 - 로그: 전역 예외 처리기가 WARN 한 줄(메서드·경로·코드)만 남깁니다. 토큰·쿠키·클레임은 남기지 않습니다. 서버는 `LOG_LEVEL=ERROR`라 이 줄이 보이지 않으며, 실패 사유는 접근 로그(P3-5)에 남길 예정입니다.
 
-## 5. 서명 키
+## 5. SDK 로그인과 게이트웨이 토큰
 
-- 키 설정 = [configuration.md](configuration.md) 2-3절. common 키가 64바이트 미만, auth 키가 32바이트 미만이거나, 키·`jwt.auth.issuer`가 없으면 게이트웨이가 기동하지 않습니다.
-- 키를 바꿀 때는 common·auth·게이트웨이를 함께 바꿉니다 ([runbook.md](runbook.md) 5절).
+1. SDK가 `POST /api/user/login`으로 사번과 비밀번호를 보냅니다 (요청과 응답 = [api.md](api.md)).
+2. 게이트웨이가 common의 `/api/user/login`을 한 번 부릅니다. 연결 1초, 전체 5초까지만 기다립니다.
+3. common이 준 `test_token`을 위 3절의 common 규칙으로 확인합니다. 확인되지 않으면 게이트웨이 토큰을 발행하지 않습니다.
+4. 그 토큰의 `sub`와 `userId`로 게이트웨이 토큰을 새로 만들어 응답 본문에 담습니다. common 토큰은 버리고 SDK에 주지 않습니다.
 
-## 6. 확인 상태
+- 사용자 IP: 게이트웨이에 실제로 접속한 주소가 IPv4이면 `X-Forwarded-For`로 common에 넘깁니다 (common이 로그인 이력에 저장). 밖에서 보낸 `X-Forwarded-*`는 꾸밀 수 있어 쓰지 않습니다 (`server.forward-headers-strategy=none`).
+- 발급한 토큰은 10시간 동안 유효합니다. 그 사이 계정을 정지하거나 비밀번호를 바꿔도 이미 준 토큰은 통과합니다. 급할 때는 `jwt.gateway.secret`을 바꿔 모든 게이트웨이 토큰을 무효로 만듭니다 ([runbook.md](runbook.md) 5절).
+- 로그인한 사용자는 연결된 서비스의 API를 모두 부를 수 있습니다. 역할별 API 권한은 미구현입니다 (P4).
+- 비밀번호와 토큰은 로그에 남기지 않습니다.
+
+## 6. 서명 키
+
+- 키 설정 = [configuration.md](configuration.md) 2-3절. common 키가 64바이트 미만, auth 키가 32바이트 미만, 게이트웨이 키가 48바이트 미만이거나, 키·`jwt.auth.issuer`가 없으면 게이트웨이가 기동하지 않습니다.
+- common, auth 키를 바꿀 때는 common·auth·게이트웨이를 함께 바꿉니다 ([runbook.md](runbook.md) 5절). `jwt.gateway.secret`은 게이트웨이만 쓰므로 혼자 바꿀 수 있습니다.
+
+## 7. 확인 상태
 
 | 항목 | 상태 |
 |---|---|
 | 위 1~4절 동작 | 로컬 테스트로 확인 (`CommonJwtAuthenticationTest`·`AuthJwtAuthenticationTest`·`AuthenticationDomainServiceTest`·`JwtConfigTest`) |
 | 실제 common 로그인 토큰 통과 | 내 PC에서 dev 설정으로 확인 (P3-1). 개발 서버 라우트로는 서버 미확인 |
+| 게이트웨이 토큰 발행과 검증 | 로컬 테스트로 확인 (`UserLoginTest`, `GatewayTokenDomainServiceTest`, `GatewayJwtAuthenticationTest`, `ServiceRouteTest`). 실제 common으로 로그인하는 것은 서버 미확인 |
+| 로그인 이력에 실제 PC의 IP가 남는지 | 서버 미확인 (NodePort가 접속 주소를 바꿀 수 있음) |
 | 실제 auth(SSO) 토큰 검증 | 서버 미확인 (사번 조회 P3-3 뒤 확인) |
 | 운영 키·클레임이 개발과 같은지 | 모름 |
 
-## 7. 관련 코드
+## 8. 관련 코드
 
 | 역할 | 클래스 (`commandservice` 아래) |
 |---|---|
 | 필터 (자격 증명 고르기·헤더 교체) | `infrastructure/adapter/gateway/JwtAuthenticationFilter` |
-| `JwtParser` 설정 (발급처별 키·알고리즘 고정·zip 거절·auth `iss`) | `infrastructure/config/JwtConfig` |
+| `JwtParser` 설정 (발급처별 키·알고리즘 고정·zip 거절·auth와 게이트웨이 `iss`), 게이트웨이 서명 키 | `infrastructure/config/JwtConfig` |
 | 발급처 분기·Bearer `alg` 판별·클레임 검사 | `domain/service/AuthenticationDomainService` |
 | 자격 증명 출처 | `domain/code/TokenSourceCode` |
-| 진입점 | `application/ports/in/AuthenticationUseCase` → `application/service/AuthenticationService` |
+| SDK 로그인 | `infrastructure/adapter/web/UserController` → `application/service/UserService` → `domain/service/UserDomainService` |
+| common 로그인 호출 | `infrastructure/adapter/proxy/CommonClientImpl` |
+| 게이트웨이 토큰 서명 | `domain/service/GatewayTokenDomainService` |
+| 검증 진입점 | `application/ports/in/AuthenticationUseCase` → `application/service/AuthenticationService` |

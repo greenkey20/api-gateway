@@ -31,6 +31,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.support.MockDownstreamServer;
 import com.tradegene.api_gateway.support.MockDownstreamServer.ReceivedRequest;
 import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
@@ -39,9 +40,9 @@ import com.tradegene.api_gateway.support.TestJwtTokens;
 /**
  * 정적 라우트 전달 테스트: 테스트 안에서만 정한 라우트로 하위 서비스(목 서버) 응답이 바뀌지 않고 전달되는지,
  * 하위 서비스가 멈추거나 늦을 때 게이트웨이가 공통 응답 형식(ApiResponse)의 5xx 오류를 정한 시간 안에 돌려주는지 확인함.
- * 라우트는 @DynamicPropertySource로만 넣음 (src/main 설정에는 라우트를 두지 않음).
+ * 라우트는 @DynamicPropertySource로만 넣음 (기본 설정 application.properties에는 라우트를 두지 않음).
  * 실제 포트에 HTTP로 붙는 클라이언트를 씀 → 요청이 실제 서버 이벤트 루프(webflux-http-nio-…)에서 처리됨.
- * 오류 코드·extraMessage 값은 고정하지 않음 (실패 원인별 코드는 이 테스트 범위 밖).
+ * 연결 거절 = 503·1005, 응답 시간 초과 = 504·1006이고 응답에 하위 주소가 나오지 않음.
  * 모든 라우트에 인증 필터가 걸리므로 요청마다 유효한 테스트 토큰(Bearer)을 붙임 (인증 자체는 CommonJwtAuthenticationTest).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -206,16 +207,18 @@ class StaticRouteForwardingTest {
         assertThat(mockDownstream.receivedCount()).isEqualTo(1);
     }
 
-    /** 게이트웨이가 만든 5xx 오류인지: 공통 응답 형식(status=error, content.errorCode 있음). */
-    private void assertGatewayServerError(EntityExchangeResult<byte[]> result) throws Exception {
-        assertThat(result.getStatus().is5xxServerError()).as("상태 %s", result.getStatus()).isTrue();
+    /** 게이트웨이가 만든 오류인지: 정한 상태·코드, 공통 응답 형식(status=error), extraMessage는 고정 문구, 하위 주소 없음. */
+    private void assertGatewayServerError(EntityExchangeResult<byte[]> result, ErrorInfo errorInfo) throws Exception {
+        assertThat(result.getStatus().value()).isEqualTo(errorInfo.getHttpStatus().value());
         JsonNode root = objectMapper.readTree(result.getResponseBodyContent());
         assertThat(root.path("status").asText()).isEqualTo("error");
-        assertThat(root.path("content").path("errorCode").asText()).isNotBlank();
+        assertThat(root.path("content").path("errorCode").asText()).isEqualTo(errorInfo.getCode());
+        assertThat(root.path("content").path("extraMessage").asText()).isEqualTo(errorInfo.getMessage());
+        assertThat(root.toString()).doesNotContain("127.0.0.1");
     }
 
     @Test
-    @DisplayName("하위 서비스가 멈춰 연결을 받지 않으면 5xx·공통 응답 형식 오류")
+    @DisplayName("하위 서비스가 멈춰 연결을 받지 않으면 503·1005·공통 응답 형식 오류")
     void 하위_중지_5xx() throws Exception {
         EntityExchangeResult<byte[]> result = webTestClient.get().uri(gatewayUri("/stopped/x"))
                 .exchange()
@@ -223,11 +226,11 @@ class StaticRouteForwardingTest {
                 .returnResult();
 
         // 연결 거절까지 걸리는 시간은 OS마다 달라 시간은 보지 않고 상태·형식만 봄
-        assertGatewayServerError(result);
+        assertGatewayServerError(result, ErrorInfo.ERROR_1005);
     }
 
     @Test
-    @DisplayName("하위 응답이 응답 시간 제한보다 늦으면 제한 시각 뒤 정한 시간 안에 5xx·공통 응답 형식 오류")
+    @DisplayName("하위 응답이 응답 시간 제한보다 늦으면 제한 시각 뒤 정한 시간 안에 504·1006·공통 응답 형식 오류")
     void 하위_응답_시간_초과_5xx() throws Exception {
         long started = System.nanoTime();
         EntityExchangeResult<byte[]> result = webTestClient.get().uri(gatewayUri("/slow/x"))
@@ -236,7 +239,7 @@ class StaticRouteForwardingTest {
                 .returnResult();
         Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
 
-        assertGatewayServerError(result);
+        assertGatewayServerError(result, ErrorInfo.ERROR_1006);
         // 제한(1초)이 실제로 걸려서 끝났는지(바로 실패한 것이 아닌지)와 하위 지연(5초)을 기다리지 않았는지
         assertThat(elapsed).isGreaterThanOrEqualTo(RESPONSE_TIMEOUT.minusMillis(100)).isLessThan(TIMEOUT_CASE_LIMIT);
         assertThat(mockDownstream.receivedCount()).isEqualTo(1);

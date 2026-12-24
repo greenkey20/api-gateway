@@ -39,7 +39,6 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 기존 Kafka 토픽·consumer 변경
   - `k8s`·helm 값 수정 (템플릿 작성·첫 설치·Jenkins 잡 = 인프라, 이 모듈은 요청 내용만 정리)
   - 운영 트래픽을 게이트웨이로 보내는 것
-  - 2027-01-08까지 조회 API 외 연결
   - 공용 업무 서비스 대상 부하 테스트 (부하 테스트는 목 서버만)
   - 기존 경로를 없애는 것 → 기존 경로가 그대로 되돌림 경로
   - 배포 명령(kubectl 상태 변경·helm 설치/변경·Jenkins 빌드)은 `.claude/settings.json`의 PreToolUse Hook이 차단(deny)하고, `git commit`·`git push`·`svn commit`은 확인창(ask)을 띄움 → 규칙의 원천은 이 절과 10-2절, Hook은 강제 장치

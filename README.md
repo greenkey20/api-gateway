@@ -22,13 +22,14 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 기능 | 상태 |
 |---|---|
 | 기동 골격 (Netty)·지표/헬스 경로·패키지 의존 규칙 테스트 | 구현됨 |
-| 예약 경로 전달 차단, 테스트 기반(목 서버·BlockHound·외부 연결 차단기) | 구현됨 (라우트는 테스트에서만) |
+| 예약 경로 전달 차단, 테스트 기반(목 서버·BlockHound·외부 연결 차단기) | 구현됨 |
 | 공통 약속: 공통 응답 형식(`ApiResponse`)·오류 코드·로그 한 줄 형식·CORS | 구현됨 |
-| JWT 검증(common, auth), 신원 헤더 교체 | 구현됨 (auth 토큰은 사번 조회가 없어 아직 거절) |
-| SDK 로그인과 게이트웨이 토큰, 서비스 라우트 | 미구현 |
+| JWT 검증(common, auth, 게이트웨이 토큰), 신원 헤더 교체 | 구현됨 (auth 토큰은 사번 조회가 없어 아직 거절) |
+| SDK 로그인과 게이트웨이 토큰, 서비스 라우트 28개 | 구현됨 (개발 서버 설정에서만 켬, 서버 미확인) |
+| 하위 요청 전체 시간 제한 130초, 연결 실패와 시간 초과 구분 | 구현됨 |
 | 화면의 웹 세션 쿠키 확인 | 미구현 |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
-| 사용량 제한·타임아웃·서킷 브레이커 | 미구현 |
+| 사용량 제한·API별 타임아웃·서킷 브레이커 | 미구현 |
 | 추적 ID·접근 로그 | 미구현 |
 
 ## 기술 스택
@@ -47,8 +48,10 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 ```bash
 cd api_gateway
-./gradlew bootRun
+./gradlew bootRun --args='--spring.profiles.active=local'
 ```
+
+- JWT 서명 키가 없으면 기동하지 않음 → 먼저 `application-local.properties`를 만듦 (`guide/configuration.md` 2-3절)
 
 - 포트: 8000 (`src/main/resources/application.properties`)
 - 지표·헬스 경로 (Actuator 기준 경로 = `/metrics`)
@@ -101,10 +104,22 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `ReservedPathFilterTest` | 예약 경로(`/admin`·`/api`·`/metrics`)와 우회 형태(`;`·점 조각·`%2F`·`%5C`·대소문자·인코딩) 404 `1003`·하위 0건, `/apix`·actuator 정상 |
 | `BlockHoundDetectionTest` | BlockHound 동작 확인: 논블로킹 스레드·서버 이벤트 루프의 블로킹 검출, `boundedElastic()` 격리는 허용 |
 | `ExternalCallGuardTest` | 외부 연결 차단기 자기 검증: loopback 밖 대상 거절, 실제 채널 0 |
-| `MainConfigRouteTest` | src/main 설정만으로 뜬 컨텍스트의 라우트 0개 |
+| `MainConfigRouteTest` | 프로필 없는 기본 설정에는 라우트 0개 |
+| `CommonJwtAuthenticationTest`, `AuthJwtAuthenticationTest`, `GatewayJwtAuthenticationTest` | 발급처별 토큰의 통과와 거절 (만료, 변조, 다른 키, 교차), 신원 헤더 교체 |
+| `UserLoginTest`, `UserLoginConnectFailureTest`, `UserLoginDisabledTest` | SDK 로그인의 성공 응답, 실패 상황별 상태와 코드, common 호출 건수, 로그에 비밀번호와 토큰 없음, 끄면 404 |
+| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 28개 (dev 설정 파일이 없으면 건너뜀) |
+| `ForwardedHeaderTest` | 외부에서 꾸민 `X-Forwarded-*`가 접속 IP와 경로 판정을 바꾸지 않음 |
+| `RouteDeadlineTest`, `RouteDeadlineRealTimeTest` | 전체 시간 제한과 하위 연결 정리. 뒤의 것은 실제 130초를 재며 평소에는 건너뜀 |
+| `HttpClientRetryTest` | 연결이 끊겨도 게이트웨이가 요청을 다시 보내지 않음 |
+
+- 실제 130초 테스트 (약 2분 40초)
+
+  ```bash
+  cmd.exe /c "set GATEWAY_REALTIME_TEST=true&& gradlew.bat --offline test --tests *RouteDeadlineRealTimeTest"
+  ```
 
 - 테스트는 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동, 하위 서비스는 테스트 안에서 띄운 목 서버 `support/MockDownstreamServer`)
-  - 테스트 전용 외부 연결 차단기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이 전달 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). 새 바깥 클라이언트(WebClient·Redis·DB)는 아직 감시 대상이 아님
+  - 테스트 전용 외부 연결 차단기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이의 라우트와 common 호출 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). Redis와 DB 클라이언트는 아직 감시 대상이 아님
 - BlockHound가 모든 테스트에서 자동으로 켜짐 (`blockhound-junit-platform`, 테스트 JVM 옵션 `-XX:+AllowRedefinitionToAddDeleteMethods`) → 이벤트 루프에서 블로킹 호출이 있으면 테스트가 실패함. 허용 목록 없음
 
 ## 패키지 구조
@@ -127,7 +142,7 @@ com.tradegene.api_gateway
 | 문서 | 내용 |
 |---|---|
 | `guide/architecture.md` | 구성·요청 흐름·기존 MSA와의 약속 |
-| `guide/authentication.md` | JWT 발급처·검증·신원 헤더 (작성 예정) |
-| `guide/api.md` | 관리 API·오류 코드·DB 표 |
+| `guide/authentication.md` | JWT 발급처·검증·신원 헤더, SDK 로그인 |
+| `guide/api.md` | SDK 로그인·하위 서비스 호출·오류 코드·DB 표 |
 | `guide/configuration.md` | 설정 파일·환경 변수·고정 값 |
 | `guide/runbook.md` | 배포·기동 확인·원복·자주 나는 문제 (초안, 장애 대응·우회는 작성 예정) |
