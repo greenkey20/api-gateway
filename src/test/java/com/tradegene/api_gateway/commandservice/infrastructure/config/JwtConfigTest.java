@@ -3,19 +3,27 @@ package com.tradegene.api_gateway.commandservice.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.mock.env.MockEnvironment;
 
+import com.nimbusds.jose.JWEDecrypter;
+import com.nimbusds.jose.JWEObject;
 import com.tradegene.api_gateway.support.TestJwtTokens;
+import com.tradegene.api_gateway.support.TestSessionCookies;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.CompressionException;
@@ -44,6 +52,8 @@ class JwtConfigTest {
 
     private static final String GATEWAY_SECRET_PROPERTY = "jwt.gateway.secret";
 
+    private static final String WEB_SESSION_SECRET_PROPERTY = "jwt.web-session.secret";
+
     private static final String COMMON_PARSER = "commonJwtParser";
 
     private static final String AUTH_PARSER = "authJwtParser";
@@ -55,13 +65,15 @@ class JwtConfigTest {
             .withUserConfiguration(JwtConfig.class)
             .withPropertyValues(AUTH_SECRET_PROPERTY + "=" + TestJwtTokens.AUTH_TEST_SECRET,
                     AUTH_ISSUER_PROPERTY + "=" + TestJwtTokens.AUTH_ISSUER,
-                    GATEWAY_SECRET_PROPERTY + "=" + TestJwtTokens.GATEWAY_TEST_SECRET);
+                    GATEWAY_SECRET_PROPERTY + "=" + TestJwtTokens.GATEWAY_TEST_SECRET,
+                    WEB_SESSION_SECRET_PROPERTY + "=" + TestSessionCookies.TEST_SECRET);
 
     // auth 설정을 보는 테스트: common 설정은 유효한 테스트 값
     private final ApplicationContextRunner authContextRunner = new ApplicationContextRunner()
             .withUserConfiguration(JwtConfig.class)
             .withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET,
-                    GATEWAY_SECRET_PROPERTY + "=" + TestJwtTokens.GATEWAY_TEST_SECRET);
+                    GATEWAY_SECRET_PROPERTY + "=" + TestJwtTokens.GATEWAY_TEST_SECRET,
+                    WEB_SESSION_SECRET_PROPERTY + "=" + TestSessionCookies.TEST_SECRET);
 
     @Test
     @DisplayName("jwt.common.secret 설정이 없으면 기동 실패, 문구에 키 이름이 있음")
@@ -309,5 +321,45 @@ class JwtConfigTest {
             current = current.getCause();
         }
         return current;
+    }
+
+    @ParameterizedTest
+    @DisplayName("웹 세션 키가 비면 기동 실패, 문구에 설정 이름이 있음")
+    @ValueSource(strings = {"", "   "})
+    void 세션_키_비면_기동_실패(String secret) {
+        contextRunner.withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET, WEB_SESSION_SECRET_PROPERTY + "=" + secret)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(rootCause(context.getStartupFailure())).isInstanceOf(IllegalStateException.class)
+                            .hasMessageContaining(WEB_SESSION_SECRET_PROPERTY);
+                });
+    }
+
+    @Test
+    @DisplayName("웹 세션 키 줄이 없어도 기동 실패")
+    void 세션_키_없으면_기동_실패() {
+        assertThatThrownBy(() -> new JwtConfig().webSessionDecrypter(new MockEnvironment()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining(WEB_SESSION_SECRET_PROPERTY);
+    }
+
+    @Test
+    @DisplayName("NextAuth 4.24.14의 로그인 과정이 만든 쿠키(http·https 이름, 1조각·2조각)를 풀어 user_id와 username을 읽음")
+    void NextAuth_쿠키_해독() throws Exception {
+        JWEDecrypter decrypter = new JwtConfig().webSessionDecrypter(
+                new MockEnvironment().withProperty(WEB_SESSION_SECRET_PROPERTY, TestSessionCookies.TEST_SECRET));
+        List<String> cookies;
+        try (InputStream in = getClass().getResourceAsStream("/nextauth/session-cookies.txt")) {
+            cookies = new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        }
+
+        assertThat(cookies).hasSize(4);
+        for (String cookie : cookies) {
+            String token = Arrays.stream(cookie.split("; ")).map(part -> part.substring(part.indexOf('=') + 1))
+                    .collect(Collectors.joining());
+            JWEObject jwe = JWEObject.parse(token);
+            jwe.decrypt(decrypter);
+            assertThat(jwe.getPayload().toJSONObject()).containsEntry("user_id", TestSessionCookies.USER_ID)
+                    .containsEntry("username", TestSessionCookies.EMPLOYEE_NUMBER).containsKeys("iat", "exp");
+        }
     }
 }

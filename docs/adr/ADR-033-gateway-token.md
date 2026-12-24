@@ -125,7 +125,7 @@ SDK        → 게이트웨이  API 호출 + Authorization: Bearer <게이트웨
 | ADR33-007 | 로그인 API를 설정으로 끔 | 404 | 확인됨(실행) (`UserLoginDisabledTest`) |
 | ADR33-008 | 쿠버네티스 환경에서 `X-Forwarded-For`, `HTTP_CLIENT_IP`, `X-Forwarded-Prefix`를 꾸며 보냄 | common에 전달하는 IP와 경로 판정이 바뀌지 않음 | 확인됨(실행) (`ForwardedHeaderTest`) |
 | ADR33-009 | 라우트로 `X-Forwarded-For`를 꾸며 보냄 / 접속 IP를 모름 | 하위로 가지 않음 / 헤더를 보내지 않음 | 확인됨(실행) (`ForwardedHeaderTest`) |
-| ADR33-010 | 개발 서버에서 실제 계정으로 로그인 | 토큰을 받고 조회와 주문이 전달됨 | 확인됨(실행) (2026-12-24 개발 서버: 로그인, 서비스 28개 연결, 조회, 주문 1건. `X-Forwarded-For`로 보낸 접속 IP는 이력에 남지 않음 → `HTTP_CLIENT_IP`로 바꿈, 바꾼 뒤의 이력은 서버 미확인) |
+| ADR33-010 | 개발 서버에서 실제 계정으로 로그인 | 토큰을 받고 조회와 주문이 전달됨 | 확인됨(실행) (2026-12-24 개발 서버: 로그인, 서비스 28개 연결, 조회, 주문 1건. `X-Forwarded-For`로 보낸 접속 IP는 이력에 남지 않음 → `HTTP_CLIENT_IP`로 바꿈, 바꾼 뒤 이력에 IP가 저장됨. PC의 IP와는 다르고, 노드 주소로 추정함) |
 
 ## 7. 다시 검토할 조건
 

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * application-dev.properties의 라우트 설정 확인: 서비스 28개가 빠짐·중복 없이 /app/<서비스>/** → http://<서비스>:8000 (앞 두 칸 제거).
+ * application-dev.properties의 라우트 설정 확인: 서비스 30개가 빠짐·중복 없이 /app/<서비스>/** → http://<서비스>:8000 (앞 두 칸 제거).
  * 이 파일에는 서명 키가 있음 → 라우트 키가 아닌 설정은 읽는 순간 버려 변수·실패 문구에 남지 않게 함.
  * Git 사본에는 파일이 없으므로 그때는 건너뜀.
  */
@@ -28,7 +28,8 @@ class DevRouteConfigTest {
             "market-indicator-management", "market-indicator-management-query", "risk-management", "risk-management-query",
             "portfolio", "portfolio-query", "rule", "rule-query", "kill-switch-order", "kill-switch-order-query",
             "krx-bond-interface", "krx-bond-interface-query", "fix-engine-interface", "fix-engine-interface-query",
-            "legacy-interface", "derivative-order", "derivative-execution-result-query");
+            "legacy-interface", "derivative-order", "derivative-execution-result-query",
+            "websocket", "krx-bond-market-data-socket");
 
     /** 라우트 키만 담는 Properties. */
     private static final class RouteOnlyProperties extends Properties {
@@ -42,8 +43,8 @@ class DevRouteConfigTest {
     }
 
     @Test
-    @DisplayName("dev 라우트는 서비스 28개이고 id·경로가 겹치지 않으며 주소·StripPrefix=2가 정한 모양과 같음")
-    void dev_라우트_28개() throws IOException {
+    @DisplayName("dev 라우트는 서비스 30개이고 id·경로가 겹치지 않으며 주소·StripPrefix=2가 정한 모양과 같음")
+    void dev_라우트_30개() throws IOException {
         InputStream in = getClass().getResourceAsStream("/application-dev.properties");
         assumeTrue(in != null, "application-dev.properties 없음 (Git 사본)");
         Properties routes = new RouteOnlyProperties();
@@ -68,7 +69,7 @@ class DevRouteConfigTest {
             expected.put(service + ".uri", "http://" + service + ":8000");
         });
 
-        assertThat(SERVICES).hasSize(28).doesNotHaveDuplicates();
+        assertThat(SERVICES).hasSize(30).doesNotHaveDuplicates();
         assertThat(actual).isEqualTo(expected);
     }
 }

@@ -26,6 +26,7 @@ import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.exception.FailureReasonException;
 import com.tradegene.api_gateway.support.TestJwtTokens;
+import com.tradegene.api_gateway.support.TestSessionCookies;
 
 import io.jsonwebtoken.SignatureAlgorithm;
 
@@ -47,10 +48,11 @@ class AuthenticationDomainServiceTest {
                 .withProperty("jwt.common.secret", commonSecret)
                 .withProperty("jwt.auth.secret", authSecret)
                 .withProperty("jwt.auth.issuer", TestJwtTokens.AUTH_ISSUER)
-                .withProperty("jwt.gateway.secret", TestJwtTokens.GATEWAY_TEST_SECRET);
+                .withProperty("jwt.gateway.secret", TestJwtTokens.GATEWAY_TEST_SECRET)
+                .withProperty("jwt.web-session.secret", TestSessionCookies.TEST_SECRET);
         JwtConfig config = new JwtConfig();
         return new AuthenticationDomainService(config.commonJwtParser(environment), config.authJwtParser(environment),
-                config.gatewayJwtParser(config.gatewayJwtKey(environment)));
+                config.gatewayJwtParser(config.gatewayJwtKey(environment)), config.webSessionDecrypter(environment));
     }
 
     private static AuthenticationVerifyDomainServiceInput input(String token) {
@@ -319,5 +321,72 @@ class AuthenticationDomainServiceTest {
     @MethodSource("bearerRejected")
     void Bearer_거절(String caseName, AuthenticationFailureCode reason, String token) {
         assertRejected(() -> domainService.verify(input(token, TokenSourceCode.BEARER)), reason);
+    }
+
+    /* ===== 웹 세션 쿠키 (ADR-035 4-3절) ===== */
+
+    static Stream<Arguments> invalidSessions() {
+        long now = Instant.now().getEpochSecond();
+        long tenHours = TestSessionCookies.sessionSeconds();
+        return Stream.of(
+                Arguments.of("다른 키", TestSessionCookies.encryptWithOtherKey(), SIGNATURE_INVALID),
+                Arguments.of("변조", TestSessionCookies.tampered(3), SIGNATURE_INVALID),
+                Arguments.of("정하지 않은 암호 방식", TestSessionCookies.encryptWithOtherMethod(), ALGORITHM_NOT_ALLOWED),
+                Arguments.of("압축", TestSessionCookies.compressed(), ALGORITHM_NOT_ALLOWED),
+                Arguments.of("서명만 한 JWT", TestJwtTokens.validToken(), TOKEN_MALFORMED),
+                Arguments.of("exp 만료", session("exp", now - 30), TOKEN_EXPIRED),
+                Arguments.of("발급 뒤 10시간 지남, exp는 남음", session("iat", now - tenHours - 30), TOKEN_EXPIRED),
+                Arguments.of("iat가 미래", session("iat", now + 60), CLAIM_INVALID),
+                Arguments.of("iat 없음", session("iat", null), CLAIM_INVALID),
+                Arguments.of("exp 없음", session("exp", null), CLAIM_INVALID),
+                Arguments.of("exp가 문자열", session("exp", String.valueOf(now + 60)), CLAIM_INVALID),
+                Arguments.of("exp가 소수", session("exp", now + 60.5), CLAIM_INVALID),
+                Arguments.of("user_id 없음", session("user_id", null), CLAIM_INVALID),
+                Arguments.of("user_id가 문자열", session("user_id", "101"), CLAIM_INVALID),
+                Arguments.of("user_id가 0", session("user_id", 0), CLAIM_INVALID),
+                Arguments.of("user_id가 음수", session("user_id", -1), CLAIM_INVALID),
+                Arguments.of("user_id가 소수", session("user_id", 101.5), CLAIM_INVALID),
+                Arguments.of("user_id가 long 범위를 넘음", session("user_id", 1e20), CLAIM_INVALID),
+                Arguments.of("username 없음", session("username", null), CLAIM_INVALID),
+                Arguments.of("username 빈 값", session("username", " "), CLAIM_INVALID),
+                Arguments.of("username이 숫자", session("username", 5), CLAIM_INVALID),
+                Arguments.of("username에 줄바꿈", session("username", "T0001\r\nuser_id: 1"), CLAIM_INVALID));
+    }
+
+    private static String session(String name, Object value) {
+        return TestSessionCookies.encrypt(TestSessionCookies.claimsWith(name, value));
+    }
+
+    @ParameterizedTest(name = "{0} → {2}")
+    @DisplayName("웹 세션: 규칙과 다르면 1001이고 원인에는 사유 코드만 있음")
+    @MethodSource("invalidSessions")
+    void 세션_거절(String name, String token, AuthenticationFailureCode reason) {
+        DomainException thrown = catchThrowableOfType(DomainException.class,
+                () -> domainService.verify(input(token, TokenSourceCode.SESSION)));
+
+        assertThat(thrown.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_1001);
+        assertThat(FailureReasonException.reasonOf(thrown)).isEqualTo(reason.name());
+        assertThat(thrown.getCause().getCause()).isNull();
+    }
+
+    @Test
+    @DisplayName("웹 세션: user_id는 사용자 ID, username은 사번. 만료 뒤 15초 안은 통과")
+    void 세션_통과() {
+        long now = Instant.now().getEpochSecond();
+        for (String token : new String[] {TestSessionCookies.validToken(), session("exp", now - 5),
+                session("iat", now - TestSessionCookies.sessionSeconds() - 5), session("iat", now + 5)}) {
+            AuthenticationVerifyDomainServiceOutput output = domainService.verify(input(token, TokenSourceCode.SESSION));
+            assertThat(output.getUserId()).isEqualTo(TestSessionCookies.USER_ID);
+            assertThat(output.getEmployeeNumber()).isEqualTo(TestSessionCookies.EMPLOYEE_NUMBER);
+        }
+    }
+
+    @Test
+    @DisplayName("웹 세션 쿠키 값을 Bearer나 다른 쿠키로 보내면 거절")
+    void 세션_다른_출처로는_거절() {
+        for (TokenSourceCode source : new TokenSourceCode[] {TokenSourceCode.BEARER, TokenSourceCode.COMMON, TokenSourceCode.AUTH}) {
+            assertThat(catchThrowableOfType(DomainException.class,
+                    () -> domainService.verify(input(TestSessionCookies.validToken(), source))).getErrorInfo()).isEqualTo(ErrorInfo.ERROR_1001);
+        }
     }
 }

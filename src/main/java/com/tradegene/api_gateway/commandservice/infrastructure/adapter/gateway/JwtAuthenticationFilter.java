@@ -15,6 +15,7 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpCookie;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MultiValueMap;
@@ -28,14 +29,16 @@ import java.util.Set;
 /**
  * 전달 라우트 인증 필터 (ADR-028): 모든 라우트에 걸리고 예약 경로 필터 바로 뒤에 실행됨. 인증을 생략하는 경로는 없음.
  * 1. 자격 증명 출처 (ADR-011 4절): Authorization이 있으면 그 헤더 1개·"Bearer " 접두·빈 값 아님일 때만 그 토큰을 씀
- *    (아니면 거절, 쿠키로 내려가지 않음, 발급처는 검증 쪽이 토큰 헤더 alg로 고름). 없으면 test_token(common)·jwt_token(auth) 쿠키 중
+ *    (아니면 거절, 쿠키로 내려가지 않음, 발급처는 검증 쪽이 토큰 헤더 alg로 고름). 없으면 웹 세션 쿠키를 보고(ADR-035, 틀리면 거절),
+ *    그것도 없으면 test_token(common)·jwt_token(auth) 쿠키 중
  *    하나만, 그것도 1개만 있을 때 그 발급처 토큰으로 씀.
  *    test_token·jwt_token 함께, 같은 이름 쿠키·Authorization 중복, 이름 모를 쿠키만, 아무것도 없음 → 거절
- * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256·게이트웨이 HS384)
+ * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256·게이트웨이 HS384·웹 세션 JWE)
  * 3. 사번 없이 통과한 신원(auth 토큰)은 거절 (사번 조회 전, 아래 _validIdentity)
  * 4. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
- *    Authorization과 test_token·jwt_token 쿠키를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
- * 실패는 모두 DomainException(ERROR_1001) 오류 신호 → 전역 예외 처리기가 401로 응답, 하위 호출 없음.
+ *    Authorization과 test_token·jwt_token·웹 세션 쿠키(조각 포함)를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
+ * 5. 세션 쿠키로 온 변경 요청(POST)과 웹소켓은 Origin이 있어야 함. 없으면 403·1002 (ADR-038)
+ * 그 밖의 실패는 모두 DomainException(ERROR_1001) 오류 신호 → 전역 예외 처리기가 401로 응답, 하위 호출 없음.
  * 실패 사유는 코드(AuthenticationFailureCode)로 접근 로그에만 남기고 응답에는 넣지 않음.
  */
 @Component
@@ -61,6 +64,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final String EMPLOYEE_NUMBER_HEADER = "employee_number";
 
     private final AuthenticationUseCase authenticationUseCase;
+
+    private final WebSessionCookieResolver webSessionCookieResolver;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -94,6 +99,12 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         }
 
         MultiValueMap<String, HttpCookie> cookies = request.getCookies();
+        // 세션 쿠키가 있으면 이 쿠키만 봄 → 틀려도 test_token·jwt_token으로 내려가지 않음
+        String sessionToken = webSessionCookieResolver.resolve(cookies);
+        if (sessionToken != null) {
+            _validOrigin(request);
+            return _setVerifyUseCaseInput(sessionToken, TokenSourceCode.SESSION);
+        }
         List<HttpCookie> commonTokens = cookies.get(COMMON_TOKEN_COOKIE);
         List<HttpCookie> authTokens = cookies.get(AUTH_TOKEN_COOKIE);
         boolean hasCommon = commonTokens != null && !commonTokens.isEmpty();
@@ -109,6 +120,23 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             throw _authenticationFailed(AuthenticationFailureCode.CREDENTIAL_DUPLICATED);
         }
         return _setVerifyUseCaseInput(tokens.get(0).getValue(), hasCommon ? TokenSourceCode.COMMON : TokenSourceCode.AUTH);
+    }
+
+    // 브라우저는 다른 웹 페이지가 시킨 요청에도 쿠키를 붙임 → 세션 쿠키로 온 변경 요청과 웹소켓은 어느 화면에서 왔는지(Origin) 알 수 있어야 함.
+    // 허용하지 않은 Origin은 앞의 CorsWebFilter가 이미 거절했으므로 여기서는 없는 경우만 봄 (ADR-038)
+    private void _validOrigin(ServerHttpRequest request) {
+        boolean readOnly = HttpMethod.GET.equals(request.getMethod()) || HttpMethod.HEAD.equals(request.getMethod());
+        // WebsocketRoutingFilter가 웹소켓으로 넘기는 조건과 같음
+        boolean webSocket = "websocket".equalsIgnoreCase(request.getHeaders().getUpgrade());
+        if (readOnly && !webSocket) {
+            return;
+        }
+        String origin = request.getHeaders().getOrigin();
+        if (origin == null || origin.isBlank()) {
+            DomainException exception = new DomainException(ErrorInfo.ERROR_1002);
+            exception.initCause(new FailureReasonException(AuthenticationFailureCode.ORIGIN_MISSING.name()));
+            throw exception;
+        }
     }
 
     private AuthenticationVerifyUseCaseInput _setVerifyUseCaseInput(String token, TokenSourceCode source) {
@@ -152,13 +180,13 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return exchange.mutate().request(request).build();
     }
 
-    // 하위로 보낼 Cookie 헤더 값: 토큰을 고를 때 쓴 것과 같은 파싱 결과(request.getCookies())에서 test_token·jwt_token을 빼고
+    // 하위로 보낼 Cookie 헤더 값: 토큰을 고를 때 쓴 것과 같은 파싱 결과(request.getCookies())에서 test_token·jwt_token·웹 세션 쿠키를 빼고
     // 나머지를 "name=value; …" 한 줄로 다시 만듦. 원문을 따로 나누지 않음 → 파서와 제거 기준이 어긋나 토큰이 하위로 새지 않음.
     // 파서가 버린 잘못된 조각은 하위로 보내지 않음. 이름이 다른 쿠키 사이 순서는 유지하지 않음 (같은 이름끼리 순서는 유지). 남는 쿠키가 없으면 null
     private String _setForwardCookie(MultiValueMap<String, HttpCookie> cookies) {
         List<String> kept = new ArrayList<>();
         cookies.forEach((name, values) -> {
-            if (!CREDENTIAL_COOKIES.contains(name)) {
+            if (!CREDENTIAL_COOKIES.contains(name) && !webSessionCookieResolver.isSessionCookie(name)) {
                 values.forEach(cookie -> kept.add(cookie.getName() + "=" + cookie.getValue()));
             }
         });

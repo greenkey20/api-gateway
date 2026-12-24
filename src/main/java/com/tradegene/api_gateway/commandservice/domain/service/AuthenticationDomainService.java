@@ -3,6 +3,12 @@ package com.tradegene.api_gateway.commandservice.domain.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
+import com.nimbusds.jose.EncryptionMethod;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWEAlgorithm;
+import com.nimbusds.jose.JWEDecrypter;
+import com.nimbusds.jose.JWEHeader;
+import com.nimbusds.jose.JWEObject;
 import com.tradegene.api_gateway.commandservice.domain.code.AuthenticationFailureCode;
 import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
@@ -23,7 +29,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.text.ParseException;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -33,6 +42,8 @@ import java.util.regex.Pattern;
  * - auth (HS256): 클레임 sub = 사용자 ID 문자열·iss. exp 필수·sub 모양을 이 클래스가 보고, iss = 기대 발급자는 authJwtParser가 봄.
  *   사번이 토큰에 없어 employeeNumber = null로 돌려줌 (사번 조회는 호출하는 쪽 몫)
  * - 게이트웨이 (HS384): 클레임 모양은 common과 같고 iss가 있음. exp 필수·sub·userId 모양을 이 클래스가 보고, iss는 gatewayJwtParser가 봄
+ * - 웹 세션 쿠키 (JWE, ADR-035): 내용 user_id = 사용자 ID(숫자)·username = 사번. 암호 방식(dir·A256GCM)·zip 거절·만료·내용 모양을 모두 이 클래스가 봄.
+ *   만료 = exp와 발급 시각(iat) + 10시간 중 먼저 오는 쪽, 15초까지 허용. 로그인 직후 쿠키의 exp는 30일 뒤라 exp만 보면 화면의 10시간과 맞지 않음
  * 서명·알고리즘 고정·zip 거절·만료(시각 오차 0)는 발급처별 JwtParser(JwtConfig)가 함.
  * 실패는 사유와 관계없이 DomainException(ERROR_1001) 하나로 끝냄 → 응답·예외 문구에 토큰·클레임·라이브러리 예외 문구를 넣지 않음.
  * 사유는 게이트웨이가 정한 코드(AuthenticationFailureCode)만 원인으로 붙임 → 접근 로그용.
@@ -43,6 +54,17 @@ public class AuthenticationDomainService {
     private static final String CLAIM_USER_ID = "userId";
 
     private static final String HEADER_ALGORITHM = "alg";
+
+    // 웹 세션 쿠키 안의 칸 이름
+    private static final String SESSION_USER_ID = "user_id";
+
+    private static final String SESSION_EMPLOYEE_NUMBER = "username";
+
+    // 화면의 session.maxAge와 같은 값 (초). 화면이 바꾸면 함께 바꿈
+    private static final long SESSION_MAX_AGE_SECONDS = 36_000;
+
+    // NextAuth가 허용하는 시계 차이와 같은 값 (초)
+    private static final long SESSION_CLOCK_SKEW_SECONDS = 15;
 
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
 
@@ -56,13 +78,17 @@ public class AuthenticationDomainService {
 
     private final JwtParser gatewayJwtParser;
 
+    private final JWEDecrypter webSessionDecrypter;
+
     // JwtParser 빈이 발급처마다 하나씩이라 이름으로 골라 받음. lombok @RequiredArgsConstructor는 @Qualifier를 생성자로 옮기지 않아 생성자를 직접 씀
     public AuthenticationDomainService(@Qualifier("commonJwtParser") JwtParser commonJwtParser,
             @Qualifier("authJwtParser") JwtParser authJwtParser,
-            @Qualifier("gatewayJwtParser") JwtParser gatewayJwtParser) {
+            @Qualifier("gatewayJwtParser") JwtParser gatewayJwtParser,
+            JWEDecrypter webSessionDecrypter) {
         this.commonJwtParser = commonJwtParser;
         this.authJwtParser = authJwtParser;
         this.gatewayJwtParser = gatewayJwtParser;
+        this.webSessionDecrypter = webSessionDecrypter;
     }
 
     public AuthenticationVerifyDomainServiceOutput verify(AuthenticationVerifyDomainServiceInput input) {
@@ -91,6 +117,11 @@ public class AuthenticationDomainService {
                 // 클레임 모양이 common과 같음 (sub = 사번, userId)
                 yield _setCommonVerifyDomainServiceOutput(claims);
             }
+            case SESSION -> {
+                Map<String, Object> session = _decryptSession(input.getToken());
+                _validSession(session);
+                yield _setSessionVerifyDomainServiceOutput(session);
+            }
             // 발급처를 고른 뒤에는 나올 수 없는 값
             case BEARER -> throw _authenticationFailed(AuthenticationFailureCode.VERIFICATION_ERROR);
         };
@@ -106,12 +137,13 @@ public class AuthenticationDomainService {
         }
     }
 
-    // 출처 → 발급처 (COMMON·AUTH·GATEWAY). Bearer는 토큰 헤더 alg로 고름
+    // 출처 → 발급처 (COMMON·AUTH·GATEWAY·SESSION). Bearer는 토큰 헤더 alg로 고름
     private TokenSourceCode _resolveIssuer(TokenSourceCode source, String token) {
         return switch (source) {
             case COMMON -> TokenSourceCode.COMMON;
             case AUTH -> TokenSourceCode.AUTH;
             case GATEWAY -> TokenSourceCode.GATEWAY;
+            case SESSION -> TokenSourceCode.SESSION;
             case BEARER -> _resolveBearerIssuer(_readHeaderAlgorithm(token));
         };
     }
@@ -157,6 +189,51 @@ public class AuthenticationDomainService {
             return jwtParser.parseClaimsJws(token).getBody();
         } catch (RuntimeException e) {
             throw _authenticationFailed(_failureCode(e));
+        }
+    }
+
+    // 원인 예외 문구에는 쿠키 내용이 들어갈 수 있어 넘기지 않음
+    private Map<String, Object> _decryptSession(String token) {
+        JWEObject jwe;
+        try {
+            jwe = JWEObject.parse(token);
+        } catch (ParseException | RuntimeException e) {
+            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+        }
+        // 토큰 헤더가 고른 방식을 따르지 않고, 정한 방식일 때만 풂. 압축은 풀기 전에 거절
+        JWEHeader header = jwe.getHeader();
+        if (!JWEAlgorithm.DIR.equals(header.getAlgorithm()) || !EncryptionMethod.A256GCM.equals(header.getEncryptionMethod())
+                || header.getCompressionAlgorithm() != null) {
+            throw _authenticationFailed(AuthenticationFailureCode.ALGORITHM_NOT_ALLOWED);
+        }
+        Map<String, Object> session;
+        try {
+            jwe.decrypt(webSessionDecrypter);
+            session = jwe.getPayload().toJSONObject();
+        } catch (JOSEException | RuntimeException e) {
+            throw _authenticationFailed(AuthenticationFailureCode.SIGNATURE_INVALID);
+        }
+        if (session == null) {
+            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+        }
+        return session;
+    }
+
+    private void _validSession(Map<String, Object> session) {
+        // 정수가 아니거나 long 범위를 넘으면 Long이 아님
+        if (!(session.get(Claims.EXPIRATION) instanceof Long expiration) || !(session.get(Claims.ISSUED_AT) instanceof Long issuedAt)) {
+            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+        }
+        long now = Instant.now().getEpochSecond();
+        if (issuedAt > now + SESSION_CLOCK_SKEW_SECONDS) {
+            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+        }
+        if (Math.min(expiration, issuedAt + SESSION_MAX_AGE_SECONDS) <= now - SESSION_CLOCK_SKEW_SECONDS) {
+            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_EXPIRED);
+        }
+        if (!(session.get(SESSION_USER_ID) instanceof Long userId) || userId <= 0
+                || !_isValidSubject(session.get(SESSION_EMPLOYEE_NUMBER))) {
+            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
         }
     }
 
@@ -262,6 +339,13 @@ public class AuthenticationDomainService {
         AuthenticationVerifyDomainServiceOutput output = new AuthenticationVerifyDomainServiceOutput();
         output.setUserId(_parseUserId(claims.get(CLAIM_USER_ID)));
         output.setEmployeeNumber((String) claims.get(Claims.SUBJECT));
+        return output;
+    }
+
+    private AuthenticationVerifyDomainServiceOutput _setSessionVerifyDomainServiceOutput(Map<String, Object> session) {
+        AuthenticationVerifyDomainServiceOutput output = new AuthenticationVerifyDomainServiceOutput();
+        output.setUserId((Long) session.get(SESSION_USER_ID));
+        output.setEmployeeNumber((String) session.get(SESSION_EMPLOYEE_NUMBER));
         return output;
     }
 

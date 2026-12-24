@@ -1,5 +1,14 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.config;
 
+import com.nimbusds.jose.EncryptionMethod;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWEAlgorithm;
+import com.nimbusds.jose.JWEDecrypter;
+import com.nimbusds.jose.JWEHeader;
+import com.nimbusds.jose.JWEObject;
+import com.nimbusds.jose.Payload;
+import com.nimbusds.jose.crypto.DirectDecrypter;
+import com.nimbusds.jose.crypto.DirectEncrypter;
 import com.tradegene.api_gateway.commandservice.domain.service.GatewayTokenDomainService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.CompressionException;
@@ -12,12 +21,17 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.SigningKeyResolverAdapter;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.Keys;
+import org.bouncycastle.crypto.digests.SHA256Digest;
+import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
+import org.bouncycastle.crypto.params.HKDFParameters;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
+import java.text.ParseException;
+import java.util.Map;
 
 /**
  * 발급처별 JWT 검증기(JwtParser) 설정: commonJwtParser(HS512)·authJwtParser(HS256)·gatewayJwtParser(HS384). 한 번 만들어 모든 요청이 같이 씀
@@ -31,6 +45,8 @@ import java.security.Key;
  * - auth·게이트웨이는 iss가 기대 발급자와 같아야 함 (requireIssuer: 없으면 MissingClaimException, 다르면 IncorrectClaimException)
  * - zip 헤더가 있으면 거절: jjwt 0.11.5는 서명 검증 전에 본문 압축을 풀므로 압축 코덱 결정 단계에서 막음
  * - 시각 오차 허용 0 (만료 시각이 지나면 바로 거절)
+ * 웹 세션 쿠키(JWE)는 webSessionDecrypter가 풂 (ADR-035). 키 = 화면의 NEXTAUTH_SECRET(jwt.web-session.secret)에서 NextAuth와 같은 방법으로 만듦.
+ * 값이 없거나 비면 기동 실패. 길이는 보지 않음 (NextAuth도 정하지 않음)
  */
 @Configuration
 public class JwtConfig {
@@ -42,6 +58,14 @@ public class JwtConfig {
     private static final String AUTH_ISSUER_PROPERTY = "jwt.auth.issuer";
 
     private static final String GATEWAY_SECRET_PROPERTY = "jwt.gateway.secret";
+
+    private static final String WEB_SESSION_SECRET_PROPERTY = "jwt.web-session.secret";
+
+    // NextAuth가 세션 키를 만들 때 쓰는 고정 문구
+    private static final String WEB_SESSION_KEY_INFO = "NextAuth.js Generated Encryption Key";
+
+    // A256GCM 키 길이
+    private static final int WEB_SESSION_KEY_BYTES = 32;
 
     // 헤더·본문이 빈 JSON 객체인 토큰
     private static final String EMPTY_TOKEN = "e30.e30.e30";
@@ -87,6 +111,44 @@ public class JwtConfig {
         return _prepare(_parserBuilder(SignatureAlgorithm.HS384, gatewayJwtKey)
                 .requireIssuer(GatewayTokenDomainService.ISSUER)
                 .build());
+    }
+
+    /** 웹 세션 쿠키 해독기 (여러 스레드가 같이 써도 됨). 암호 방식(dir·A256GCM)과 내용은 AuthenticationDomainService가 확인함. */
+    @Bean
+    public JWEDecrypter webSessionDecrypter(Environment environment) {
+        String secret = environment.getProperty(WEB_SESSION_SECRET_PROPERTY);
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(WEB_SESSION_SECRET_PROPERTY + " 설정이 없거나 비어 있음");
+        }
+        byte[] key = _webSessionKey(secret);
+        try {
+            JWEDecrypter decrypter = new DirectDecrypter(key);
+            _prepare(decrypter, key);
+            return decrypter;
+        } catch (JOSEException | ParseException e) {
+            throw new IllegalStateException("웹 세션 쿠키 해독기를 준비하지 못함", e);
+        }
+    }
+
+    // HKDF-SHA256 (RFC 5869), salt는 빈 값
+    private byte[] _webSessionKey(String secret) {
+        HKDFBytesGenerator generator = new HKDFBytesGenerator(new SHA256Digest());
+        generator.init(new HKDFParameters(secret.getBytes(StandardCharsets.UTF_8), new byte[0],
+                WEB_SESSION_KEY_INFO.getBytes(StandardCharsets.UTF_8)));
+        byte[] key = new byte[WEB_SESSION_KEY_BYTES];
+        generator.generateBytes(key, 0, key.length);
+        return key;
+    }
+
+    // 첫 쿠키를 풀 때 암호 제공자와 JSON 변환기가 준비되며 이벤트 루프를 붙잡을 수 있음 → 기동할 때 빈 내용을 한 번 암호화하고 풀어 봄
+    private void _prepare(JWEDecrypter decrypter, byte[] key) throws JOSEException, ParseException {
+        JWEObject empty = new JWEObject(new JWEHeader(JWEAlgorithm.DIR, EncryptionMethod.A256GCM), new Payload(Map.of()));
+        empty.encrypt(new DirectEncrypter(key));
+        JWEObject parsed = JWEObject.parse(empty.serialize());
+        parsed.decrypt(decrypter);
+        if (parsed.getPayload().toJSONObject() == null) {
+            throw new IllegalStateException("웹 세션 쿠키 해독기를 준비하지 못함");
+        }
     }
 
     // 첫 토큰을 읽을 때 jjwt의 JSON 변환기가 한 번 준비되고, 그동안 다른 이벤트 루프 스레드는 잠금을 기다림

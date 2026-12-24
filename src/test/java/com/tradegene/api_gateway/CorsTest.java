@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -36,9 +38,10 @@ import com.tradegene.api_gateway.support.TestJwtTokens;
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
+import reactor.netty.http.server.HttpServerResponse;
 
 /**
- * CORS 테스트: 기존 MSA와 같은 CORS 응답을 주는지, 하위 서비스가 붙인 CORS 헤더와 겹치지 않는지 확인함.
+ * CORS 테스트: 허용한 화면 주소만 받는지(ADR-038), 하위 서비스가 붙인 CORS 헤더와 겹치지 않는지 확인함.
  * 하위 서비스는 테스트 안에서 띄운 목 서버(reactor-netty, 임의 포트)로 대신함 → 밖으로 나가는 통신 없음.
  * @AutoConfigureWebTestClient의 클라이언트는 애플리케이션 컨텍스트에 직접 붙는 모의 요청(호스트 없는 상대 URI)이라
  * CORS 처리기가 origin 비교를 못 하고 거절함 → 실제 포트에 HTTP로 붙는 클라이언트를 씀.
@@ -50,6 +53,8 @@ class CorsTest {
 
     // 하위 서비스가 게이트웨이와 다른 CORS 값을 보내도 게이트웨이 값이 남는지 보려고 일부러 다르게 둠
     private static final String DOWNSTREAM_ORIGIN = "http://downstream.example";
+
+    private static final AtomicInteger DOWNSTREAM_CALLS = new AtomicInteger();
 
     private static DisposableServer mockDownstream;
 
@@ -69,7 +74,7 @@ class CorsTest {
         mockDownstream = HttpServer.create()
                 .host("127.0.0.1")
                 .port(0)
-                .route(routes -> routes.get("/mock/**", (request, response) -> response
+                .route(routes -> routes.route(request -> request.uri().startsWith("/mock/"), (request, response) -> _counted(response)
                         .header(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, DOWNSTREAM_ORIGIN)
                         .header(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "false")
                         .header(HttpHeaders.VARY, "Origin")
@@ -81,6 +86,11 @@ class CorsTest {
         registry.add("spring.cloud.gateway.server.webflux.routes[0].uri",
                 () -> "http://127.0.0.1:" + mockDownstream.port());
         registry.add("spring.cloud.gateway.server.webflux.routes[0].predicates[0]", () -> "Path=/mock/**");
+    }
+
+    private static HttpServerResponse _counted(HttpServerResponse response) {
+        DOWNSTREAM_CALLS.incrementAndGet();
+        return response;
     }
 
     @TestConfiguration
@@ -118,6 +128,64 @@ class CorsTest {
         assertThat(headers.getAccessControlAllowCredentials()).isTrue();
         assertThat(headers.getAccessControlAllowMethods()).contains(HttpMethod.GET, HttpMethod.POST);
         assertThat(headers.getAccessControlAllowHeaders()).contains("user_id");
+    }
+
+    @Test
+    @DisplayName("실제 응답은 trace_id를 화면 코드가 읽을 수 있게 노출함 (Access-Control-Expose-Headers)")
+    void trace_id_노출() {
+        HttpHeaders headers = webTestClient.get().uri("/mock/x")
+                .header(HttpHeaders.ORIGIN, ORIGIN)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
+                .exchange()
+                .expectStatus().isOk()
+                .returnResult(String.class)
+                .getResponseHeaders();
+
+        assertThat(headers.getAccessControlExposeHeaders()).containsExactly("trace_id");
+        assertThat(headers.get("trace_id")).hasSize(1);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("허용하지 않은 화면 주소는 사전 요청·GET·POST 모두 403이고 Allow-Origin이 없으며 하위 호출 0건")
+    @ValueSource(strings = {"http://evil.example", "http://screen.example.evil.example", "https://screen.example",
+            "http://screen.example:81", "null"})
+    void 허용하지_않은_주소_거절(String origin) {
+        int before = DOWNSTREAM_CALLS.get();
+        for (HttpMethod method : List.of(HttpMethod.OPTIONS, HttpMethod.GET, HttpMethod.POST)) {
+            HttpHeaders headers = webTestClient.method(method).uri("/mock/x")
+                    .header(HttpHeaders.ORIGIN, origin)
+                    .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
+                    .exchange()
+                    .expectStatus().isForbidden()
+                    .returnResult(String.class)
+                    .getResponseHeaders();
+            assertThat(headers.containsKey(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isFalse();
+        }
+        assertThat(DOWNSTREAM_CALLS.get()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("허용한 화면 주소에서 온 POST는 하위로 1건 전달됨")
+    void 허용한_주소의_POST() {
+        int before = DOWNSTREAM_CALLS.get();
+        webTestClient.post().uri("/mock/x")
+                .header(HttpHeaders.ORIGIN, "https://screen2.example:8443")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
+                .exchange()
+                .expectStatus().isOk();
+        assertThat(DOWNSTREAM_CALLS.get()).isEqualTo(before + 1);
+    }
+
+    @Test
+    @DisplayName("목록의 두 번째 주소(포트 포함)도 허용됨")
+    void 두번째_주소_허용() {
+        webTestClient.options().uri("/mock/x")
+                .header(HttpHeaders.ORIGIN, "https://screen2.example:8443")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://screen2.example:8443");
     }
 
     @Test

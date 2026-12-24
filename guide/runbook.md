@@ -80,6 +80,11 @@
 | 기동 실패, 로그에 `jwt.common.secret 설정이 없거나 비어 있음` 또는 `… 최소 길이(64바이트)보다 짧음` | `application-<프로필>.properties`의 `jwt.common.secret` 값이 없거나 짧음 | common 모듈의 같은 프로필 `jwt.secret` 값을 넣고 다시 커밋 ([configuration.md](configuration.md) 2-3절) |
 | 모든 요청이 401 `1001` | 게이트웨이 키가 common 키와 다름 (한쪽만 키를 바꿈) 또는 토큰 없이 호출 | 키 교체 절차(아래) 확인, 요청에 Bearer 또는 `test_token` 쿠키가 있는지 확인 |
 | 기동 실패, 로그에 `jwt.gateway.secret` | 프로필 설정 파일에 게이트웨이 키가 없거나 48바이트 미만 | 새 무작위 값을 넣고 다시 커밋 ([configuration.md](configuration.md) 2-3절) |
+| 기동 실패, 로그에 `jwt.web-session.secret` | 프로필 설정 파일에 웹 세션 키가 비어 있음 | 화면의 같은 환경 `NEXTAUTH_SECRET` 값을 넣고 다시 커밋 ([configuration.md](configuration.md) 2-3절) |
+| 기동 실패, 로그에 `gateway.cors.allowed-origins` | 줄이 없거나 주소 모양이 아님 (`*`, 끝의 `/`, 경로) | `http://호스트:포트` 모양으로 고침 |
+| 화면 요청이 모두 403, 접근 로그의 `errorCode=-` | 화면 주소가 `gateway.cors.allowed-origins`에 없음 | 브라우저의 `Origin` 값과 프로토콜, 포트까지 같은지 비교 |
+| 화면 요청이 모두 401, `reason=SIGNATURE_INVALID` | 웹 세션 키가 화면과 다름 (한쪽만 바꿈) | 두 값을 맞춤 |
+| 웹소켓이 연결되자마자 끊김 | 하위 `websocket` 서비스가 꺼져 있음 | 하위 서비스 상태 확인 |
 | 로그인이 503 `1005` | common에 연결하지 못함, common 오류, 또는 `jwt.common.secret`이 common과 다름 | 로그의 `common 로그인 호출 실패` 줄을 봄. 그 줄이 없으면 common 토큰 확인 실패 → 키 비교 |
 | 로그인이 401 `1001` | 없는 사번, 비밀번호 오류, 5회 초과로 잠김, 사용 정지 | 화면에서 로그인되는지 확인. 반복해서 시도하지 않음 (5회면 잠김) |
 | 503 `1005` (라우트) | 하위 서비스가 떠 있지 않거나 이름, 포트, namespace가 다름 | 하위 서비스 상태 확인 |
@@ -105,6 +110,7 @@
 ### 5-2. 키 바꾸기
 
 - 게이트웨이 토큰을 모두 무효로 만들기: `jwt.gateway.secret`을 새 무작위 값으로 바꿔 배포합니다. 모든 SDK 사용자가 다시 로그인해야 합니다. 한 사람만 막는 기능은 없습니다.
+- 웹 세션 키: 화면의 `NEXTAUTH_SECRET`과 게이트웨이의 `jwt.web-session.secret`을 함께 바꿔 배포합니다. 화면 사용자는 다시 로그인해야 합니다.
 - 키 교체: common·auth·게이트웨이 세 모듈의 키 값을 함께 바꿔 배포합니다. 하나라도 어긋나면 그 발급처 토큰을 모두 거절합니다 (ADR-023).
 
 ## 6. 장애 대응

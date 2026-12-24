@@ -17,7 +17,7 @@
 | Q13 | `common_query`가 `common-query` Feign 키를 가진 이유 | 의존 구조 이해 (게이트웨이 영향 작음) | 소스 확인 | repository-overview.md |
 | Q14 | (해결 2026-12-14) Redis 장애 동작 결정: 사용자 조회 캐시는 Redis 미사용(ADR-012), 사용량 제한 1/8까지 통과(ADR-013), 정책 동기화는 주기적 재적재로 계속(ADR-013 4절). 조사 결과 저장소에 Redis 장애 처리 관례 없음(참고 모듈은 예외 전파·타임아웃 미설정). 남음: Redis 명령 타임아웃 값(P4-6·P4-7), reactive 구독 재연결 동작(라이브러리 미확인), 공용 Redis 여부 | 게이트웨이 Redis 장애 처리 | — | redis.md |
 | Q15 | starter를 WebFlux에 넣으면 실제로 기동 실패하는지 | starter 미사용 근거 보강 (결정에는 영향 없음) | 로컬 기동 테스트 (선택) | http-trace.md |
-| Q16 | CORS: 모든 origin 패턴 + credentials 허용을 게이트웨이도 그대로 둘지 (`allowedOriginPatterns("*")`는 요청 origin을 되돌려 줌 → 어느 사이트든 쿠키를 실어 호출 가능). 12/16 사용자 결정: 지금은 기존과 같게 `*`, 값은 starter처럼 코드 `CorsConfig`에 (ADR-016·021) → 운영 전 다시 봄 | 신뢰 경계 | 허용 origin 목록 필요 여부 사용자 결정 | http-trace.md |
+| Q16 | (해결 2026-12-24 ADR-038) CORS 허용 주소 = 설정에 적은 화면 주소만. 운영 화면 주소는 정해지면 채움 (L-2) | — | — | http-trace.md |
 | Q17 | 사용자 조회(`detail-all`) 캐시: TTL 값, 같은 사용자 동시 요청의 중복 조회 묶기 (캐시 위치 = 인스턴스 메모리로 결정됨 2026-12-14 ADR-012, TTL·묶기는 P3-4) | 사용자 조회 부하·캐시 일관성 | 설계 결정 | auth.md |
 | Q18 | 숫자 헤더(`entity_id`·`portfolio_id`) 형식·범위 검증을 게이트웨이에서 할지 | 잘못된 값 전달 방지 (하위는 숫자 아니면 0으로 읽음) | 설계 결정 | http-trace.md |
 | Q19 | GET 자동 재시도 대상: 부작용 있는 GET이 있는지 | 재시도 안전성 | 연결 대상 조회 API 소스 확인 | api-conventions.md |

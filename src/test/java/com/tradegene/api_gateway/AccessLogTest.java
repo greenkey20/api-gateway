@@ -324,7 +324,7 @@ class AccessLogTest {
     }
 
     @ParameterizedTest(name = "{0} RST={1} {2}ms 뒤 {3}회")
-    @DisplayName("요청 본문을 다 보내지 않고 응답 전에 클라이언트가 끊음: 1줄, 상태 -·cancel이고 오류 코드가 섞이지 않음")
+    @DisplayName("요청 본문을 다 보내지 않고 응답 전에 클라이언트가 끊음: 1줄, 상태 -·cancel이고 오류 코드가 섞이지 않음 (요청을 읽기 전의 RST는 0줄일 수 있음)")
     @MethodSource("partialBodies")
     void 요청_본문_중_클라이언트_끊김(String path, boolean reset, int delayMs, int round, CapturedOutput output) throws Exception {
         try (Socket socket = new Socket("127.0.0.1", port)) {
@@ -336,6 +336,17 @@ class AccessLogTest {
         }
 
         boolean login = path.equals("/api/user/login");
+        if (reset && delayMs == 0) {
+            // 서버가 요청을 읽기 전에 RST가 오면 운영체제가 받은 데이터를 버림 → 요청 자체가 없어 0줄일 수 있음
+            Thread.sleep(700);
+            if (accessLines(output, path).isEmpty()) {
+                // 요청이 들어왔는데 접근 로그만 빠진 경우가 아님을 확인함
+                assertThat(output.getAll()).doesNotContain("path=" + path);
+                assertThat(downstream.receivedCount()).isZero();
+                assertThat(common.receivedCount()).isZero();
+                return;
+            }
+        }
         assertLine(singleLine(output, path), null, "POST", path, login ? "-" : ROUTE, "-",
                 login ? "-" : TestJwtTokens.USER_ID, "-", "-", "cancel");
         assertThat(downstream.receivedCount()).isZero();
