@@ -10,7 +10,7 @@
 | Q6 | 기존 MSA에 역할 기반 업무 권한 검사가 있는지 (화면 메뉴 권한만인지) | API 권한 모델 범위 | `getRoleId`·menu-authority 사용처 조사 | auth.md |
 | Q7 | 두 쿠키가 함께 오는 경우가 실제로 있는지 (규칙은 결정됨 2026-12-14 ADR-011: Bearer 우선, 쿠키 둘이면 거절. 실제 공존 관찰은 미결 → 재검토 조건) | 발급처 우선순위 규칙 | 개발 서버 관찰 | auth.md |
 | Q8 | (해결 2026-12-14) DB 접근 방식 = R2DBC (ADR-002 채택). 하위 미결 U2~U12는 ADR-002 4절 | — | — | persistence.md |
-| Q9 | R2DBC에서 `tagw` 스키마를 지정할 위치와 DB 계정·권한 | DDL 초안·실행·런타임 조회 | 스키마명 `tagw`는 독립 모듈용으로 결정(2026-12-14 사용자 결정). `tagw`는 DB `search_path`에 없음: SQL 스키마 접두어 또는 R2DBC 설정 중 지정 위치와 DB 권한을 사용자·DB 담당 확인 | persistence.md, ADR-002 U10 |
+| Q9 | (해결 2026-12-24) `tagw`는 SQL과 `@Table`에 직접 적음. DB 계정은 다른 서비스와 같은 `DB_USER`, 권한은 스키마 USAGE와 표 3개의 SELECT, INSERT, UPDATE | — | — | persistence.md, ADR-002 U10 |
 | Q10 | (해결 2026-12-14) 개발 서버 배포 차트 → 인프라에 위임 (차트 선택·작성·설치 = 인프라, ADR-009 기각). 배포 부탁 때 "기존 MSA와 같은 namespace" 한 마디 덧붙임 (`http://<서비스명>:8000` 호출 전제) | — | — | repository-overview.md, ADR-009 |
 | Q11 | (해결 2026-12-24) WebFlux에서 traceId를 로그에 채우는 방식 → 로그를 남기는 순간에만 MDC에 넣음 (P3-5) | — | — | monitoring.md |
 | Q12 | (해결 2026-12-11) `algorithm_matching_engine`의 `management.*` 설정 위치 → `application.properties` 10~14 | — | — | monitoring.md |

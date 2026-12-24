@@ -233,7 +233,7 @@
 - 사실: 코드 매핑은 복수형 snake_case 표 이름, 스키마는 `@Table`에 적지 않음, 키는 `GenerationType.IDENTITY`. 팀 DDL은 `CREATE TABLE IF NOT EXISTS <schema>.<table>`, PostgreSQL identity, 인덱스 `*_ix01`·`*_ux01`, `COMMENT ON TABLE/COLUMN` 형식을 사용함. 확인한 0.etc DDL의 schema-qualified CREATE·ALTER·INDEX 대상 590건은 `trg`였음 (확인됨(소스), 2026-12-14 SQL 조사)
 - 근거: `common/…/domain/model/Menu.java` 9~12 `@Table(name = "menus")`; `0.etc/DDL 신청 은행 내부/DDL_20261113_26(algo_schedules 판정 스케줄 테이블 추가).sql`; `0.etc/DDL 신청 은행 내부/DDL_20261115_41(algorithm_product_logs 영업일 이력 테이블 추가).sql` (확인됨(소스)). 예외 표명 `business_open_close`
 - DDL 관례: 감사 칸 `created_by varchar(20)`·`created_at timestamp`·`last_modified_by varchar(20)`·`last_modified_at timestamp` 반복. 확인한 기준 파일은 대부분 컬럼의 `NULL`·`NOT NULL`을 생략하고, 예외적으로 일부 설정 표에만 `NOT NULL`을 명시함. 0.etc SQL에서 FK·CHECK는 검색되지 않음 (확인됨(소스), 2026-12-14)
-- 적용: 게이트웨이 DDL은 팀 관례를 우선해 컬럼 `NULL`·`NOT NULL`·`CHECK` 및 FK를 두지 않음. 필수값과 `cancel_yn='N'`은 애플리케이션이 보장하며 P4 테스트 항목으로 확인. 활성 행 partial UNIQUE 인덱스는 사용자 결정으로 유지. 기존 DDL은 `trg` 중심이나 독립 모듈 스키마명은 사용자 결정 `tagw`; 스키마 지정 위치와 DB 권한은 Q9·ADR-002 U10 미결
+- 적용: 게이트웨이 DDL은 팀 관례를 우선해 컬럼 `NULL`·`NOT NULL`·`CHECK` 및 FK를 두지 않음. 필수값과 `cancel_yn='N'`은 애플리케이션이 보장하며 P4 테스트 항목으로 확인. 활성 행 partial UNIQUE 인덱스는 사용자 결정으로 유지. 기존 DDL은 `trg` 중심이나 독립 모듈 스키마명은 사용자 결정 `tagw`; 기존 엔티티와 달리 `@Table`에 `tagw.`을 직접 적음 (ADR-002 U10)
 
 ## PAT-017 Redis 직렬화·키 이름
 

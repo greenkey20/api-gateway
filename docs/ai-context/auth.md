@@ -111,7 +111,7 @@
   - `access_pattern_type_code`: ROLE000001 IT관리자·000002 거래원·000003 마스터거래원 = `02`(저장), ROLE000004 백오피스담당자 = `01`(조회)
   - `role_type_code`: ROLE000001 IT관리자 = `01`, 000002 거래원 = `02`, 000003 마스터거래원 = `04`, 000004 백오피스담당자 = `03` (VERIFIED-SRC 2026-12-14 재확인. 이전 기록은 이 줄에 `access_pattern_type_code` 값을 역할 유형처럼 적었음 → 정정)
   - `menu_authorities`는 ROLE000001에 전체 메뉴 `02`. 현재 개발 DB 값은 조회 안 함
-- 게이트웨이 영향 [제안]: API 권한 표(`tagw.api_authorities`)는 `menu_authorities` 구조(api_id·role_id N:N)를 따르되 `access_pattern_type_code`는 두지 않음 → `apis` 행이 메서드+경로라 연결 자체로 조회/저장 구분. 역할 단위 조회 전용이 필요해지면 `trg.roles.access_pattern_type_code`를 읽는 방식이 기존 의미와 맞음 (1/8 이후 후보)
+- 게이트웨이 영향 [제안]: API 권한 표(`tagw.api_authorities`)는 `menu_authorities` 구조(api_id·role_id N:N)를 따르되 `access_pattern_type_code`는 두지 않음 → API 단위로 등록한 서비스는 `apis` 행이 메서드+경로라 연결 자체로 조회/저장 구분. 서비스 단위 행은 구분하지 않음 (ADR-036). 역할 단위 조회 전용이 필요해지면 `trg.roles.access_pattern_type_code`를 읽는 방식이 기존 의미와 맞음 (1/8 이후 후보)
 
 ### 1.7 `tradegene-desktop/web`의 로그인과 세션 쿠키 (VERIFIED-SRC, 2026-12-23)
 
