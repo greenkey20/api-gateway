@@ -107,10 +107,10 @@ class ArchitectureTest {
     static final ArchRule DomainException은_starter와_같은_모양 =
             ArchitectureRules.domainExceptionMustHaveStarterShape(BASE);
 
-    // adapter.dto·application.dto에 Request·Response 클래스가 아직 없음
+    // adapter.dto·application.dto에 Request·Response 클래스가 있어 대상이 0건이 아님
     @ArchTest
     static final ArchRule Request_Response는_snake_case =
-            ArchitectureRules.requestResponseMustUseSnakeCase(BASE).allowEmptyShould(true);
+            ArchitectureRules.requestResponseMustUseSnakeCase(BASE);
 
     // ErrorDto가 늘 있어 대상이 0건이 아님
     @ArchTest

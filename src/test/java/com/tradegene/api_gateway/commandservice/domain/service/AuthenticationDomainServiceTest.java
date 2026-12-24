@@ -43,9 +43,11 @@ class AuthenticationDomainServiceTest {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("jwt.common.secret", commonSecret)
                 .withProperty("jwt.auth.secret", authSecret)
-                .withProperty("jwt.auth.issuer", TestJwtTokens.AUTH_ISSUER);
+                .withProperty("jwt.auth.issuer", TestJwtTokens.AUTH_ISSUER)
+                .withProperty("jwt.gateway.secret", TestJwtTokens.GATEWAY_TEST_SECRET);
         JwtConfig config = new JwtConfig();
-        return new AuthenticationDomainService(config.commonJwtParser(environment), config.authJwtParser(environment));
+        return new AuthenticationDomainService(config.commonJwtParser(environment), config.authJwtParser(environment),
+                config.gatewayJwtParser(config.gatewayJwtKey(environment)));
     }
 
     private static AuthenticationVerifyDomainServiceInput input(String token) {

@@ -18,11 +18,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 테스트용 JWT 생성기 (common·auth). 모든 토큰은 테스트 안에서 정한 가짜 키로 서명함 (실제 서명 키 사용 금지, CLAUDE.md 8절).
- * TEST_SECRET·AUTH_TEST_SECRET·AUTH_ISSUER는 src/test/resources/config/application.properties의
- * jwt.common.secret·jwt.auth.secret·jwt.auth.issuer와 같은 값이어야 함.
+ * 테스트용 JWT 생성기 (common·auth·게이트웨이). 모든 토큰은 테스트 안에서 정한 가짜 키로 서명함 (실제 서명 키 사용 금지, CLAUDE.md 8절).
+ * TEST_SECRET·AUTH_TEST_SECRET·AUTH_ISSUER·GATEWAY_TEST_SECRET은 src/test/resources/config/application.properties의
+ * jwt.common.secret·jwt.auth.secret·jwt.auth.issuer·jwt.gateway.secret과 같은 값이어야 함.
  * common 토큰 모양 = common 발급과 같음 (UserDomainService 750~753·JwtProvider: sub = 사번, userId·roles = 문자열, iat·exp, kid 헤더, HS512).
  * auth 토큰 모양 = auth 발급과 같음 (auth JwtProvider.generateToken: sub = 사용자 ID 문자열, iat·exp·iss, kid 헤더, HS256).
+ * 게이트웨이 토큰 모양 = GatewayTokenDomainService 발급과 같음 (sub = 사번, userId 문자열, iss·jti·iat·exp, HS384).
  */
 public final class TestJwtTokens {
 
@@ -43,6 +44,12 @@ public final class TestJwtTokens {
 
     // auth 토큰의 sub (사용자 ID 문자열)
     public static final String AUTH_USER_ID = "77";
+
+    // 게이트웨이 가짜 키 (common·auth 가짜 키와 다른 값). 같은 키 바이트로 HS512 서명한 토큰도 만들 수 있게 64바이트 이상으로 둠
+    public static final String GATEWAY_TEST_SECRET = "test-only-fake-gateway-jwt-signing-key-not-used-by-any-server-9876543210";
+
+    // 게이트웨이 토큰 발급자 (iss)
+    public static final String GATEWAY_ISSUER = "api-gateway";
 
     private TestJwtTokens() {
     }
@@ -193,6 +200,44 @@ public final class TestJwtTokens {
         String[] parts = validAuthToken().split("\\.");
         long exp = Instant.now().plus(Duration.ofHours(1)).getEpochSecond();
         String payload = "{\"sub\":\"999\",\"iss\":\"" + AUTH_ISSUER + "\",\"exp\":" + exp + "}";
+        return parts[0] + "." + base64Url(payload) + "." + parts[2];
+    }
+
+    /* ===== 게이트웨이 토큰 ===== */
+
+    /** 게이트웨이 발급과 같은 모양의 클레임 (sub 제외). */
+    public static Map<String, Object> gatewayClaims() {
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("iss", GATEWAY_ISSUER);
+        claims.put("userId", USER_ID);
+        claims.put("jti", "test-jti");
+        return claims;
+    }
+
+    /** 유효한 게이트웨이 토큰 (HS384, 게이트웨이 테스트 키, 1시간 뒤 만료). */
+    public static String validGatewayToken() {
+        return hs384Gateway(gatewayClaims(), EMPLOYEE_NUMBER, Instant.now().plus(Duration.ofHours(1)));
+    }
+
+    /** 클레임·sub·exp를 정해 HS384·게이트웨이 테스트 키로 서명함. sub·exp가 null이면 넣지 않음. */
+    public static String hs384Gateway(Map<String, Object> claims, String subject, Instant expiration) {
+        return sign(GATEWAY_TEST_SECRET, SignatureAlgorithm.HS384, claims, subject, expiration);
+    }
+
+    /** 게이트웨이 테스트 키·HS384로 서명했지만 본문을 DEFLATE로 압축한 토큰 (헤더 zip = DEF). */
+    public static String gatewayCompressed() {
+        return builder(gatewayClaims(), EMPLOYEE_NUMBER, Instant.now().plus(Duration.ofHours(1)))
+                .compressWith(CompressionCodecs.DEFLATE)
+                .signWith(hmacKey(GATEWAY_TEST_SECRET, SignatureAlgorithm.HS384), SignatureAlgorithm.HS384)
+                .compact();
+    }
+
+    /** 유효한 게이트웨이 토큰의 본문(payload) userId만 바꾸고 원래 서명을 그대로 붙인 토큰. */
+    public static String gatewayTamperedPayload() {
+        String[] parts = validGatewayToken().split("\\.");
+        long exp = Instant.now().plus(Duration.ofHours(1)).getEpochSecond();
+        String payload = "{\"iss\":\"" + GATEWAY_ISSUER + "\",\"userId\":\"999\",\"sub\":\"" + EMPLOYEE_NUMBER
+                + "\",\"exp\":" + exp + "}";
         return parts[0] + "." + base64Url(payload) + "." + parts[2];
     }
 

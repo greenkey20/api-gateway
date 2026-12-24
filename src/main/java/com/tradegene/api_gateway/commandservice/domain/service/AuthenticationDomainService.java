@@ -2,6 +2,7 @@ package com.tradegene.api_gateway.commandservice.domain.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
@@ -19,10 +20,11 @@ import java.util.regex.Pattern;
 
 /**
  * 발급처별 JWT 검증. 출처(TokenSourceCode)가 규칙을 정함: test_token = common, jwt_token = auth,
- * Bearer = 서명 확인 전에 토큰 헤더 alg만 읽어 HS512 → common·HS256 → auth (그 밖·읽기 실패 = 거절). 읽은 alg는 경로 선택에만 씀.
+ * Bearer = 서명 확인 전에 토큰 헤더 alg만 읽어 HS512 → common·HS256 → auth·HS384 → 게이트웨이 (그 밖·읽기 실패 = 거절). 읽은 alg는 경로 선택에만 씀.
  * - common (HS512): 클레임 sub = 사번·userId = 사용자 ID 문자열. exp 필수·iss 없음·sub·userId 모양을 이 클래스가 봄
  * - auth (HS256): 클레임 sub = 사용자 ID 문자열·iss. exp 필수·sub 모양을 이 클래스가 보고, iss = 기대 발급자는 authJwtParser가 봄.
  *   사번이 토큰에 없어 employeeNumber = null로 돌려줌 (사번 조회는 호출하는 쪽 몫)
+ * - 게이트웨이 (HS384): 클레임 모양은 common과 같고 iss가 있음. exp 필수·sub·userId 모양을 이 클래스가 보고, iss는 gatewayJwtParser가 봄
  * 서명·알고리즘 고정·zip 거절·만료(시각 오차 0)는 발급처별 JwtParser(JwtConfig)가 함.
  * 실패는 사유와 관계없이 DomainException(ERROR_1001) 하나로 끝냄 → 응답·예외 문구에 토큰·클레임·라이브러리 예외 문구를 넣지 않음.
  */
@@ -35,18 +37,23 @@ public class AuthenticationDomainService {
 
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
 
-    // Bearer 토큰 헤더(JSON) 읽기용. 설정을 바꾸지 않으므로 여러 스레드가 같이 써도 됨
-    private static final ObjectMapper HEADER_READER = new ObjectMapper();
+    // Bearer 토큰 헤더(JSON) 읽기용. 설정을 바꾸지 않으므로 여러 스레드가 같이 써도 됨.
+    // readerFor는 변환기를 만들 때 미리 준비함 → 첫 요청이 겹쳐도 이벤트 루프가 잠금을 기다리지 않음
+    private static final ObjectReader HEADER_READER = new ObjectMapper().readerFor(JsonNode.class);
 
     private final JwtParser commonJwtParser;
 
     private final JwtParser authJwtParser;
 
+    private final JwtParser gatewayJwtParser;
+
     // JwtParser 빈이 발급처마다 하나씩이라 이름으로 골라 받음. lombok @RequiredArgsConstructor는 @Qualifier를 생성자로 옮기지 않아 생성자를 직접 씀
     public AuthenticationDomainService(@Qualifier("commonJwtParser") JwtParser commonJwtParser,
-            @Qualifier("authJwtParser") JwtParser authJwtParser) {
+            @Qualifier("authJwtParser") JwtParser authJwtParser,
+            @Qualifier("gatewayJwtParser") JwtParser gatewayJwtParser) {
         this.commonJwtParser = commonJwtParser;
         this.authJwtParser = authJwtParser;
+        this.gatewayJwtParser = gatewayJwtParser;
     }
 
     public AuthenticationVerifyDomainServiceOutput verify(AuthenticationVerifyDomainServiceInput input) {
@@ -56,21 +63,28 @@ public class AuthenticationDomainService {
         _checkVerifyInput(input);
 
         /* =================================================================
-         * 3. 거래정합성 검증 (발급처 고르기, 서명·알고리즘·만료, 클레임)
+         * 3. 거래정합성 검증 (발급처 고르기, 서명·알고리즘·만료, 클레임) → 5. 출력값 조립
          * ================================================================= */
-        TokenSourceCode issuer = _resolveIssuer(input.getSource(), input.getToken());
-        boolean common = issuer == TokenSourceCode.COMMON;
-        Claims claims = _parseClaims(common ? commonJwtParser : authJwtParser, input.getToken());
-        if (common) {
-            _validCommonClaims(claims);
-        } else {
-            _validAuthClaims(claims);
-        }
-
-        /* =================================================================
-         * 5. 출력값 조립
-         * ================================================================= */
-        return common ? _setCommonVerifyDomainServiceOutput(claims) : _setAuthVerifyDomainServiceOutput(claims);
+        return switch (_resolveIssuer(input.getSource(), input.getToken())) {
+            case COMMON -> {
+                Claims claims = _parseClaims(commonJwtParser, input.getToken());
+                _validCommonClaims(claims);
+                yield _setCommonVerifyDomainServiceOutput(claims);
+            }
+            case AUTH -> {
+                Claims claims = _parseClaims(authJwtParser, input.getToken());
+                _validAuthClaims(claims);
+                yield _setAuthVerifyDomainServiceOutput(claims);
+            }
+            case GATEWAY -> {
+                Claims claims = _parseClaims(gatewayJwtParser, input.getToken());
+                _validGatewayClaims(claims);
+                // 클레임 모양이 common과 같음 (sub = 사번, userId)
+                yield _setCommonVerifyDomainServiceOutput(claims);
+            }
+            // 발급처를 고른 뒤에는 나올 수 없는 값
+            case BEARER -> throw new DomainException(ErrorInfo.ERROR_1001);
+        };
     }
 
     // 토큰이 없거나 비어 있거나 출처가 없으면 인증 실패 (필수 누락 0001이 아니라 인증 실패 1001로 통일)
@@ -80,22 +94,26 @@ public class AuthenticationDomainService {
         }
     }
 
-    // 출처 → 발급처 (COMMON·AUTH). Bearer는 토큰 헤더 alg로 고름
+    // 출처 → 발급처 (COMMON·AUTH·GATEWAY). Bearer는 토큰 헤더 alg로 고름
     private TokenSourceCode _resolveIssuer(TokenSourceCode source, String token) {
         return switch (source) {
             case COMMON -> TokenSourceCode.COMMON;
             case AUTH -> TokenSourceCode.AUTH;
+            case GATEWAY -> TokenSourceCode.GATEWAY;
             case BEARER -> _resolveBearerIssuer(_readHeaderAlgorithm(token));
         };
     }
 
-    // HS512 → common, HS256 → auth, 그 밖(none·HS384·RS256 등) → 1001
+    // HS512 → common, HS256 → auth, HS384 → 게이트웨이, 그 밖(none·RS256 등) → 1001
     private TokenSourceCode _resolveBearerIssuer(String algorithm) {
         if (SignatureAlgorithm.HS512.getValue().equals(algorithm)) {
             return TokenSourceCode.COMMON;
         }
         if (SignatureAlgorithm.HS256.getValue().equals(algorithm)) {
             return TokenSourceCode.AUTH;
+        }
+        if (SignatureAlgorithm.HS384.getValue().equals(algorithm)) {
+            return TokenSourceCode.GATEWAY;
         }
         throw new DomainException(ErrorInfo.ERROR_1001);
     }
@@ -139,6 +157,20 @@ public class AuthenticationDomainService {
         if (claims.containsKey(Claims.ISSUER)) {
             throw new DomainException(ErrorInfo.ERROR_1001);
         }
+        _validEmployeeClaims(claims);
+    }
+
+    // iss = 게이트웨이는 gatewayJwtParser(requireIssuer)가 이미 봄
+    private void _validGatewayClaims(Claims claims) {
+        // exp 필수: jjwt 0.11.5는 exp가 없으면 만료 검사를 건너뛰고 통과시킴
+        if (claims.get(Claims.EXPIRATION) == null) {
+            throw new DomainException(ErrorInfo.ERROR_1001);
+        }
+        _validEmployeeClaims(claims);
+    }
+
+    // sub = 사번, userId = 사용자 ID (common·게이트웨이 공통)
+    private void _validEmployeeClaims(Claims claims) {
         if (!_isValidSubject(claims.get(Claims.SUBJECT))) {
             throw new DomainException(ErrorInfo.ERROR_1001);
         }

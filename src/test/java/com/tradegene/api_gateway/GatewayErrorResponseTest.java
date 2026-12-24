@@ -3,6 +3,10 @@ package com.tradegene.api_gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
@@ -11,6 +15,8 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
@@ -31,6 +37,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 
+import io.netty.channel.ConnectTimeoutException;
 import reactor.core.publisher.Mono;
 
 /**
@@ -45,6 +52,9 @@ class GatewayErrorResponseTest {
     private static final String EXCEPTION_TEXT = "내부-예외-문구";
 
     private static final String FRAMEWORK_REASON = "framework-reason-text";
+
+    // 연결 실패 예외 문구에 들어가는 내부 주소 (응답에 나오면 안 됨)
+    private static final String INTERNAL_ADDRESS = "internal-service.test/192.0.2.10:8000";
 
     private static final String MISSING_FIELD = "사용자 ID";
 
@@ -69,7 +79,21 @@ class GatewayErrorResponseTest {
                     .andRoute(RequestPredicates.POST("/test-error/json-body"),
                             request -> request.bodyToMono(Map.class).flatMap(body -> ServerResponse.ok().build()))
                     .andRoute(RequestPredicates.GET("/test-error/server-status"),
-                            request -> Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, FRAMEWORK_REASON)));
+                            request -> Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, FRAMEWORK_REASON)))
+                    .andRoute(RequestPredicates.GET("/test-error/connect-refused"),
+                            request -> Mono.error(new ConnectException("Connection refused: " + INTERNAL_ADDRESS)))
+                    .andRoute(RequestPredicates.GET("/test-error/connect-timeout"),
+                            request -> Mono.error(new ConnectTimeoutException("connection timed out: " + INTERNAL_ADDRESS)))
+                    .andRoute(RequestPredicates.GET("/test-error/no-route"),
+                            request -> Mono.error(new NoRouteToHostException("No route to host: " + INTERNAL_ADDRESS)))
+                    .andRoute(RequestPredicates.GET("/test-error/connection-reset"),
+                            request -> Mono.error(new SocketException("Connection reset")))
+                    .andRoute(RequestPredicates.GET("/test-error/unknown-host"),
+                            request -> Mono.error(new UnknownHostException(INTERNAL_ADDRESS)))
+                    .andRoute(RequestPredicates.GET("/test-error/gateway-timeout"),
+                            request -> Mono.error(new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, INTERNAL_ADDRESS)))
+                    .andRoute(RequestPredicates.GET("/test-error/wrapped-connect"),
+                            request -> Mono.error(new IllegalStateException(EXCEPTION_TEXT, new ConnectException(INTERNAL_ADDRESS))));
         }
     }
 
@@ -196,6 +220,35 @@ class GatewayErrorResponseTest {
         assertThat(content.path("errorCode").asText()).isEqualTo("9999");
         assertThat(content.path("extraMessage").asText())
                 .isEqualTo(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, FRAMEWORK_REASON).getMessage());
+    }
+
+    @ParameterizedTest(name = "{0} → {1}·{2}")
+    @DisplayName("연결 실패·이름 풀이 실패는 503·1005, 504 상태 예외는 504·1006이고 extraMessage는 고정 문구라 내부 주소가 나오지 않음")
+    @CsvSource({
+            "/test-error/connect-refused, 503, 1005",
+            "/test-error/connect-timeout, 503, 1005",
+            "/test-error/no-route, 503, 1005",
+            "/test-error/unknown-host, 503, 1005",
+            "/test-error/gateway-timeout, 504, 1006"})
+    void 연결_실패와_시간_초과(String path, int status, String errorCode) throws Exception {
+        JsonNode root = exchangeJson(path, status);
+
+        JsonNode content = root.path("content");
+        assertThat(content.path("errorCode").asText()).isEqualTo(errorCode);
+        assertThat(content.path("extraMessage").asText()).isEqualTo(ErrorInfo.valueOfCode(errorCode).getMessage());
+        assertThat(root.toString()).doesNotContain(INTERNAL_ADDRESS).doesNotContain("192.0.2.10");
+    }
+
+    @Test
+    @DisplayName("연결된 뒤 끊김(Connection reset)은 연결 실패로 보지 않고 500·9999 (처리 여부를 알 수 없음)")
+    void 연결된_뒤_끊김은_9999() throws Exception {
+        assertThat(exchangeJson("/test-error/connection-reset", 500).path("content").path("errorCode").asText()).isEqualTo("9999");
+    }
+
+    @Test
+    @DisplayName("다른 예외 안에 든 연결 실패는 연결 실패로 보지 않고 500·9999 (원인 사슬을 뒤지지 않음)")
+    void 안에_든_연결_실패는_9999() throws Exception {
+        assertThat(exchangeJson("/test-error/wrapped-connect", 500).path("content").path("errorCode").asText()).isEqualTo("9999");
     }
 
     @Test

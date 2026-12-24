@@ -28,7 +28,7 @@ import java.util.Set;
  *    (아니면 거절, 쿠키로 내려가지 않음, 발급처는 검증 쪽이 토큰 헤더 alg로 고름). 없으면 test_token(common)·jwt_token(auth) 쿠키 중
  *    하나만, 그것도 1개만 있을 때 그 발급처 토큰으로 씀.
  *    test_token·jwt_token 함께, 같은 이름 쿠키·Authorization 중복, 이름 모를 쿠키만, 아무것도 없음 → 거절
- * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256)
+ * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256·게이트웨이 HS384)
  * 3. 사번 없이 통과한 신원(auth 토큰)은 거절 (사번 조회 전, 아래 _validIdentity)
  * 4. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
  *    Authorization과 test_token·jwt_token 쿠키를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
@@ -38,7 +38,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
-    // ReservedPathFilter(HIGHEST_PRECEDENCE) 뒤. +1은 BlockHoundDetectionTest 테스트 필터, +20·+30은 P4 권한·사용량 제한 자리 (ADR-028)
+    // ReservedPathFilter(HIGHEST_PRECEDENCE) 뒤. +1은 BlockHoundDetectionTest 테스트 필터, +5는 RouteDeadlineFilter, +20·+30은 P4 권한·사용량 제한 자리 (ADR-028)
     private static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
 
     private static final String BEARER_PREFIX = "Bearer ";

@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -17,6 +18,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
+
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
 
 /**
  * 게이트웨이 전역 예외 처리: 게이트웨이가 직접 만드는 오류를 기존 MSA 공통 응답 형식(ApiResponse)의 오류 응답으로 바꿈
@@ -28,7 +33,10 @@ import reactor.core.publisher.Mono;
  * - 404 ResponseStatusException(매칭되는 경로 없음) → DomainException(1003)과 같음
  * - 그 밖 4xx ResponseStatusException(405·406·415·400 등) → DomainException(1009)과 같고 상태는 원래 4xx, WARN 1줄 (스택 없음).
  *   프레임워크 사유 문구는 응답에 넣지 않음
- * - 5xx ResponseStatusException과 그 밖 예외 → 500·9999, extraMessage = 예외 문구 ex.getMessage() (starter RestErrorHandler.exception과 같음), ERROR 로그 (예외 포함)
+ * - 하위 서비스 연결 실패(ConnectException, 연결 시간 초과 포함. NoRouteToHostException)·이름 풀이 실패(UnknownHostException) → 1005, 504 ResponseStatusException → 1006.
+ *   extraMessage는 고정 문구만 (예외 문구에 내부 주소가 있음). 예외 자체의 종류만 보고 원인 사슬은 뒤지지 않음
+ *   → 요청을 보낸 뒤 연결이 끊긴 경우는 9999 (처리 여부를 알 수 없음)
+ * - 그 밖 5xx ResponseStatusException과 그 밖 예외 → 500·9999, extraMessage = 예외 문구 ex.getMessage() (starter RestErrorHandler.exception과 같음), ERROR 로그 (예외 포함)
  * 하위 서비스가 돌려준 응답은 예외가 아니므로 여기를 거치지 않고 그대로 전달됨.
  */
 @Slf4j
@@ -71,9 +79,27 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
             return domainException(response, new DomainException(ErrorInfo.ERROR_1009), originalStatus);
         }
 
+        ErrorInfo downstreamError = downstreamError(ex);
+        if (downstreamError != null) {
+            log.error("대상 서비스 호출 실패 method={} path={} errorCode={}",
+                    request.getMethod(), request.getPath().value(), downstreamError.getCode(), ex);
+            return domainException(response, new DomainException(downstreamError), downstreamError.getHttpStatus().value());
+        }
+
         // 요청 본문·헤더 값(토큰 포함)은 기록하지 않고 메서드·경로만 남김
         log.error("게이트웨이 내부 오류 method={} path={}", request.getMethod(), request.getPath().value(), ex);
         return exception(response, ex);
+    }
+
+    /** 하위 서비스에 연결하지 못했거나 응답 시간이 지난 예외의 오류 코드. 아니면 null. */
+    private ErrorInfo downstreamError(Throwable ex) {
+        if (ex instanceof ConnectException || ex instanceof NoRouteToHostException || ex instanceof UnknownHostException) {
+            return ErrorInfo.ERROR_1005;
+        }
+        if (ex instanceof ResponseStatusException rse && rse.getStatusCode().value() == HttpStatus.GATEWAY_TIMEOUT.value()) {
+            return ErrorInfo.ERROR_1006;
+        }
+        return null;
     }
 
     private Mono<Void> domainException(ServerHttpResponse response, DomainException ex, int status) {
@@ -105,6 +131,9 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
             return Mono.error(e);
         }
 
+        // 하위 응답 헤더만 받고 실패하면 하위의 본문 관련 헤더(Content-Encoding 등)가 이미 들어 있을 수 있음 → 오류 본문과 맞지 않으므로 지움
+        response.getHeaders().clearContentHeaders();
+        response.getHeaders().remove(HttpHeaders.TRANSFER_ENCODING);
         response.setStatusCode(HttpStatusCode.valueOf(status));
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         response.getHeaders().setContentLength(body.length);

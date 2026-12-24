@@ -77,4 +77,4 @@
 | 추적 ID 형식 무검증·응답 미반환 | AVOID | 게이트웨이가 UUID 생성·덮어쓰기·응답 헤더 반환 [제안] |
 | ThreadLocal·MDC 전파 | AVOID | WebFlux에 맞지 않음 → Reactor context-propagation 등 새로 [제안] |
 | CORS 정책 | REUSE | 같은 정책을 전역 `CorsWebFilter`로, 하위 응답의 Allow-Origin·Allow-Credentials 중복 제거 (결정됨, ADR-016). VERIFIED-RUN 중복 제거 없이는 하위 응답에서 두 헤더가 각 2개 (`CorsTest`, 12/16). VERIFIED-SRC SCG `NettyRoutingFilter`는 하위 헤더를 게이트웨이 헤더 뒤에 `addAll` |
-| `X-Forwarded-Prefix` 처리 | ADAPT | WebFlux = `server.forward-headers-strategy=framework` (매칭엔진 선례, admin-ui.md) |
+| `X-Forwarded-Prefix` 처리 | ADAPT | WebFlux = `server.forward-headers-strategy=framework` (매칭엔진 선례, admin-ui.md). 지금은 `none` (ADR-033): 쿠버네티스에서 Spring Boot 기본값이 외부 `X-Forwarded-*`를 믿음. 관리 화면(P4)에서 다시 맞춤 |

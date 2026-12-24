@@ -8,5 +8,6 @@ public enum TokenSourceCode {
 
     COMMON,     // test_token 쿠키 → common 규칙 (HS512)
     AUTH,       // jwt_token 쿠키 → auth 규칙 (HS256·iss)
-    BEARER      // Authorization Bearer → 토큰 헤더 alg로 common·auth 규칙 중 하나를 고름
+    GATEWAY,    // 게이트웨이가 발행한 토큰 → 게이트웨이 규칙 (HS384·iss). 쿠키로는 받지 않고 Bearer에서만 고름
+    BEARER      // Authorization Bearer → 토큰 헤더 alg로 common·auth·게이트웨이 규칙 중 하나를 고름
 }

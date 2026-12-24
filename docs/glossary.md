@@ -37,8 +37,8 @@
 | RBAC | 역할(role)에 권한을 주고 사용자는 역할로 권한을 받는 방식 | API 권한을 기존 역할로 지정 | P1 | — | — |
 | ABAC | 사용자·대상·환경 속성 조합으로 권한을 정하는 방식 | 쓰지 않음 (비교 대상) | P2 | — | — |
 | JWE (JSON Web Encryption) | 내용까지 암호화한 토큰. 키가 있어야 읽을 수 있음. 서명만 한 것은 JWS | 웹 세션 쿠키가 JWE. common, auth, 게이트웨이 토큰은 JWS | P1 | `docs/learning/jwt.md` | RFC 7516 |
-| `jti` (JWT ID) | 토큰마다 다른 고유 번호 | 게이트웨이 토큰에 넣음(P3-6 예정). 토큰을 하나씩 취소하는 기능을 만들 때 씀 (L-2) | P2 | `docs/learning/jwt.md` | RFC 7519 4.1.7 |
-| 게이트웨이 토큰 | 게이트웨이가 발행하는 JWT | Python SDK가 로그인하면 받는 10시간 토큰, HS384 (P3-6 예정, ADR-033) | P0 | `docs/learning/jwt.md` | — |
+| `jti` (JWT ID) | 토큰마다 다른 고유 번호 | 게이트웨이 토큰에 넣음. 토큰을 하나씩 취소하는 기능을 만들 때 씀 (L-2) | P2 | `docs/learning/jwt.md` | RFC 7519 4.1.7 |
+| 게이트웨이 토큰 | 게이트웨이가 발행하는 JWT | Python SDK가 로그인하면 받는 10시간 토큰, HS384 (ADR-033) | P0 | `docs/learning/jwt.md` | — |
 | NextAuth | Next.js용 로그인 라이브러리. 로그인에 성공하면 암호화한 세션 쿠키를 만듦 | `tradegene-desktop/web`이 씀. 세션 쿠키로 화면 사용자를 확인할 예정 (P3-7) | P1 | — | next-auth 4.24.14 |
 | API 키 | 프로그램마다 나눠 주는 긴 비밀 문자열 | 외부 연동 인증 후보. 운영 적용 때 다시 검토 (L-4) | P2 | — | — |
 | mTLS | 서버와 클라이언트가 서로 인증서를 확인하는 방식 | 외부 연동 인증 후보. 운영 적용 때 다시 검토 (L-4) | P2 | — | RFC 8705 |
@@ -71,7 +71,8 @@
 | Rate Limiting (사용량 제한) | 일정 시간 동안 허용하는 요청 수를 제한하는 것 | API별 한도, 인스턴스 사이 카운터는 Redis로 공유 | P0 | — | — |
 | Token Bucket | 일정 속도로 토큰을 채우고 요청마다 토큰을 써서 제한하는 알고리즘. 순간 몰림을 버킷 크기만큼 허용 | Redis 기반 사용량 제한의 알고리즘 후보 | P0 | — | — |
 | Atomicity·Lua Script (Redis) | 여러 명령을 한 번에 실행해 중간에 다른 요청이 끼지 않게 하는 것. Redis는 Lua 스크립트를 원자적으로 실행 | 여러 인스턴스가 같은 카운터를 동시에 고칠 때 정확성 | P0 | — | Redis 문서 |
-| Timeout | 정한 시간 안에 응답이 없으면 기다리기를 그만두는 것 | 모든 하위 호출·사용자 조회에 필수 | P1 | — | — |
+| Timeout | 정한 시간 안에 응답이 없으면 기다리기를 그만두는 것 | 모든 하위 호출·사용자 조회에 필수. 라우트는 전체 130초 (`RouteDeadlineFilter`, ADR-034) | P1 | — | — |
+| 자동 재전송 (retry) | HTTP 클라이언트가 연결이 끊긴 요청을 스스로 한 번 더 보내는 것 | 라우트용과 common용 클라이언트에서 끔 (`disableRetry(true)`, ADR-032) | P1 | — | reactor-netty 문서 |
 | Circuit Breaker (서킷 브레이커) | 하위 서비스 실패가 기준을 넘으면 잠시 호출을 멈추고 바로 실패 응답하는 장치 (CLOSED·OPEN·HALF_OPEN) | API별 장애 격리 정책 | P1 | — | Resilience4j 문서 |
 | Bulkhead | 자원(스레드·연결)을 구역별로 나눠 한 구역의 고장이 다른 구역으로 번지지 않게 하는 것 | 비교 대상 (WebFlux는 스레드 풀 고갈 위험이 작음, ADR-001) | P1 | — | — |
 | 관찰 모드 | 규칙을 적용하지 않고 세기·기록만 하는 단계 | 사용량 제한 기준값 근거 수집, 운영 단계 전환 | P1 | — | — |
@@ -82,7 +83,7 @@
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
 | Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트, 미등록 경로 차단 | P1 | — | — |
-| Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 지금은 테스트에서만 `@DynamicPropertySource`로 둠, src/main 설정에는 없음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
+| Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 개발 서버 설정(`application-dev.properties`)에 서비스 라우트 28개 (ADR-032). 기본 설정에는 없고, 테스트는 `@DynamicPropertySource`로 넣음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
 | Route·Predicate | 라우트 = "이 주소로 온 요청은 저 서비스로 보낸다"는 규칙 한 건, Predicate = 요청이 그 라우트에 맞는지 판정하는 조건 (예 `Path=`) | 예약 경로 판정은 `Path=` 술어와 같은 경로 값(`valueToMatch`)으로 함 (ADR-024). 서비스마다 라우트 1건 (ADR-032) | P1 | `docs/learning/api-gateway.md` | Spring Cloud Gateway 문서 |
 | GlobalFilter | 라우트가 매칭된 모든 요청에 적용되는 Spring Cloud Gateway 필터 | `ReservedPathFilter` (가장 먼저 실행) | P1 | — | Spring Cloud Gateway 문서 |
 | 예약 경로 (Reserved Path) | 게이트웨이 자신이 처리하고 하위로 넘기지 않는 경로 앞부분 | `/admin`·`/api`·`/metrics` (ADR-008), 전달 차단 = ADR-024 | P1 | — | — |

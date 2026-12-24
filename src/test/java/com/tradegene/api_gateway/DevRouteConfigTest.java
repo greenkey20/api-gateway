@@ -1,0 +1,74 @@
+package com.tradegene.api_gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * application-dev.properties의 라우트 설정 확인: 서비스 28개가 빠짐·중복 없이 /app/<서비스>/** → http://<서비스>:8000 (앞 두 칸 제거).
+ * 이 파일에는 서명 키가 있음 → 라우트 키가 아닌 설정은 읽는 순간 버려 변수·실패 문구에 남지 않게 함.
+ * Git 사본에는 파일이 없으므로 그때는 건너뜀.
+ */
+class DevRouteConfigTest {
+
+    private static final String ROUTE_PREFIX = "spring.cloud.gateway.server.webflux.routes[";
+
+    private static final List<String> SERVICES = List.of(
+            "bond-order", "bond-market-making-order", "bond-execution-result-query", "bond-algorithm", "bond-algorithm-query",
+            "batch-scheduler", "algorithm-simulator", "common", "common-query", "data-management", "data-management-query",
+            "market-indicator-management", "market-indicator-management-query", "risk-management", "risk-management-query",
+            "portfolio", "portfolio-query", "rule", "rule-query", "kill-switch-order", "kill-switch-order-query",
+            "krx-bond-interface", "krx-bond-interface-query", "fix-engine-interface", "fix-engine-interface-query",
+            "legacy-interface", "derivative-order", "derivative-execution-result-query");
+
+    /** 라우트 키만 담는 Properties. */
+    private static final class RouteOnlyProperties extends Properties {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public synchronized Object put(Object key, Object value) {
+            return String.valueOf(key).startsWith(ROUTE_PREFIX) ? super.put(key, value) : null;
+        }
+    }
+
+    @Test
+    @DisplayName("dev 라우트는 서비스 28개이고 id·경로가 겹치지 않으며 주소·StripPrefix=2가 정한 모양과 같음")
+    void dev_라우트_28개() throws IOException {
+        InputStream in = getClass().getResourceAsStream("/application-dev.properties");
+        assumeTrue(in != null, "application-dev.properties 없음 (Git 사본)");
+        Properties routes = new RouteOnlyProperties();
+        try (in) {
+            routes.load(in);
+        }
+
+        Map<String, String> expected = new TreeMap<>();
+        Map<String, String> actual = new TreeMap<>();
+        routes.stringPropertyNames().forEach(key -> {
+            // 번호는 순서일 뿐이므로 같은 번호의 id로 바꿔 비교함
+            int end = key.indexOf(']');
+            String id = routes.getProperty(key.substring(0, end + 1) + ".id");
+            // id가 겹치면 같은 키가 두 번 나옴
+            String previous = actual.put(id + key.substring(end + 1), routes.getProperty(key));
+            assertThat(previous).as("겹치는 라우트 id %s", id).isNull();
+        });
+        SERVICES.forEach(service -> {
+            expected.put(service + ".id", service);
+            expected.put(service + ".predicates[0]", "Path=/app/" + service + "/**");
+            expected.put(service + ".filters[0]", "StripPrefix=2");
+            expected.put(service + ".uri", "http://" + service + ":8000");
+        });
+
+        assertThat(SERVICES).hasSize(28).doesNotHaveDuplicates();
+        assertThat(actual).isEqualTo(expected);
+    }
+}
