@@ -28,7 +28,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * 전역 예외 처리기 로그 테스트 (ADR-022): 4xx 업무 거절 = WARN 1줄(스택 없음), 5xx = ERROR + 스택,
- * 프레임워크 4xx = WARN 1줄, 경로 없음(404) = 로그 없음, 토큰·쿠키 값은 로그에 남지 않음.
+ * 프레임워크 4xx = WARN 1줄, 경로 없음(404) = 처리기 로그 없음(접근 로그만), 토큰·쿠키 값은 로그에 남지 않음.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -116,11 +116,12 @@ class GatewayErrorLogTest {
     }
 
     @Test
-    @DisplayName("경로 없음(404)은 로그를 남기지 않음")
-    void 경로_없음_로그_없음(CapturedOutput output) {
+    @DisplayName("경로 없음(404)은 처리기 로그를 남기지 않음 (접근 로그 줄은 제외하고 봄)")
+    void 경로_없음_처리기_로그_없음(CapturedOutput output) {
         webTestClient.get().uri("/test-log/no-such-path").exchange().expectStatus().isNotFound();
 
-        assertThat(linesWith(output, "/test-log/no-such-path")).isEmpty();
+        assertThat(linesWith(output, "/test-log/no-such-path"))
+                .filteredOn(line -> !line.contains("] access method=")).isEmpty();
     }
 
     @Test

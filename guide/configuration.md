@@ -27,7 +27,7 @@
 | `SPRING_PROFILES_ACTIVE` | 설정 파일 선택 (`dev`·`test`·`prod`) | `application.properties`만 씀 | Spring Boot 기본 동작 |
 | `LOG_LEVEL` | 루트 로그 레벨 | `INFO` | `logback-spring.xml` `root level="${LOG_LEVEL:-INFO}"` |
 
-- 개발 서버 배포 템플릿은 `LOG_LEVEL=ERROR`를 넣습니다 (기존 MSA와 같음) → 서버에서는 WARN 이하가 보이지 않습니다. 4xx 거절은 접근 로그(작성 예정)로 봅니다.
+- 개발 서버 배포 템플릿은 `LOG_LEVEL=ERROR`를 넣습니다 (기존 MSA와 같음) → 서버에서는 WARN 이하가 보이지 않습니다. 4xx 거절은 접근 로그로 봅니다. 접근 로그는 `LOG_LEVEL`과 상관없이 나옵니다 (`logback-spring.xml`의 `access-log`를 INFO로 고정).
 
 ### 2-2. 배포 템플릿이 넣지만 아직 읽지 않는 값
 

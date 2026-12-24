@@ -42,9 +42,9 @@
 | 항목 | 판정 | 이유 |
 |---|---|---|
 | 로그 한 줄 형식 | REUSE | Loki 검색 방식 유지. 게이트웨이 `logback-spring.xml` = CONSOLE 1개(같은 패턴, 파일 없음), root `${LOG_LEVEL:-INFO}` (P2-2, VERIFIED-RUN `LogFormatTest` 12/16) |
-| logger별 환경 변수 레벨 | REUSE | 접근 로그 전용 logger만 INFO로 (예 `ACCESS_LOG_LEVEL`) [제안] |
+| logger별 환경 변수 레벨 | REUSE | 접근 로그 전용 logger `access-log`는 환경 변수 없이 INFO로 고정 (P3-5, VERIFIED-RUN `AccessLogTest`) |
 | 지표 경로·노출·태그 | REUSE | 기존 Grafana·수집 설정 그대로 |
 | 인자·결과 전체 로그 | AVOID | 게이트웨이는 본문·토큰 기록 금지 |
 | 매칭엔진의 `restart` 엔드포인트 무제한 노출 | AVOID | 게이트웨이는 `prometheus,health`만 노출 [제안] |
-| WebFlux traceId 채우기 | INVESTIGATE | 선례 없음. P2-2는 `%X{traceId}` 칸만 둠 (MDC 값은 비어 있음), 채우는 방식은 P3-5 [제안] |
+| WebFlux traceId 채우기 | ADAPT | 선례 없음. 게이트웨이 코드가 로그를 남기는 순간에만 `MDC.putCloseable`로 넣고 바로 뺌 (P3-5, VERIFIED-RUN `AccessLogTest`). 프레임워크 로그의 칸은 비어 있음 |
 | 실행 중 레벨 변경 API | INVESTIGATE | 필요 여부 미정, 노출 시 관리 경로 보호 필요 |

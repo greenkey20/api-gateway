@@ -102,7 +102,11 @@
 
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
-| 추적 ID (`trace_id`) | 요청 하나를 여러 서비스 로그에서 이어 찾기 위한 번호 | 게이트웨이가 UUID 1개를 만들어 하위 요청·응답 헤더에 넣음 | P1 | — | — |
+| 추적 ID (`trace_id`) | 요청 하나를 여러 서비스 로그에서 이어 찾기 위한 번호 | 게이트웨이가 UUID 1개를 만들어 하위 요청·응답 헤더에 넣음 | P1 | `docs/learning/trace-access-log.md` | — |
+| 접근 로그 (Access Log) | 요청마다 누가, 무엇을, 언제 불렀고 어떻게 끝났는지 남기는 기록 | 요청 1건 = 1줄, 표준 출력 → Loki (ADR-006, ADR-022) | P1 | `docs/learning/trace-access-log.md` | — |
+| MDC (Mapped Diagnostic Context) | 로그 한 줄에 함께 찍을 값을 스레드에 묶어 두는 저장소 | 로그의 `[traceId]` 칸. 스레드가 바뀌는 WebFlux에서는 로그를 남기는 순간에만 넣고 바로 뺌 | P1 | `docs/learning/trace-access-log.md` | SLF4J `MDC` API 문서 |
+| Reactor Context | 스레드가 아니라 비동기 처리 흐름에 값을 묶어 두는 저장소 | 추적 ID를 common 호출까지 넘김 (`contextWrite`, `deferContextual`) | P1 | `docs/learning/trace-access-log.md` | Reactor 참고 문서 "Context" |
+| `beforeCommit` | 응답 상태와 헤더를 보내기 직전에 실행할 일을 등록하는 Spring WebFlux 메서드 | 응답 헤더 `trace_id`를 1개로 맞추고, 오류 응답의 상태가 정해진 뒤 접근 로그를 남김 | P2 | `docs/learning/trace-access-log.md` | Spring `ReactiveHttpOutputMessage` API 문서 |
 | W3C Trace Context | 분산 추적 문맥을 HTTP 헤더(`traceparent`)로 전파하는 표준 | 쓰지 않음 (기존 시스템이 `trace_id` 헤더 사용). 비교 대상 | P1 | — | W3C Trace Context |
 | Micrometer | JVM 애플리케이션 지표 수집 API | 경로별 요청 수·지연 지표 | P1 | — | — |
 | Prometheus | 지표를 주기적으로 긁어 가는(scrape) 시계열 DB | 파드 어노테이션으로 수집 대상 등록 | P1 | — | — |

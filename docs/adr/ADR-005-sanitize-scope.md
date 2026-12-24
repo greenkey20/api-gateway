@@ -67,7 +67,7 @@
 |---|---|---|---|
 | AUTH-009 | 외부 `user_id`·`employee_number` 헤더 | 지우고 검증 값으로 채움 | 통과 (로컬 12/22, #10 P3-1로 옮겨 확인: 대소문자 변형·중복 포함 `CommonJwtAuthenticationTest` AUTH-009) |
 | AUTH-019 | `entity_id`·`portfolio_id` | 그대로 전달 | 통과 (로컬 12/22, #10 P3-1 `CommonJwtAuthenticationTest` AUTH-019) |
-| TRACE-001 | 외부 `trace_id` | 게이트웨이 UUID로 덮어씀 | 미확인 (#14) |
+| TRACE-001 | 외부 `trace_id` | 게이트웨이 UUID로 덮어씀 | 통과 (로컬 12/24, 대소문자 변형과 중복 포함 `TraceIdTest`) |
 
 - 신원 헤더 위조 테스트는 공용 개발 서버에서 하지 않음 (로컬 테스트만)
 

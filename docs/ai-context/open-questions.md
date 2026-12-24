@@ -12,7 +12,7 @@
 | Q8 | (해결 2026-12-14) DB 접근 방식 = R2DBC (ADR-002 채택). 하위 미결 U2~U12는 ADR-002 4절 | — | — | persistence.md |
 | Q9 | R2DBC에서 `tagw` 스키마를 지정할 위치와 DB 계정·권한 | DDL 초안·실행·런타임 조회 | 스키마명 `tagw`는 독립 모듈용으로 결정(2026-12-14 사용자 결정). `tagw`는 DB `search_path`에 없음: SQL 스키마 접두어 또는 R2DBC 설정 중 지정 위치와 DB 권한을 사용자·DB 담당 확인 | persistence.md, ADR-002 U10 |
 | Q10 | (해결 2026-12-14) 개발 서버 배포 차트 → 인프라에 위임 (차트 선택·작성·설치 = 인프라, ADR-009 기각). 배포 부탁 때 "기존 MSA와 같은 namespace" 한 마디 덧붙임 (`http://<서비스명>:8000` 호출 전제) | — | — | repository-overview.md, ADR-009 |
-| Q11 | WebFlux에서 traceId를 로그에 채우는 방식 | 추적 ID 검증 시나리오 | 1주차 골격 테스트 | monitoring.md |
+| Q11 | (해결 2026-12-24) WebFlux에서 traceId를 로그에 채우는 방식 → 로그를 남기는 순간에만 MDC에 넣음 (P3-5) | — | — | monitoring.md |
 | Q12 | (해결 2026-12-11) `algorithm_matching_engine`의 `management.*` 설정 위치 → `application.properties` 10~14 | — | — | monitoring.md |
 | Q13 | `common_query`가 `common-query` Feign 키를 가진 이유 | 의존 구조 이해 (게이트웨이 영향 작음) | 소스 확인 | repository-overview.md |
 | Q14 | (해결 2026-12-14) Redis 장애 동작 결정: 사용자 조회 캐시는 Redis 미사용(ADR-012), 사용량 제한 1/8까지 통과(ADR-013), 정책 동기화는 주기적 재적재로 계속(ADR-013 4절). 조사 결과 저장소에 Redis 장애 처리 관례 없음(참고 모듈은 예외 전파·타임아웃 미설정). 남음: Redis 명령 타임아웃 값(P4-6·P4-7), reactive 구독 재연결 동작(라이브러리 미확인), 공용 Redis 여부 | 게이트웨이 Redis 장애 처리 | — | redis.md |
