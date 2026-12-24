@@ -18,7 +18,7 @@
 | 5 | JWT 검증 → 신원 헤더 교체 | common, auth, 게이트웨이 토큰과 화면의 웹 세션 쿠키 검증 구현됨 (ADR-028, ADR-030, ADR-033, ADR-035, [authentication.md](authentication.md)). auth 토큰은 사번 조회가 없어 아직 401 |
 | 6 | API 권한·정책 확인 | 미구현 (P4) |
 | 7 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 구현됨. 개발 서버 설정에 서비스 라우트가 있음 (ADR-032, 목록 = [configuration.md](configuration.md) 5절, 개발 서버에서 연결을 확인한 범위 = [runbook.md](runbook.md) 3절) |
-| 8 | 접근 로그 1줄 | 구현됨 (3-4절) |
+| 8 | 접근 로그 1줄, 요청 전체 시간 지표 | 구현됨 (3-4절) |
 
 - SDK 로그인(`POST /api/user/login`)은 라우트가 아니라 게이트웨이의 컨트롤러가 처리합니다 → 3~7을 거치지 않습니다. 게이트웨이가 common에 로그인을 대신 요청하고, common 토큰을 확인한 뒤 자기 토큰을 발행합니다 ([authentication.md](authentication.md) 5절).
 - 어느 단계에서든 예외가 나면 전역 예외 처리(`ErrorWebExceptionHandler`)가 아래 3-2절 형식으로 응답합니다.
@@ -48,7 +48,7 @@
 | 전체 시간 초과 | 504 + `1006`, `extraMessage` = 고정 문구. 응답을 이미 보내기 시작했으면 연결을 끊음 | ERROR + 스택. 응답을 보내기 시작한 뒤면 접근 로그(`end=aborted`)만 |
 | 5xx·그 밖 예외 | 500 + `9999`, `extraMessage` = 예외 원문 (기존 MSA와 같음) | ERROR + 스택 |
 
-- `LOG_LEVEL`이 `ERROR`이면 WARN 줄은 보이지 않습니다 → 4xx 거절은 접근 로그(3-4절, 항상 출력)로 봅니다. ERROR 로그에는 고장만 남깁니다 (ADR-022). 예외: 클라이언트가 로그인 본문을 보내다 끊으면 ERROR가 남습니다 ([runbook.md](runbook.md) 5-1절).
+- `LOG_LEVEL`이 `ERROR`이면 WARN 줄은 보이지 않습니다 → 4xx 거절은 접근 로그(3-4절, 항상 출력)로 봅니다. ERROR 로그에는 고장만 남깁니다 (ADR-022). 클라이언트가 로그인 본문을 보내다 끊은 것은 고장이 아니므로 WARN 한 줄만 남깁니다. 연결을 강제로 끊은 경우는 예외가 있습니다 ([runbook.md](runbook.md) 5-1절).
 - 로그에는 토큰·쿠키·요청 본문을 남기지 않습니다.
 
 ### 3-3. 로그 한 줄
@@ -83,6 +83,8 @@
 - 헬스 체크와 지표 수집(`/metrics`)은 성공(2xx)이면 남기지 않고 실패만 남깁니다.
 - 경로 인코딩이 깨진 요청(예: `/%zz`)은 필터까지 오지 않아 추적 ID와 접근 로그가 없습니다.
 - 로그인 응답을 받던 중 클라이언트가 끊으면 `complete`로 남을 수 있습니다.
+- 접근 로그를 남길 때 같은 값으로 지표 `api-gateway.requests`도 기록합니다 (`route`, `status`, `errorCode`, `end`). 경로, 사용자, 추적 ID는 지표에 넣지 않습니다. 웹소켓은 연결이 열려 있던 시간이라 지표에서 뺍니다.
+- 하위 서비스의 응답 시간은 Spring Cloud Gateway가 만드는 지표 `spring.cloud.gateway.requests`로 봅니다 (조회 방법 = [runbook.md](runbook.md) 5-2절).
 
 ### 3-5. CORS
 

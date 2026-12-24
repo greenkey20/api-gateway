@@ -110,7 +110,8 @@
 | Reactor Context | 스레드가 아니라 비동기 처리 흐름에 값을 묶어 두는 저장소 | 추적 ID를 common 호출까지 넘김 (`contextWrite`, `deferContextual`) | P1 | `docs/learning/trace-access-log.md` | Reactor 참고 문서 "Context" |
 | `beforeCommit` | 응답 상태와 헤더를 보내기 직전에 실행할 일을 등록하는 Spring WebFlux 메서드 | 응답 헤더 `trace_id`를 1개로 맞추고, 오류 응답의 상태가 정해진 뒤 접근 로그를 남김 | P2 | `docs/learning/trace-access-log.md` | Spring `ReactiveHttpOutputMessage` API 문서 |
 | W3C Trace Context | 분산 추적 문맥을 HTTP 헤더(`traceparent`)로 전파하는 표준 | 쓰지 않음 (기존 시스템이 `trace_id` 헤더 사용). 비교 대상 | P1 | — | W3C Trace Context |
-| Micrometer | JVM 애플리케이션 지표 수집 API | 경로별 요청 수·지연 지표 | P1 | — | — |
+| Micrometer | JVM 애플리케이션 지표 수집 API | 라우트별 요청 수·지연 지표 (`api-gateway.requests`, `AccessLogFilter`) | P1 | — | — |
+| 지연 구간 (Histogram Bucket) | 걸린 시간을 정해 둔 경계값으로 나눠 세는 칸. 95% 지연 같은 값을 여러 인스턴스를 합쳐 어림할 수 있음 | 0.1초부터 130초까지 7개 (`management.metrics.distribution.slo.*`) | P1 | — | Micrometer 문서 "Histograms and percentiles" |
 | Prometheus | 지표를 주기적으로 긁어 가는(scrape) 시계열 DB | 파드 어노테이션으로 수집 대상 등록 | P1 | — | — |
 | Loki·Grafana | Loki = 로그 저장소, Grafana = 로그·지표 조회·대시보드 | 접근 로그 조회, 추적 ID 검색, 대시보드 | P1 | — | — |
 | Spring Boot Actuator | 헬스·지표 등 운영용 엔드포인트를 제공하는 Boot 모듈. 노출 목록(`management.endpoints.web.exposure.include`)으로 웹 공개 범위를 정함 | 기준 경로 `/metrics`, 노출은 `health`·`prometheus`만 (P2-1). 그 밖의 경로(`restart`·`env` 등)는 404 | P1 | — | Spring Boot 문서 "Actuator" |

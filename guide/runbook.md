@@ -104,7 +104,7 @@
 | readiness | readiness | 5초 | 5초 | 10회 |
 | liveness | liveness | 30초 | 15초 | 3회 |
 
-- Grafana에서 `application="api-gateway"`로 지표가 들어오는지 봅니다 (Prometheus는 파드 어노테이션으로 수집 대상을 찾음).
+- Grafana에서 `application="api-gateway"`로 지표가 들어오는지 봅니다 (Prometheus는 파드 어노테이션으로 수집 대상을 찾음). 라우트별로 보는 법은 5-2절에 있습니다.
 
 ## 4. 전환과 되돌리기
 
@@ -163,7 +163,7 @@
 | 5 | SDK와 Excel Add-in을 새 버전과 새 주소로 바꿈 (방법: 작성 예정, SDK는 P6-4, Excel Add-in은 게이트웨이에 연결할 때) | 각 담당 | 로그인 성공 |
 | 6 | 로그인, 조회, 웹소켓, 주문 순서로 확인함. 주문은 업무 담당이 정한 1건 (웹소켓 확인 방법: 작성 예정, P3-7) | 개발, 업무 | 하위 서비스에 저장된 사용자가 로그인한 사용자와 같고, 주문이 1건만 저장됨 |
 | 7 | 직접 경로를 닫음 (운영만) | 인프라 | 직접 경로로는 불러지지 않고, 6번을 다시 해도 정상 |
-| 8 | 접근 로그를 지켜봄 (5-1절) | 개발 | 정상 사용자의 401, 403과 503, 504가 없음. 10시간이 지나 만료된 401(`reason=TOKEN_EXPIRED`)은 정상 (숫자 기준: 작성 예정, P5-1, P6-1) |
+| 8 | 접근 로그를 지켜봄 (5-1절) | 개발 | 정상 사용자의 401, 403과 503, 504가 없음. 10시간이 지나 만료된 401(`reason=TOKEN_EXPIRED`)은 정상 (라우트별 건수는 5-2절. 숫자 기준: 작성 예정, P6-1) |
 
 - 직접 경로를 맨 마지막에 닫는 이유: 7번 전까지는 프로그램의 주소만 이전 값으로 바꾸면 되돌릴 수 있습니다.
 
@@ -241,13 +241,49 @@
 | `errorCode=1005`, `1006`, `9999` | 같은 추적 ID의 게이트웨이 ERROR 로그 |
 | `errorCode=-`, `status`가 4xx나 5xx | 하위 서비스가 준 오류 → 하위 서비스 로그 |
 | `end=aborted` | 응답을 보내던 중 시간 초과(`errorCode=1006`)이거나 하위 서비스가 끊음(`errorCode=-`). 추적 ID가 붙은 게이트웨이 ERROR 로그는 없음 → 하위 서비스 로그 |
-| `end=cancel` | 클라이언트가 먼저 끊음 → 부르는 쪽의 시간 제한. 로그인 본문을 보내다 끊으면 `게이트웨이 내부 오류` ERROR 로그도 함께 남지만 게이트웨이 고장이 아님 |
+| `end=cancel` | 클라이언트가 먼저 끊음 → 부르는 쪽의 시간 제한. 로그인 본문을 보내다 끊으면 `클라이언트가 먼저 끊음` WARN 로그도 남음. 연결을 강제로 끊은 경우(RST)에는 추적 ID가 없는 `Operator called default onErrorDropped` ERROR가 함께 나올 수 있지만 게이트웨이 고장이 아님 |
 
 - `trace_id`를 모르면 `access method=`로 검색해 시각, `uri`, `userId`로 좁힙니다.
 - 확인함 (2026-12-24): 개발 서버의 응답 헤더 `trace_id`로 Loki에서 게이트웨이 접근 로그가 요청마다 1줄 나옵니다. 하위 서비스 로그까지 이어지는지는 서버 미확인입니다 (P6-2, P6-4).
 - 하위 서비스의 `LOG_LEVEL`이 `ERROR`이면 성공한 요청은 하위 서비스 로그에 없을 수 있습니다 ([configuration.md](configuration.md) 2-1절).
 
-### 5-2. 키 바꾸기
+### 5-2. 라우트별 지표 보기
+
+기존 Grafana의 Prometheus에서 `application="api-gateway"`로 조회합니다. 새 대시보드는 없습니다.
+
+| 지표 (Prometheus 이름) | 재는 구간 | 태그 |
+|---|---|---|
+| `api_gateway_requests_seconds` | 요청 전체: 받은 때부터 응답을 다 보낼 때까지 | `route`, `status`, `errorCode`, `end` (뜻 = [architecture.md](architecture.md) 3-4절의 같은 칸) |
+| `spring_cloud_gateway_requests_seconds` | 하위 서비스: 보낸 때부터 응답 헤더가 올 때까지 | `routeId`, `httpStatusCode`, `httpMethod` 등. 표준이 아닌 메서드는 `UNKNOWN` |
+
+- 이름 뒤에 `_count`(건수), `_sum`(시간의 합, 초), `_bucket`(지연 구간별 누적 건수)을 붙여 씁니다.
+- 요청 수와 오류 수는 `api_gateway_requests_seconds`로 봅니다. 하위 서비스 지표에는 인증 거절(401)과 시간 초과(504)가 없습니다.
+
+| 볼 것 | 조회식 |
+|---|---|
+| 라우트별 초당 요청 수 | `sum by (route) (rate(api_gateway_requests_seconds_count{application="api-gateway"}[5m]))` |
+| 라우트별 초당 오류 수 | `sum by (route, status, errorCode) (rate(api_gateway_requests_seconds_count{application="api-gateway", status=~"[45].."}[5m]))` |
+| 응답 중 끊긴 요청 (상태는 200으로 남음) | `sum by (route) (rate(api_gateway_requests_seconds_count{application="api-gateway", end="aborted"}[5m]))` |
+| 라우트별 95% 지연 (구간으로 어림한 값) | `histogram_quantile(0.95, sum by (le, route) (rate(api_gateway_requests_seconds_bucket{application="api-gateway"}[5m])))` |
+
+늦은 쪽이 게이트웨이인지 하위 서비스인지는 두 지표의 평균을 빼서 봅니다. 양쪽 모두 2xx만 고릅니다.
+
+```
+# 요청 전체 평균(초) - 하위 서비스 평균(초) = 게이트웨이 시간
+sum by (route) (rate(api_gateway_requests_seconds_sum{application="api-gateway", status=~"2..", end="complete"}[5m]))
+  / sum by (route) (rate(api_gateway_requests_seconds_count{application="api-gateway", status=~"2..", end="complete"}[5m]))
+- sum by (route) (label_replace(rate(spring_cloud_gateway_requests_seconds_sum{application="api-gateway", httpStatusCode=~"2.."}[5m]), "route", "$1", "routeId", "(.+)"))
+  / sum by (route) (label_replace(rate(spring_cloud_gateway_requests_seconds_count{application="api-gateway", httpStatusCode=~"2.."}[5m]), "route", "$1", "routeId", "(.+)"))
+```
+
+- 이 값에는 응답 본문을 전달하는 시간도 들어갑니다. 본문이 큰 조회나 받는 쪽이 느린 요청은 게이트웨이가 느린 것처럼 보일 수 있습니다.
+- 하위 서비스 쪽에는 응답 중 끊긴 요청도 들어 있어(끝난 방식을 나누는 태그가 없음), 끊긴 요청이 많은 라우트에서는 값이 어긋나거나 음수가 될 수 있습니다.
+- `route="-"`는 라우트를 거치지 않은 요청입니다 (SDK 로그인, 없는 경로, CORS 거절, 실패한 `/metrics` 요청).
+- 웹소켓 연결과 성공한 `/metrics` 요청은 `api_gateway_requests_seconds`에 넣지 않습니다. 웹소켓 연결이 열려 있던 시간은 접근 로그로 봅니다. 하위 서비스 지표에는 웹소켓 연결을 맺은 시간만 200으로 남고, 하위 서비스가 꺼져 있어도 200입니다.
+- 요청이 한 번도 없던 라우트는 지표에 나오지 않습니다.
+- 지표 이름과 태그는 로컬 테스트로 확인했습니다 (`RouteMetricsTest`). 조회식을 Grafana에서 돌려 보는 것은 서버 미확인입니다.
+
+### 5-3. 키 바꾸기
 
 - 게이트웨이 토큰을 모두 무효로 만들기: `jwt.gateway.secret`을 새 무작위 값으로 바꿔 배포합니다. 모든 SDK 사용자가 다시 로그인해야 합니다. 한 사람만 막는 기능은 없습니다.
 - 웹 세션 키: 화면의 `NEXTAUTH_SECRET`과 게이트웨이의 `jwt.web-session.secret`을 함께 바꿔 배포합니다. 화면 사용자는 다시 로그인해야 합니다.

@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.reactivestreams.Publisher;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -30,6 +32,8 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import com.tradegene.api_gateway.support.TestJwtTokens;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.netty.handler.codec.http.HttpHeaders;
 import io.netty.handler.codec.http.websocketx.WebSocketClientHandshakeException;
 import reactor.core.publisher.Flux;
@@ -67,6 +71,9 @@ class WebSocketRouteTest {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
@@ -197,6 +204,8 @@ class WebSocketRouteTest {
 
         assertThat(answers).isEmpty();
         assertThat(RECEIVED).isEmpty();
+        // 101로 답한 뒤에 하위 서비스에 연결하므로, 꺼져 있어도 라이브러리 지표에는 200으로 남음
+        assertThat(downstreamTimer("down").count()).isEqualTo(1);
     }
 
     // netty 클라이언트는 Origin이 없으면 스스로 채움 → 소켓으로 직접 보냄
@@ -234,7 +243,15 @@ class WebSocketRouteTest {
                 .contains("route=websocket status=101 ", "userId=" + USER_ID + " ", "end=complete");
         long elapsedMs = Long.parseLong(accessLines(output).get(0).replaceAll(".* elapsedMs=([0-9]+) .*", "$1"));
         assertThat(elapsedMs).isGreaterThanOrEqualTo(1_000);
+        // 연결이 열려 있던 시간은 지연이 아니므로 지표에 넣지 않음
+        assertThat(meterRegistry.find("api-gateway.requests").tag("status", "101").timer()).isNull();
+        // 라이브러리 지표에는 연결을 맺은 시간만 200으로 남음
+        assertThat(downstreamTimer("websocket").max(TimeUnit.MILLISECONDS)).isLessThan(1_000);
         assertThat(output.getAll()).doesNotContain(token);
+    }
+
+    private Timer downstreamTimer(String routeId) {
+        return meterRegistry.get("spring.cloud.gateway.requests").tag("routeId", routeId).tag("httpStatusCode", "200").timer();
     }
 
     private List<String> accessLines(CapturedOutput output) {
