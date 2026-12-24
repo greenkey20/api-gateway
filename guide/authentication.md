@@ -99,7 +99,7 @@
 3. common이 준 `test_token`을 위 3절의 common 규칙으로 확인합니다. 확인되지 않으면 게이트웨이 토큰을 발행하지 않습니다.
 4. 그 토큰의 `sub`와 `userId`로 게이트웨이 토큰을 새로 만들어 응답 본문에 담습니다. common 토큰은 버리고 SDK에 주지 않습니다.
 
-- 사용자 IP: 게이트웨이에 실제로 접속한 주소가 IPv4이면 `X-Forwarded-For`로 common에 넘깁니다 (common이 로그인 이력에 저장). 밖에서 보낸 `X-Forwarded-*`는 꾸밀 수 있어 쓰지 않습니다 (`server.forward-headers-strategy=none`).
+- 사용자 IP: 게이트웨이에 실제로 접속한 주소가 IPv4이면 `HTTP_CLIENT_IP`로 common에 넘깁니다 (기존 화면과 같은 헤더, common이 로그인 이력에 저장). 밖에서 보낸 `HTTP_CLIENT_IP`와 `X-Forwarded-*`는 꾸밀 수 있어 쓰지 않습니다 (`server.forward-headers-strategy=none`).
 - 발급한 토큰은 10시간 동안 유효합니다. 그 사이 계정을 정지하거나 비밀번호를 바꿔도 이미 준 토큰은 통과합니다. 급할 때는 `jwt.gateway.secret`을 바꿔 모든 게이트웨이 토큰을 무효로 만듭니다 ([runbook.md](runbook.md) 5절).
 - 로그인한 사용자는 연결된 서비스의 API를 모두 부를 수 있습니다. 역할별 API 권한은 미구현입니다 (P4).
 - 비밀번호와 토큰은 로그에 남기지 않습니다.

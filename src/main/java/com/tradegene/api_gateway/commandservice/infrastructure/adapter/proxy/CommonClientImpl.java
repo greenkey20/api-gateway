@@ -34,8 +34,9 @@ public class CommonClientImpl implements CommonClient {
 
     private static final String LOGIN_PATH = "/api/user/login";
 
-    // common이 이 헤더 값을 로그인 이력의 접속 IP로 저장함
-    private static final String CLIENT_IP_HEADER = "X-Forwarded-For";
+    // common이 이 헤더 값을 로그인 이력의 접속 IP로 저장함 (기존 화면과 같은 헤더).
+    // X-Forwarded-For는 starter의 ForwardedHeaderFilter가 감춰 common이 읽지 못함
+    private static final String CLIENT_IP_HEADER = "HTTP_CLIENT_IP";
 
     private static final String LDAP_LOGIN_NO = "N";
 
