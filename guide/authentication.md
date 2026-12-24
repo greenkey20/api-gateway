@@ -111,7 +111,7 @@
 
 - 화면 주소 확인(3절)에 걸린 요청만 403이고, 모든 인증 실패는 HTTP 401, `{"status":"error","content":{"errorCode":"1001","errorMessage":"인증에 실패했습니다.","extraMessage":"인증에 실패했습니다."}}` 하나입니다. 실패 사유(만료·서명 불일치 등)는 응답에 넣지 않습니다.
 - 하위 서비스는 호출하지 않습니다.
-- 로그: 전역 예외 처리기가 WARN 한 줄(메서드·경로·코드)만 남깁니다. 토큰·쿠키·클레임은 남기지 않습니다. 서버는 `LOG_LEVEL=ERROR`라 이 줄이 보이지 않습니다.
+- 로그: 전역 예외 처리기가 WARN 한 줄(메서드·경로·코드)만 남깁니다. 토큰·쿠키·클레임은 남기지 않습니다. `LOG_LEVEL`이 `ERROR`이면 이 줄은 보이지 않습니다.
 - 실패 사유는 접근 로그의 `reason` 칸에 남습니다 ([architecture.md](architecture.md) 3-4절).
 
   | `reason` | 뜻 |
@@ -154,8 +154,8 @@
 | 항목 | 상태 |
 |---|---|
 | 위 1~4절 동작 | 로컬 테스트로 확인 (`CommonJwtAuthenticationTest`·`AuthJwtAuthenticationTest`·`AuthenticationDomainServiceTest`·`JwtConfigTest`) |
-| 실제 common 로그인 토큰 통과 | 내 PC에서 dev 설정으로 확인 (P3-1). 개발 서버 라우트로는 서버 미확인 |
-| 게이트웨이 토큰 발행과 검증 | 로컬 테스트로 확인 (`UserLoginTest`, `GatewayTokenDomainServiceTest`, `GatewayJwtAuthenticationTest`, `ServiceRouteTest`). 실제 common으로 로그인하는 것은 서버 미확인 |
+| 실제 common 로그인 토큰 통과 | 내 PC에서 dev 설정으로 확인 (P3-1). 개발 서버에서는 SDK 로그인 과정의 common 토큰 확인이 통과함 (2026-12-24). common 토큰을 직접 붙여 라우트를 부르는 것은 서버 미확인 |
+| 게이트웨이 토큰 발행과 검증 | 로컬 테스트로 확인 (`UserLoginTest`, `GatewayTokenDomainServiceTest`, `GatewayJwtAuthenticationTest`, `ServiceRouteTest`). 개발 서버에서 실제 common으로 로그인해 조회와 주문 1건이 전달됨 (2026-12-24) |
 | 로그인 이력의 IP | 개발 서버에서 저장됨. 실제 PC의 IP와는 다름 (노드 주소로 추정) |
 | 웹 세션 쿠키 확인, 화면 주소 확인, 웹소켓 | 로컬 테스트로 확인 (`SessionCookieAuthenticationTest`, `CorsTest`, `WebSocketRouteTest`). NextAuth 4.24.14가 만든 쿠키도 해독함 (`JwtConfigTest`). 개발 서버의 실제 쿠키와 브라우저는 서버 미확인 |
 | 실제 auth(SSO) 토큰 검증 | 서버 미확인 (사번 조회 P3-3 뒤 확인) |

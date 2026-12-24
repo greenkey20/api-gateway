@@ -15,7 +15,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 - 서비스마다 흩어진 인증·신원 처리를 한 곳에 모아 신뢰 경계를 다시 세움
 - 하위 서비스 응답을 기다리는 동안 스레드를 붙잡지 않도록 WebFlux(Netty)로 만듦 → API별 장애 격리
-- 기존 경로는 그대로 두고 게이트웨이 경로를 따로 둠 (기존 경로 = 되돌림 경로)
+- 기존 경로는 그대로 두고 게이트웨이 경로를 따로 둠 (기존 경로 = 되돌림 경로). 운영에서는 전환을 마친 뒤 기존 경로를 닫고, 되돌릴 때 다시 엶 (`guide/runbook.md` 4절)
 
 ## 주요 기능
 
@@ -25,7 +25,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 예약 경로 전달 차단, 테스트 기반(목 서버·BlockHound·외부 연결 차단기) | 구현됨 |
 | 공통 약속: 공통 응답 형식(`ApiResponse`)·오류 코드·로그 한 줄 형식·CORS | 구현됨 |
 | JWT 검증(common, auth, 게이트웨이 토큰), 신원 헤더 교체 | 구현됨 (auth 토큰은 사번 조회가 없어 아직 거절) |
-| SDK 로그인과 게이트웨이 토큰, 서비스 라우트 30개 | 구현됨 (개발 서버 설정에서만 켬, 서버 미확인) |
+| SDK 로그인과 게이트웨이 토큰, 서비스 라우트 | 구현됨 (개발 서버 설정에서만 켬). 개발 서버에서 로그인과 서비스 연결을 확인함 (확인한 범위 = `guide/runbook.md` 3절) |
 | 하위 요청 전체 시간 제한 130초, 연결 실패와 시간 초과 구분 | 구현됨 |
 | 화면의 웹 세션 쿠키 확인, 허용한 화면 주소만 받기, 웹소켓 | 구현됨 (화면은 아직 연결 전) |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
@@ -111,7 +111,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `SessionCookieAuthenticationTest` | 웹 세션 쿠키의 통과와 거절, 조각 잇기, 인증 순서, `Origin` 없는 요청 거절, 하위로 쿠키를 보내지 않음 |
 | `WebSocketRouteTest` | 웹소켓 연결의 인증과 화면 주소 확인, 메시지 전달과 크기, 시간 제한 뒤 유지 |
 | `UserLoginTest`, `UserLoginConnectFailureTest`, `UserLoginDisabledTest` | SDK 로그인의 성공 응답, 실패 상황별 상태와 코드, common 호출 건수, 로그에 비밀번호와 토큰 없음, 끄면 404 |
-| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 30개 (dev 설정 파일이 없으면 건너뜀) |
+| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 목록 (dev 설정 파일이 없으면 건너뜀) |
 | `ForwardedHeaderTest` | 외부에서 꾸민 `X-Forwarded-*`가 접속 IP와 경로 판정을 바꾸지 않음 |
 | `RouteDeadlineTest`, `RouteDeadlineRealTimeTest` | 전체 시간 제한과 하위 연결 정리. 뒤의 것은 실제 130초를 재며 평소에는 건너뜀 |
 | `HttpClientRetryTest` | 연결이 끊겨도 게이트웨이가 요청을 다시 보내지 않음 |
@@ -149,4 +149,4 @@ com.tradegene.api_gateway
 | `guide/authentication.md` | JWT 발급처·검증·신원 헤더, SDK 로그인 |
 | `guide/api.md` | SDK 로그인·하위 서비스 호출·오류 코드·DB 표 |
 | `guide/configuration.md` | 설정 파일·환경 변수·고정 값 |
-| `guide/runbook.md` | 배포·기동 확인·원복·자주 나는 문제 (초안, 장애 대응·우회는 작성 예정) |
+| `guide/runbook.md` | 배포, 새 서비스 연결, 기동 확인, 전환과 되돌리기, 자주 나는 문제, 장애 대응 (초안) |
