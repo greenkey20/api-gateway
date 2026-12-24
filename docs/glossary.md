@@ -86,7 +86,7 @@
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
 | Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트, 미등록 경로 차단 | P1 | — | — |
-| Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 개발 서버 설정(`application-dev.properties`)에 서비스 라우트 28개 (ADR-032). 기본 설정에는 없고, 테스트는 `@DynamicPropertySource`로 넣음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
+| Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 개발 서버 설정(`application-dev.properties`)에 서비스 라우트를 둠 (ADR-032). 기본 설정에는 없고, 테스트는 `@DynamicPropertySource`로 넣음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
 | Route·Predicate | 라우트 = "이 주소로 온 요청은 저 서비스로 보낸다"는 규칙 한 건, Predicate = 요청이 그 라우트에 맞는지 판정하는 조건 (예 `Path=`) | 예약 경로 판정은 `Path=` 술어와 같은 경로 값(`valueToMatch`)으로 함 (ADR-024). 서비스마다 라우트 1건 (ADR-032) | P1 | `docs/learning/api-gateway.md` | Spring Cloud Gateway 문서 |
 | GlobalFilter | 라우트가 매칭된 모든 요청에 적용되는 Spring Cloud Gateway 필터 | `ReservedPathFilter` (가장 먼저 실행) | P1 | — | Spring Cloud Gateway 문서 |
 | 예약 경로 (Reserved Path) | 게이트웨이 자신이 처리하고 하위로 넘기지 않는 경로 앞부분 | `/admin`·`/api`·`/metrics` (ADR-008), 전달 차단 = ADR-024 | P1 | — | — |

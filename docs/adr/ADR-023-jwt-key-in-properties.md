@@ -74,4 +74,4 @@
 |---|---|---|---|
 | ADR23-001 | Git에 커밋할 파일 목록 확인 | 키 파일이 없음 (`git status`·`git check-ignore`) | 통과 (12/22, `.gitignore` `jwt-key*.properties`, `git status`에 키 파일 없음) |
 | ADR23-002 | 키 파일이 없는 상태로 검증 | 토큰을 통과시키지 않음 (대체값 없음) | 통과 (로컬 12/22): 키 없음·빈 값·63바이트 → 기동 실패, 문구에 키 이름만 (`JwtConfigTest`). dev·prod 프로필 실제 기동은 미실행 |
-| ADR23-003 | 개발 서버에서 common·auth 실제 토큰 검증 | 통과 | 미확인 (common = 개발 서버 배포 뒤, auth = P3-2. 서버 미확인) |
+| ADR23-003 | 개발 서버에서 common·auth 실제 토큰 검증 | 통과 | common은 확인됨(실행) (2026-12-24 개발 서버: SDK 로그인 때 common이 준 토큰 검증 통과). auth는 서버 미확인 |

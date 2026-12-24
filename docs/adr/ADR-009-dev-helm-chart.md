@@ -98,7 +98,7 @@
 | ID | 조건 | 기대 결과 | 실제 결과 |
 |---|---|---|---|
 | ADR9-001 | 인프라에 설치 차트·namespace 확인 | `tradegene-woori`와 같은 namespace에 설치 | 미확인 (P2-4 요청 때) |
-| ADR9-002 | 개발 서버 게이트웨이에서 `http://common-query:8000` 호출 | 연결 성공 | 서버 미확인 |
+| ADR9-002 | 개발 서버 게이트웨이에서 `http://common-query:8000` 호출 | 연결 성공 | 확인됨(실행) (2026-12-24 개발 서버: `/app/common-query/metrics/health/readiness` 200) |
 
 ## 7. 다시 검토할 조건
 

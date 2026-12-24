@@ -4,6 +4,7 @@
 
 - 게이트웨이는 Spring Cloud Gateway Server WebFlux 독립 애플리케이션입니다 (Netty, 공통 라이브러리 starter 미사용).
 - 화면·외부 호출과 기존 MSA 사이에 서서 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리합니다. 기존 MSA 소스는 바꾸지 않습니다.
+- 하위 서비스는 쿠버네티스 서비스 이름으로 `http://<서비스>:8000`을 HTTP로 부릅니다. 받은 경로를 바꾸는 규칙은 [api.md](api.md) "하위 서비스 호출"에 있습니다.
 - 패키지는 기존 command 모듈 표준을 따릅니다 (`com.tradegene.api_gateway.commandservice` 아래 `application`·`domain`·`infrastructure`). 의존 방향과 클래스 작성 모양 일부(이름 접미사·DTO에 record 금지·필드 주입 금지 등)는 ArchUnit 테스트로 강제합니다.
 
 ## 2. 요청 흐름
@@ -16,7 +17,7 @@
 | 4 | 전체 시간 제한 시작 (130초) | 구현됨 (ADR-034, `RouteDeadlineFilter`). 아래 5~7을 모두 포함해 잼 |
 | 5 | JWT 검증 → 신원 헤더 교체 | common, auth, 게이트웨이 토큰과 화면의 웹 세션 쿠키 검증 구현됨 (ADR-028, ADR-030, ADR-033, ADR-035, [authentication.md](authentication.md)). auth 토큰은 사번 조회가 없어 아직 401 |
 | 6 | API 권한·정책 확인 | 미구현 (P4) |
-| 7 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 구현됨. 개발 서버 설정에 서비스 라우트 30개 (ADR-032, 개발 서버에서의 연결은 서버 미확인) |
+| 7 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 구현됨. 개발 서버 설정에 서비스 라우트가 있음 (ADR-032, 목록 = [configuration.md](configuration.md) 5절, 개발 서버에서 연결을 확인한 범위 = [runbook.md](runbook.md) 3절) |
 | 8 | 접근 로그 1줄 | 구현됨 (3-4절) |
 
 - SDK 로그인(`POST /api/user/login`)은 라우트가 아니라 게이트웨이의 컨트롤러가 처리합니다 → 3~7을 거치지 않습니다. 게이트웨이가 common에 로그인을 대신 요청하고, common 토큰을 확인한 뒤 자기 토큰을 발행합니다 ([authentication.md](authentication.md) 5절).
@@ -47,7 +48,7 @@
 | 전체 시간 초과 | 504 + `1006`, `extraMessage` = 고정 문구. 응답을 이미 보내기 시작했으면 연결을 끊음 | ERROR + 스택. 응답을 보내기 시작한 뒤면 접근 로그(`end=aborted`)만 |
 | 5xx·그 밖 예외 | 500 + `9999`, `extraMessage` = 예외 원문 (기존 MSA와 같음) | ERROR + 스택 |
 
-- 서버는 `LOG_LEVEL=ERROR`라 WARN 줄은 보이지 않습니다 → 4xx 거절은 접근 로그(3-4절, 항상 출력)로 봅니다. ERROR 로그에는 고장만 남깁니다 (ADR-022). 예외: 클라이언트가 로그인 본문을 보내다 끊으면 ERROR가 남습니다 ([runbook.md](runbook.md) 5-1절).
+- `LOG_LEVEL`이 `ERROR`이면 WARN 줄은 보이지 않습니다 → 4xx 거절은 접근 로그(3-4절, 항상 출력)로 봅니다. ERROR 로그에는 고장만 남깁니다 (ADR-022). 예외: 클라이언트가 로그인 본문을 보내다 끊으면 ERROR가 남습니다 ([runbook.md](runbook.md) 5-1절).
 - 로그에는 토큰·쿠키·요청 본문을 남기지 않습니다.
 
 ### 3-3. 로그 한 줄
