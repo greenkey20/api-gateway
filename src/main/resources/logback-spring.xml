@@ -10,6 +10,9 @@
         </encoder>
     </appender>
 
+    <!-- 접근 로그(AccessLogFilter): 서버의 LOG_LEVEL=ERROR에서도 나오게 INFO로 고정 -->
+    <logger name="access-log" level="INFO"/>
+
     <root level="${LOG_LEVEL:-INFO}">
         <appender-ref ref="CONSOLE"/>
     </root>

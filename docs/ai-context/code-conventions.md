@@ -97,7 +97,7 @@
 
 | 관례 | 근거 | 게이트웨이 |
 |---|---|---|
-| 코드값 = 상수 클래스 `Code`, `public static final String`, 묶음마다 한글 주석. domain/code에 enum 없음 | BM `domain/code/Code.java` 3~130 (`final class`), RM `domain/code/Code.java` 5~30 (`class`) | 적용, `final` [제안]. 예외 1건: `TokenSourceCode` enum (자격 증명 출처 COMMON·AUTH·BEARER, 분기 누락을 컴파일로 막기 위함, P3-2 승인). `Code` 모양 ArchUnit 규칙을 만들 때 이 enum은 예외로 둠 |
+| 코드값 = 상수 클래스 `Code`, `public static final String`, 묶음마다 한글 주석. domain/code에 enum 없음 | BM `domain/code/Code.java` 3~130 (`final class`), RM `domain/code/Code.java` 5~30 (`class`) | 적용, `final` [제안]. 예외 2건: `TokenSourceCode` enum (자격 증명 출처 COMMON·AUTH·BEARER, 분기 누락을 컴파일로 막기 위함, P3-2 승인), `AuthenticationFailureCode` enum (인증 실패 사유, P3-5). `Code` 모양 ArchUnit 규칙을 만들 때 두 enum은 예외로 둠 |
 | 오류 enum = `@Getter public enum ErrorInfo`, 상수 `ERROR_<4자리>("코드", "문구", HttpStatus.X)`, 칸 `code`·`message`·`httpStatus`, 생성자 직접 작성, 생성자 뒤 `BY_CODE` 맵 + `valueOfCode(String)`(공백·미등록 → null) | ST `exception/ErrorInfo.java` 13~45 | 적용 [A: 모양] (1절 결정: 이름 `ErrorInfo`, 위치 = 게이트웨이 `exception` 패키지, ADR-019). 코드 값·문구 = `guide/api.md` 표. 컴파일 결과를 starter jar 클래스와 `javap -p`로 비교해 칸·생성자·메서드 같음 (VERIFIED-RUN, ADR-018 6절) |
 | 엔티티 = `@Data @Entity @Table(name = "…") extends BaseEntity`, `@Id @GeneratedValue(IDENTITY) @Column(name = "id") private Long <엔티티>Id` | BM `domain/model/BondAutoMakingSetting.java` 9~17, RM `domain/model/FimsTransactionDeclaration.java` 9~17. 표준 모듈 `domain/model`은 엔티티가 아닌 클래스가 3개뿐 (12/16 검색) → `domain/model` = DB 표 대응 | 부분 적용: R2DBC `@Table`·`@Id`·`@Column`, 감사 칸 직접 (PAT-015) |
 

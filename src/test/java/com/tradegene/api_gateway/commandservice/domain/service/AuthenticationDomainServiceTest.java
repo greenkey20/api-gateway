@@ -1,7 +1,8 @@
 package com.tradegene.api_gateway.commandservice.domain.service;
 
+import static com.tradegene.api_gateway.commandservice.domain.code.AuthenticationFailureCode.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -16,12 +17,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.env.MockEnvironment;
 
+import com.tradegene.api_gateway.commandservice.domain.code.AuthenticationFailureCode;
 import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.infrastructure.config.JwtConfig;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.exception.FailureReasonException;
 import com.tradegene.api_gateway.support.TestJwtTokens;
 
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -29,7 +32,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 /**
  * JWT 검증 규칙 단위 테스트 (스프링 컨텍스트 없음). 검증기는 실제 설정(JwtConfig)으로 만들고 키·발급자만 테스트 값을 씀.
  * 출처별(test_token = common, jwt_token = auth, Bearer = 헤더 alg로 고름) 규칙과 발급처 교차 거절을 봄.
- * 실패는 사유와 관계없이 DomainException(ERROR_1001)이고 예외 문구는 오류 문구 그대로(라이브러리 문구·토큰 없음)인지 봄.
+ * 실패는 사유와 관계없이 DomainException(ERROR_1001)이고 예외 문구는 오류 문구 그대로(라이브러리 문구·토큰 없음)인지, 원인에 사유 코드만 있는지 봄.
  */
 class AuthenticationDomainServiceTest {
 
@@ -104,51 +107,60 @@ class AuthenticationDomainServiceTest {
     static Stream<Arguments> rejected() {
         String employee = TestJwtTokens.EMPLOYEE_NUMBER;
         return Stream.of(
-                Arguments.of("토큰 null", null),
-                Arguments.of("토큰 빈 문자열", ""),
-                Arguments.of("토큰 공백", "   "),
-                Arguments.of("형식 아님", "abc.def"),
-                Arguments.of("만료", TestJwtTokens.hs512(TestJwtTokens.commonClaims(), employee, Instant.now().minusSeconds(1))),
-                Arguments.of("다른 키", TestJwtTokens.signedWithOtherKey()),
-                Arguments.of("서명 변조", TestJwtTokens.tamperedSignature()),
-                Arguments.of("본문 변조", TestJwtTokens.tamperedPayload()),
-                Arguments.of("alg none", TestJwtTokens.algNone()),
-                Arguments.of("HS256 같은 키", TestJwtTokens.hs256WithSameKey()),
-                Arguments.of("RS256", TestJwtTokens.rs256()),
-                Arguments.of("zip 헤더", TestJwtTokens.compressed()),
-                Arguments.of("exp 없음", TestJwtTokens.hs512(TestJwtTokens.commonClaims(), employee, null)),
-                Arguments.of("iss 있음", TestJwtTokens.hs512(claimsWith("iss", "auth"), employee, future())),
-                Arguments.of("sub 없음", TestJwtTokens.hs512(TestJwtTokens.commonClaims(), null, future())),
-                Arguments.of("sub 공백", TestJwtTokens.hs512(TestJwtTokens.commonClaims(), "  ", future())),
-                Arguments.of("sub 줄바꿈", TestJwtTokens.hs512(TestJwtTokens.commonClaims(), "E1\nX", future())),
-                Arguments.of("sub 탭", TestJwtTokens.hs512(TestJwtTokens.commonClaims(), "E1\tX", future())),
-                Arguments.of("userId 없음", TestJwtTokens.hs512(claimsWith("userId", null), employee, future())),
-                Arguments.of("userId abc", TestJwtTokens.hs512(claimsWith("userId", "abc"), employee, future())),
-                Arguments.of("userId 0", TestJwtTokens.hs512(claimsWith("userId", "0"), employee, future())),
-                Arguments.of("userId 000", TestJwtTokens.hs512(claimsWith("userId", "000"), employee, future())),
-                Arguments.of("userId -1", TestJwtTokens.hs512(claimsWith("userId", "-1"), employee, future())),
-                Arguments.of("userId +1", TestJwtTokens.hs512(claimsWith("userId", "+1"), employee, future())),
-                Arguments.of("userId 공백 포함", TestJwtTokens.hs512(claimsWith("userId", " 1"), employee, future())),
-                Arguments.of("userId 전각 숫자", TestJwtTokens.hs512(claimsWith("userId", "１"), employee, future())),
-                Arguments.of("userId long 초과", TestJwtTokens.hs512(claimsWith("userId", "9223372036854775808"), employee, future())),
-                Arguments.of("userId JSON 숫자", TestJwtTokens.hs512(claimsWith("userId", 42), employee, future())),
-                Arguments.of("exp 문자열", TestJwtTokens.hs512(claimsWith("exp", "abc"), employee, null)),
-                Arguments.of("exp 불리언", TestJwtTokens.hs512(claimsWith("exp", true), employee, null)));
+                Arguments.of("토큰 null", TOKEN_MISSING, null),
+                Arguments.of("토큰 빈 문자열", TOKEN_MISSING, ""),
+                Arguments.of("토큰 공백", TOKEN_MISSING, "   "),
+                Arguments.of("형식 아님", TOKEN_MALFORMED, "abc.def"),
+                Arguments.of("만료", TOKEN_EXPIRED, TestJwtTokens.hs512(TestJwtTokens.commonClaims(), employee, Instant.now().minusSeconds(1))),
+                Arguments.of("다른 키", SIGNATURE_INVALID, TestJwtTokens.signedWithOtherKey()),
+                Arguments.of("서명 변조", SIGNATURE_INVALID, TestJwtTokens.tamperedSignature()),
+                Arguments.of("본문 변조", SIGNATURE_INVALID, TestJwtTokens.tamperedPayload()),
+                Arguments.of("alg none", ALGORITHM_NOT_ALLOWED, TestJwtTokens.algNone()),
+                Arguments.of("HS256 같은 키", ALGORITHM_NOT_ALLOWED, TestJwtTokens.hs256WithSameKey()),
+                Arguments.of("RS256", ALGORITHM_NOT_ALLOWED, TestJwtTokens.rs256()),
+                Arguments.of("zip 헤더", TOKEN_MALFORMED, TestJwtTokens.compressed()),
+                Arguments.of("exp 없음", CLAIM_INVALID, TestJwtTokens.hs512(TestJwtTokens.commonClaims(), employee, null)),
+                Arguments.of("iss 있음", ISSUER_INVALID, TestJwtTokens.hs512(claimsWith("iss", "auth"), employee, future())),
+                Arguments.of("sub 없음", CLAIM_INVALID, TestJwtTokens.hs512(TestJwtTokens.commonClaims(), null, future())),
+                Arguments.of("sub 공백", CLAIM_INVALID, TestJwtTokens.hs512(TestJwtTokens.commonClaims(), "  ", future())),
+                Arguments.of("sub 줄바꿈", CLAIM_INVALID, TestJwtTokens.hs512(TestJwtTokens.commonClaims(), "E1\nX", future())),
+                Arguments.of("sub 탭", CLAIM_INVALID, TestJwtTokens.hs512(TestJwtTokens.commonClaims(), "E1\tX", future())),
+                Arguments.of("userId 없음", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", null), employee, future())),
+                Arguments.of("userId abc", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", "abc"), employee, future())),
+                Arguments.of("userId 0", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", "0"), employee, future())),
+                Arguments.of("userId 000", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", "000"), employee, future())),
+                Arguments.of("userId -1", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", "-1"), employee, future())),
+                Arguments.of("userId +1", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", "+1"), employee, future())),
+                Arguments.of("userId 공백 포함", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", " 1"), employee, future())),
+                Arguments.of("userId 전각 숫자", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", "１"), employee, future())),
+                Arguments.of("userId long 초과", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", "9223372036854775808"), employee, future())),
+                Arguments.of("userId JSON 숫자", CLAIM_INVALID, TestJwtTokens.hs512(claimsWith("userId", 42), employee, future())),
+                Arguments.of("exp 문자열", TOKEN_MALFORMED, TestJwtTokens.hs512(claimsWith("exp", "abc"), employee, null)),
+                Arguments.of("exp 불리언", VERIFICATION_ERROR, TestJwtTokens.hs512(claimsWith("exp", true), employee, null)),
+                Arguments.of("nbf 미래", CLAIM_INVALID, TestJwtTokens.hs512(
+                        claimsWith("nbf", Instant.now().plus(Duration.ofMinutes(30)).getEpochSecond()), employee, future())));
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{0} → {1}")
     @DisplayName("test_token(common) 규칙에 어긋난 토큰은 DomainException(1001), 예외 문구 = 오류 문구 그대로")
     @MethodSource("rejected")
-    void 거절(String caseName, String token) {
-        assertRejected(() -> domainService.verify(input(token)));
+    void 거절(String caseName, AuthenticationFailureCode reason, String token) {
+        assertRejected(() -> domainService.verify(input(token)), reason);
     }
 
-    private static void assertRejected(ThrowingCallable call) {
-        assertThatThrownBy(call)
-                .isInstanceOfSatisfying(DomainException.class,
-                        e -> assertThat(e.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_1001))
-                .hasMessage(ErrorInfo.ERROR_1001.getMessage())
-                .hasNoCause();
+    private static void assertRejected(ThrowingCallable call, AuthenticationFailureCode reason) {
+        assertThat(assertRejected(call).getCause()).hasMessage(reason.name());
+    }
+
+    /** 원인은 사유 코드 하나뿐이고 라이브러리 예외가 이어지지 않음. */
+    private static DomainException assertRejected(ThrowingCallable call) {
+        DomainException exception = catchThrowableOfType(DomainException.class, call);
+        assertThat(exception).hasMessage(ErrorInfo.ERROR_1001.getMessage());
+        assertThat(exception.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_1001);
+        assertThat(exception.getSuppressed()).isEmpty();
+        assertThat(exception.getCause()).isInstanceOf(FailureReasonException.class).hasNoCause();
+        assertThat(AuthenticationFailureCode.values()).extracting(Enum::name).contains(exception.getCause().getMessage());
+        return exception;
     }
 
     /* ===== 출처 ===== */
@@ -156,7 +168,7 @@ class AuthenticationDomainServiceTest {
     @Test
     @DisplayName("출처가 없으면 DomainException(1001)")
     void 출처_없음_거절() {
-        assertRejected(() -> domainService.verify(input(TestJwtTokens.validToken(), null)));
+        assertRejected(() -> domainService.verify(input(TestJwtTokens.validToken(), null)), VERIFICATION_ERROR);
     }
 
     /* ===== auth (jwt_token) ===== */
@@ -192,36 +204,36 @@ class AuthenticationDomainServiceTest {
     static Stream<Arguments> authRejected() {
         String userId = TestJwtTokens.AUTH_USER_ID;
         return Stream.of(
-                Arguments.of("토큰 빈 문자열", ""),
-                Arguments.of("형식 아님", "abc.def"),
-                Arguments.of("다른 키로 서명", TestJwtTokens.sign(TestJwtTokens.OTHER_SECRET, SignatureAlgorithm.HS256,
+                Arguments.of("토큰 빈 문자열", TOKEN_MISSING, ""),
+                Arguments.of("형식 아님", TOKEN_MALFORMED, "abc.def"),
+                Arguments.of("다른 키로 서명", SIGNATURE_INVALID, TestJwtTokens.sign(TestJwtTokens.OTHER_SECRET, SignatureAlgorithm.HS256,
                         TestJwtTokens.authClaims(), userId, future())),
-                Arguments.of("본문 변조", TestJwtTokens.authTamperedPayload()),
-                Arguments.of("alg none", TestJwtTokens.authAlgNone()),
-                Arguments.of("RS256", TestJwtTokens.authRs256()),
-                Arguments.of("같은 키 바이트 HS512", TestJwtTokens.sign(TestJwtTokens.AUTH_TEST_SECRET, SignatureAlgorithm.HS512,
+                Arguments.of("본문 변조", SIGNATURE_INVALID, TestJwtTokens.authTamperedPayload()),
+                Arguments.of("alg none", ALGORITHM_NOT_ALLOWED, TestJwtTokens.authAlgNone()),
+                Arguments.of("RS256", ALGORITHM_NOT_ALLOWED, TestJwtTokens.authRs256()),
+                Arguments.of("같은 키 바이트 HS512", ALGORITHM_NOT_ALLOWED, TestJwtTokens.sign(TestJwtTokens.AUTH_TEST_SECRET, SignatureAlgorithm.HS512,
                         TestJwtTokens.authClaims(), userId, future())),
-                Arguments.of("zip 헤더", TestJwtTokens.authCompressed()),
-                Arguments.of("exp 없음", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), userId, null)),
-                Arguments.of("만료", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), userId, Instant.now().minusSeconds(1))),
-                Arguments.of("exp 문자열", TestJwtTokens.hs256Auth(authClaimsWith("exp", "abc"), userId, null)),
-                Arguments.of("iss 없음", TestJwtTokens.hs256Auth(authClaimsWith("iss", null), userId, future())),
-                Arguments.of("iss 다름", TestJwtTokens.hs256Auth(authClaimsWith("iss", "other-issuer"), userId, future())),
-                Arguments.of("iss 숫자", TestJwtTokens.hs256Auth(authClaimsWith("iss", 1), userId, future())),
-                Arguments.of("sub 없음", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), null, future())),
-                Arguments.of("sub 숫자 아님", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "abc", future())),
-                Arguments.of("sub 0", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "0", future())),
-                Arguments.of("sub -1", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "-1", future())),
-                Arguments.of("sub long 초과", TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "9223372036854775808", future())),
-                Arguments.of("sub JSON 숫자", TestJwtTokens.hs256Auth(authClaimsWith("sub", 77), null, future())),
-                Arguments.of("common 토큰(HS512)", TestJwtTokens.validToken()));
+                Arguments.of("zip 헤더", TOKEN_MALFORMED, TestJwtTokens.authCompressed()),
+                Arguments.of("exp 없음", CLAIM_INVALID, TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), userId, null)),
+                Arguments.of("만료", TOKEN_EXPIRED, TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), userId, Instant.now().minusSeconds(1))),
+                Arguments.of("exp 문자열", TOKEN_MALFORMED, TestJwtTokens.hs256Auth(authClaimsWith("exp", "abc"), userId, null)),
+                Arguments.of("iss 없음", ISSUER_INVALID, TestJwtTokens.hs256Auth(authClaimsWith("iss", null), userId, future())),
+                Arguments.of("iss 다름", ISSUER_INVALID, TestJwtTokens.hs256Auth(authClaimsWith("iss", "other-issuer"), userId, future())),
+                Arguments.of("iss 숫자", ISSUER_INVALID, TestJwtTokens.hs256Auth(authClaimsWith("iss", 1), userId, future())),
+                Arguments.of("sub 없음", CLAIM_INVALID, TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), null, future())),
+                Arguments.of("sub 숫자 아님", CLAIM_INVALID, TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "abc", future())),
+                Arguments.of("sub 0", CLAIM_INVALID, TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "0", future())),
+                Arguments.of("sub -1", CLAIM_INVALID, TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "-1", future())),
+                Arguments.of("sub long 초과", CLAIM_INVALID, TestJwtTokens.hs256Auth(TestJwtTokens.authClaims(), "9223372036854775808", future())),
+                Arguments.of("sub JSON 숫자", CLAIM_INVALID, TestJwtTokens.hs256Auth(authClaimsWith("sub", 77), null, future())),
+                Arguments.of("common 토큰(HS512)", ALGORITHM_NOT_ALLOWED, TestJwtTokens.validToken()));
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{0} → {1}")
     @DisplayName("jwt_token(auth) 규칙에 어긋난 토큰은 DomainException(1001), 예외 문구 = 오류 문구 그대로")
     @MethodSource("authRejected")
-    void auth_거절(String caseName, String token) {
-        assertRejected(() -> domainService.verify(input(token, TokenSourceCode.AUTH)));
+    void auth_거절(String caseName, AuthenticationFailureCode reason, String token) {
+        assertRejected(() -> domainService.verify(input(token, TokenSourceCode.AUTH)), reason);
     }
 
     /* ===== 발급처 교차 ===== */
@@ -281,31 +293,31 @@ class AuthenticationDomainServiceTest {
     static Stream<Arguments> bearerRejected() {
         String valid = TestJwtTokens.validToken();
         return Stream.of(
-                Arguments.of("alg HS384", TestJwtTokens.replaceHeaderSegment(valid,
+                Arguments.of("alg HS384", SIGNATURE_INVALID, TestJwtTokens.replaceHeaderSegment(valid,
                         TestJwtTokens.base64UrlJson("{\"alg\":\"HS384\"}"))),
-                Arguments.of("alg none", TestJwtTokens.algNone()),
-                Arguments.of("alg 소문자 hs512", TestJwtTokens.replaceHeaderSegment(valid,
+                Arguments.of("alg none", ALGORITHM_NOT_ALLOWED, TestJwtTokens.algNone()),
+                Arguments.of("alg 소문자 hs512", ALGORITHM_NOT_ALLOWED, TestJwtTokens.replaceHeaderSegment(valid,
                         TestJwtTokens.base64UrlJson("{\"alg\":\"hs512\"}"))),
-                Arguments.of("alg 숫자", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("{\"alg\":512}"))),
-                Arguments.of("alg 없음", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("{}"))),
-                Arguments.of("헤더 JSON 배열", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("[\"HS512\"]"))),
-                Arguments.of("헤더 JSON 아님", TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("not-json"))),
-                Arguments.of("헤더 Base64URL 아님", TestJwtTokens.replaceHeaderSegment(valid, "!!!")),
-                Arguments.of("헤더 빈 칸", TestJwtTokens.replaceHeaderSegment(valid, "")),
-                Arguments.of("점 없음", "abcdef"),
-                Arguments.of("RS256", TestJwtTokens.rs256()),
+                Arguments.of("alg 숫자", TOKEN_MALFORMED, TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("{\"alg\":512}"))),
+                Arguments.of("alg 없음", TOKEN_MALFORMED, TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("{}"))),
+                Arguments.of("헤더 JSON 배열", TOKEN_MALFORMED, TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("[\"HS512\"]"))),
+                Arguments.of("헤더 JSON 아님", TOKEN_MALFORMED, TestJwtTokens.replaceHeaderSegment(valid, TestJwtTokens.base64UrlJson("not-json"))),
+                Arguments.of("헤더 Base64URL 아님", TOKEN_MALFORMED, TestJwtTokens.replaceHeaderSegment(valid, "!!!")),
+                Arguments.of("헤더 빈 칸", TOKEN_MALFORMED, TestJwtTokens.replaceHeaderSegment(valid, "")),
+                Arguments.of("점 없음", TOKEN_MALFORMED, "abcdef"),
+                Arguments.of("RS256", ALGORITHM_NOT_ALLOWED, TestJwtTokens.rs256()),
                 // 헤더는 HS512라고 하지만 실제로는 HS256 서명 → common 경로로 가서 알고리즘·서명 검증에서 거절
-                Arguments.of("헤더 HS512로 바꾼 auth 토큰", TestJwtTokens.replaceHeaderSegment(TestJwtTokens.validAuthToken(),
+                Arguments.of("헤더 HS512로 바꾼 auth 토큰", SIGNATURE_INVALID, TestJwtTokens.replaceHeaderSegment(TestJwtTokens.validAuthToken(),
                         TestJwtTokens.base64UrlJson("{\"alg\":\"HS512\",\"kid\":\"my-app-key\"}"))),
                 // 헤더는 HS256이라고 하지만 실제로는 HS512 서명한 common 토큰 → auth 경로로 가서 서명·iss 검증에서 거절
-                Arguments.of("헤더 HS256으로 바꾼 common 토큰", TestJwtTokens.replaceHeaderSegment(valid,
+                Arguments.of("헤더 HS256으로 바꾼 common 토큰", SIGNATURE_INVALID, TestJwtTokens.replaceHeaderSegment(valid,
                         TestJwtTokens.base64UrlJson("{\"alg\":\"HS256\",\"kid\":\"my-app-key\"}"))));
     }
 
-    @ParameterizedTest(name = "{0}")
+    @ParameterizedTest(name = "{0} → {1}")
     @DisplayName("Bearer: 헤더 alg가 HS512·HS256이 아니거나 헤더를 읽을 수 없거나 고른 규칙에서 실패하면 DomainException(1001)")
     @MethodSource("bearerRejected")
-    void Bearer_거절(String caseName, String token) {
-        assertRejected(() -> domainService.verify(input(token, TokenSourceCode.BEARER)));
+    void Bearer_거절(String caseName, AuthenticationFailureCode reason, String token) {
+        assertRejected(() -> domainService.verify(input(token, TokenSourceCode.BEARER)), reason);
     }
 }

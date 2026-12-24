@@ -64,7 +64,7 @@
 |---|---|---|---|
 | ADR4-001 | 의존성 목록 | starter 없음 | 확인됨(실행) 12/15 `./gradlew --offline -q dependencies --configuration runtimeClasspath`에서 `tradegene`·servlet·webmvc 0건 (tomcat은 EL 라이브러리 `tomcat-embed-el`만), ArchUnit "다른 tradegene 모듈 의존 금지" 통과 |
 | ADR4-002 | 게이트웨이 오류 응답 형식 | 기존 공통 응답 형식·오류 칸과 같음 | 미확인 (#7 SKEL-005) |
-| ADR4-003 | 하위 서비스가 받는 헤더 | 이름·형식이 기존과 같음 | 미확인 (#14 AUTH-009·TRACE-002) |
+| ADR4-003 | 하위 서비스가 받는 헤더 | 이름·형식이 기존과 같음 | 통과 (로컬 12/24 `CommonJwtAuthenticationTest`, `TraceIdTest`) |
 
 ## 7. 다시 검토할 조건
 

@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
 
 import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCaseOutput;
@@ -24,14 +25,16 @@ class UserControllerTest {
         AtomicReference<UserLoginUseCaseInput> captured = new AtomicReference<>();
         UserController controller = new UserController(input -> {
             captured.set(input);
-            return Mono.just(new UserLoginUseCaseOutput());
+            UserLoginUseCaseOutput output = new UserLoginUseCaseOutput();
+            output.setUserId(42L);
+            return Mono.just(output);
         });
         MockServerHttpRequest httpRequest = MockServerHttpRequest.post("/api/user/login")
                 .header("X-Forwarded-For", "203.0.113.9")
                 .remoteAddress(remoteAddress)
                 .build();
 
-        controller.login(new UserLoginRequest(), httpRequest).block();
+        controller.login(new UserLoginRequest(), MockServerWebExchange.from(httpRequest)).block();
         return captured.get().getLoginIpAddress();
     }
 

@@ -143,7 +143,7 @@
 
 - 사실: `%d{…,Asia/Seoul}%micros [%level] [%X{traceId}] [%thread] %msg%n`, logger별 환경 변수 레벨 (`SQL_LOG_LEVEL`·`KAFKA_LOG_LEVEL`·`IO_LOG_LEVEL`·`LOG_LEVEL`)
 - 근거: `tradegene-starter/src/main/resources/logback-spring.xml` 11·18·28~49, helm deployment env `ERROR` 고정 (VERIFIED-SRC)
-- 적용: 적용. 접근 로그 전용 logger만 INFO (예 `ACCESS_LOG_LEVEL`) [제안]
+- 적용: 적용. 접근 로그 전용 logger `access-log`만 INFO로 고정 (P3-5)
 - 이유: Loki 검색 방식 유지, helm이 `LOG_LEVEL=ERROR`라 접근 로그는 따로 열어야 함
 - 사용 범위: starter 모듈 + WebFlux 2개(형식만, MDC 채우는 코드 없음)
 

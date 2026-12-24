@@ -3,9 +3,12 @@ package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseOutput;
 import com.tradegene.api_gateway.commandservice.application.ports.in.AuthenticationUseCase;
+import com.tradegene.api_gateway.commandservice.domain.code.AuthenticationFailureCode;
 import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.exception.FailureReasonException;
+import com.tradegene.api_gateway.web.RequestAttributes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -32,7 +35,8 @@ import java.util.Set;
  * 3. 사번 없이 통과한 신원(auth 토큰)은 거절 (사번 조회 전, 아래 _validIdentity)
  * 4. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
  *    Authorization과 test_token·jwt_token 쿠키를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
- * 실패는 모두 DomainException(ERROR_1001) 오류 신호 → 전역 예외 처리기가 401로 응답, 하위 호출 없음. 실패 사유는 응답·로그에 넣지 않음.
+ * 실패는 모두 DomainException(ERROR_1001) 오류 신호 → 전역 예외 처리기가 401로 응답, 하위 호출 없음.
+ * 실패 사유는 코드(AuthenticationFailureCode)로 접근 로그에만 남기고 응답에는 넣지 않음.
  */
 @Component
 @RequiredArgsConstructor
@@ -63,8 +67,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         // 토큰 고르기에서 던진 예외도 오류 신호가 되게 defer 안에서 부름
         return Mono.defer(() -> authenticationUseCase.verify(_resolveCredential(exchange.getRequest())))
                 // 검증 결과가 비어 있으면 통과시키지 않음 (fail closed)
-                .switchIfEmpty(Mono.error(() -> new DomainException(ErrorInfo.ERROR_1001)))
+                .switchIfEmpty(Mono.error(() -> _authenticationFailed(AuthenticationFailureCode.VERIFICATION_ERROR)))
                 .doOnNext(this::_validIdentity)
+                // 접근 로그의 userId 칸
+                .doOnNext(output -> exchange.getAttributes().put(RequestAttributes.USER_ID, output.getUserId()))
                 .flatMap(output -> chain.filter(_setForwardExchange(exchange, output)));
     }
 
@@ -78,11 +84,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         if (authorizations != null) {
             // Authorization이 있으면 이 헤더만 봄 → 형식이 틀려도 쿠키로 내려가지 않음
             if (authorizations.size() != 1) {
-                throw new DomainException(ErrorInfo.ERROR_1001);
+                throw _authenticationFailed(AuthenticationFailureCode.CREDENTIAL_DUPLICATED);
             }
             String value = authorizations.get(0);
             if (value == null || !value.startsWith(BEARER_PREFIX) || value.length() == BEARER_PREFIX.length()) {
-                throw new DomainException(ErrorInfo.ERROR_1001);
+                throw _authenticationFailed(AuthenticationFailureCode.AUTHORIZATION_INVALID);
             }
             return _setVerifyUseCaseInput(value.substring(BEARER_PREFIX.length()), TokenSourceCode.BEARER);
         }
@@ -94,12 +100,13 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         boolean hasAuth = authTokens != null && !authTokens.isEmpty();
         // 두 쿠키 함께·둘 다 없음(이름 모를 쿠키만 포함)은 거절
         if (hasCommon == hasAuth) {
-            throw new DomainException(ErrorInfo.ERROR_1001);
+            throw _authenticationFailed(hasCommon
+                    ? AuthenticationFailureCode.CREDENTIAL_DUPLICATED : AuthenticationFailureCode.TOKEN_MISSING);
         }
         // 같은 이름 쿠키가 여러 개면 거절
         List<HttpCookie> tokens = hasCommon ? commonTokens : authTokens;
         if (tokens.size() != 1) {
-            throw new DomainException(ErrorInfo.ERROR_1001);
+            throw _authenticationFailed(AuthenticationFailureCode.CREDENTIAL_DUPLICATED);
         }
         return _setVerifyUseCaseInput(tokens.get(0).getValue(), hasCommon ? TokenSourceCode.COMMON : TokenSourceCode.AUTH);
     }
@@ -115,8 +122,15 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     // P3-3에서 이 자리를 사번 조회(common-query detail-all)로 사번을 채우는 단계로 바꿈
     private void _validIdentity(AuthenticationVerifyUseCaseOutput output) {
         if (output.getEmployeeNumber() == null) {
-            throw new DomainException(ErrorInfo.ERROR_1001);
+            throw _authenticationFailed(AuthenticationFailureCode.EMPLOYEE_NUMBER_MISSING);
         }
+    }
+
+    // 응답은 사유와 관계없이 같고, 사유 코드는 접근 로그에만 남음
+    private DomainException _authenticationFailed(AuthenticationFailureCode failureCode) {
+        DomainException exception = new DomainException(ErrorInfo.ERROR_1001);
+        exception.initCause(new FailureReasonException(failureCode.name()));
+        return exception;
     }
 
     private ServerWebExchange _setForwardExchange(ServerWebExchange exchange, AuthenticationVerifyUseCaseOutput output) {

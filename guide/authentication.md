@@ -90,7 +90,24 @@
 
 - 모든 인증 실패는 HTTP 401, `{"status":"error","content":{"errorCode":"1001","errorMessage":"인증에 실패했습니다.","extraMessage":"인증에 실패했습니다."}}` 하나입니다. 실패 사유(만료·서명 불일치 등)는 응답에 넣지 않습니다.
 - 하위 서비스는 호출하지 않습니다.
-- 로그: 전역 예외 처리기가 WARN 한 줄(메서드·경로·코드)만 남깁니다. 토큰·쿠키·클레임은 남기지 않습니다. 서버는 `LOG_LEVEL=ERROR`라 이 줄이 보이지 않으며, 실패 사유는 접근 로그(P3-5)에 남길 예정입니다.
+- 로그: 전역 예외 처리기가 WARN 한 줄(메서드·경로·코드)만 남깁니다. 토큰·쿠키·클레임은 남기지 않습니다. 서버는 `LOG_LEVEL=ERROR`라 이 줄이 보이지 않습니다.
+- 실패 사유는 접근 로그의 `reason` 칸에 남습니다 ([architecture.md](architecture.md) 3-4절).
+
+  | `reason` | 뜻 |
+  |---|---|
+  | `TOKEN_MISSING` | 토큰이 없거나 빈 값 |
+  | `CREDENTIAL_DUPLICATED` | `Authorization`이나 토큰 쿠키가 둘 이상 |
+  | `AUTHORIZATION_INVALID` | `Authorization`이 `Bearer <토큰>` 모양이 아님 |
+  | `TOKEN_MALFORMED` | 토큰을 읽을 수 없음 (형식, 인코딩, 압축) |
+  | `ALGORITHM_NOT_ALLOWED` | 허용하지 않는 서명 알고리즘이거나 서명이 없음 |
+  | `SIGNATURE_INVALID` | 서명 불일치 |
+  | `TOKEN_EXPIRED` | 만료 |
+  | `ISSUER_INVALID` | 발급자(`iss`)가 규칙과 다름 |
+  | `CLAIM_INVALID` | 만료 시각, 사번, 사용자 ID가 없거나 모양이 다름. 아직 유효하지 않은 토큰(`nbf`)도 포함 |
+  | `EMPLOYEE_NUMBER_MISSING` | 검증은 통과했으나 사번을 알 수 없음 (auth 토큰) |
+  | `VERIFICATION_ERROR` | 그 밖의 검증 실패 |
+
+- 로그인 거절(401)은 common이 사유를 구분해 주지 않아 `reason`이 `-`입니다. 입력한 사번도 남기지 않습니다.
 
 ## 5. SDK 로그인과 게이트웨이 토큰
 
@@ -128,6 +145,7 @@
 | `JwtParser` 설정 (발급처별 키·알고리즘 고정·zip 거절·auth와 게이트웨이 `iss`), 게이트웨이 서명 키 | `infrastructure/config/JwtConfig` |
 | 발급처 분기·Bearer `alg` 판별·클레임 검사 | `domain/service/AuthenticationDomainService` |
 | 자격 증명 출처 | `domain/code/TokenSourceCode` |
+| 인증 실패 사유 | `domain/code/AuthenticationFailureCode` |
 | SDK 로그인 | `infrastructure/adapter/web/UserController` → `application/service/UserService` → `domain/service/UserDomainService` |
 | common 로그인 호출 | `infrastructure/adapter/proxy/CommonClientImpl` |
 | 게이트웨이 토큰 서명 | `domain/service/GatewayTokenDomainService` |

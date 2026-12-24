@@ -6,6 +6,7 @@ import com.tradegene.api_gateway.commandservice.application.ports.in.UserUseCase
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginResponse;
 import com.tradegene.api_gateway.web.ApiResponse;
+import com.tradegene.api_gateway.web.RequestAttributes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.net.Inet4Address;
@@ -36,11 +38,13 @@ public class UserController {
 
     @PostMapping("/login")
     public Mono<ResponseEntity<ApiResponse<UserLoginResponse>>> login(@RequestBody UserLoginRequest request,
-            ServerHttpRequest httpRequest) {
+            ServerWebExchange exchange) {
         /* =================================================================
          * UseCase 호출
          * ================================================================= */
-        return userUseCase.login(_setLoginUseCaseInput(request, httpRequest))
+        return userUseCase.login(_setLoginUseCaseInput(request, exchange.getRequest()))
+                // 접근 로그의 userId 칸. 실패하면 입력한 사번도 남기지 않음
+                .doOnNext(output -> exchange.getAttributes().put(RequestAttributes.USER_ID, output.getUserId()))
                 /* =================================================================
                  * 출력값 조립 (토큰이 든 응답은 저장되지 않게 함)
                  * ================================================================= */

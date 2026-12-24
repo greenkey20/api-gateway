@@ -6,7 +6,9 @@ import com.tradegene.api_gateway.commandservice.application.ports.out.CommonClie
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.CommonLoginRequest;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.web.RequestAttributes;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -26,6 +28,7 @@ import java.util.concurrent.TimeoutException;
  * - 성공 = HTTP 200이고 본문 status가 success이고 test_token 쿠키가 비어 있지 않은 값으로 정확히 1개
  * - 거절(1001) = HTTP 400이고 본문 errorCode가 0002 (없는 사번·비밀번호 오류·횟수 초과·사용 정지)
  * - 그 밖의 응답·연결 실패·읽을 수 없는 본문 = 1005, 본문을 다 읽을 때까지 시간 제한을 넘으면 1006
+ * 추적 ID는 Reactor Context(TraceIdFilter)에서 읽어 trace_id 헤더로 보냄. 없으면 만들지 않고 헤더를 뺌.
  * common의 오류 문구·비밀번호·토큰은 예외 문구와 로그에 넣지 않음.
  */
 @Slf4j
@@ -59,19 +62,27 @@ public class CommonClientImpl implements CommonClient {
 
     @Override
     public Mono<CommonLoginResponse> login(String userDefinedField, String password, String loginIpAddress) {
+        return Mono.deferContextual(context -> _login(userDefinedField, password, loginIpAddress,
+                context.getOrDefault(RequestAttributes.TRACE_ID, null)));
+    }
+
+    private Mono<CommonLoginResponse> _login(String userDefinedField, String password, String loginIpAddress, String traceId) {
         return commonWebClient.post()
                 .uri(LOGIN_PATH)
                 .headers(headers -> {
                     if (loginIpAddress != null) {
                         headers.set(CLIENT_IP_HEADER, loginIpAddress);
                     }
+                    if (traceId != null) {
+                        headers.set(RequestAttributes.TRACE_ID_HEADER, traceId);
+                    }
                 })
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(_setLoginRequest(userDefinedField, password))
-                .exchangeToMono(this::_readLoginResponse)
+                .exchangeToMono(response -> _readLoginResponse(response, traceId))
                 // 연결부터 본문 끝까지 전체 시간
                 .timeout(timeout)
-                .onErrorMap(this::_toDomainException);
+                .onErrorMap(ex -> _toDomainException(ex, traceId));
     }
 
     private CommonLoginRequest _setLoginRequest(String userDefinedField, String password) {
@@ -82,26 +93,26 @@ public class CommonClientImpl implements CommonClient {
         return request;
     }
 
-    private Mono<CommonLoginResponse> _readLoginResponse(ClientResponse response) {
+    private Mono<CommonLoginResponse> _readLoginResponse(ClientResponse response, String traceId) {
         return response.bodyToMono(JsonNode.class)
-                .map(body -> _setLoginResponse(response, body))
+                .map(body -> _setLoginResponse(response, body, traceId))
                 // 본문이 없는 응답은 성공으로 보지 않음
-                .switchIfEmpty(Mono.error(() -> _unavailable("본문 없음 status=" + response.statusCode().value())));
+                .switchIfEmpty(Mono.error(() -> _unavailable("본문 없음 status=" + response.statusCode().value(), traceId)));
     }
 
-    private CommonLoginResponse _setLoginResponse(ClientResponse response, JsonNode body) {
+    private CommonLoginResponse _setLoginResponse(ClientResponse response, JsonNode body, String traceId) {
         int status = response.statusCode().value();
         if (status == HttpStatus.BAD_REQUEST.value()
                 && LOGIN_REJECTED_CODE.equals(body.path("content").path("errorCode").asText())) {
             throw new DomainException(ErrorInfo.ERROR_1001);
         }
         if (status != HttpStatus.OK.value() || !STATUS_SUCCESS.equals(body.path("status").asText())) {
-            throw _unavailable("성공이 아닌 응답 status=" + status);
+            throw _unavailable("성공이 아닌 응답 status=" + status, traceId);
         }
 
         List<String> tokens = _commonTokens(response.headers().header(HttpHeaders.SET_COOKIE));
         if (tokens.size() != 1 || tokens.get(0).isBlank()) {
-            throw _unavailable("test_token 쿠키가 1개가 아니거나 비어 있음 count=" + tokens.size());
+            throw _unavailable("test_token 쿠키가 1개가 아니거나 비어 있음 count=" + tokens.size(), traceId);
         }
 
         CommonLoginResponse loginResponse = new CommonLoginResponse();
@@ -119,7 +130,7 @@ public class CommonClientImpl implements CommonClient {
                 .toList();
     }
 
-    private Throwable _toDomainException(Throwable ex) {
+    private Throwable _toDomainException(Throwable ex, String traceId) {
         if (ex instanceof DomainException) {
             return ex;
         }
@@ -128,11 +139,13 @@ public class CommonClientImpl implements CommonClient {
         }
         // 예외 문구에는 주소·본문 조각이 들어갈 수 있어 종류만 남김
         Throwable cause = ex instanceof WebClientRequestException && ex.getCause() != null ? ex.getCause() : ex;
-        return _unavailable("cause=" + cause.getClass().getName());
+        return _unavailable("cause=" + cause.getClass().getName(), traceId);
     }
 
-    private DomainException _unavailable(String reason) {
-        log.error("common 로그인 호출 실패 {}", reason);
+    private DomainException _unavailable(String reason, String traceId) {
+        try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestAttributes.TRACE_ID_MDC_KEY, traceId)) {
+            log.error("common 로그인 호출 실패 {}", reason);
+        }
         return new DomainException(ErrorInfo.ERROR_1005);
     }
 }
