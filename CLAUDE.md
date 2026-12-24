@@ -173,6 +173,9 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - `REQUEST CHANGES` → developer 수정 → 재검토. 같은 작업에서 3회를 넘으면 멈추고 사용자에게 보고
   - reviewer가 같은 종류의 문제를 두 번째 지적하면 → 지침(CLAUDE.md·Skill) 문장을 늘리지 않고, 그 문제를 잡는 테스트·정적 검사(ArchUnit·BlockHound 등) 추가를 다음 작업 후보로 사용자에게 보고
   - reviewer의 `APPROVE`는 사용자 승인·커밋 승인·배포 승인이 아님
+  - 계획 검토 (5단계 뒤·승인 전, 2026-12-24 사용자 결정): 되돌리기 어려운 결정(인증·신뢰 경계, 4절 약속, DB 표, 운영 전환 방식, 새 ADR)이 있으면 Codex에 1번 검토받음. 작업 도중 그런 결정이 새로 생겨도 같음
+    - 1번으로 끝냄. High 지적을 채택해 계획을 고쳤을 때만 1번 더. 문서·테스트만 바뀌는 작업, 작은 수정, 잠정 결정은 생략
+    - 외부 전송 확인·읽기 전용은 아래 "다중 리뷰"와 같음. 검토 결과는 사용자 승인이 아님. 절차 = `/gateway-peer-review`
   - 다중 리뷰 (9단계 뒤, 2026-12-21 사용자 결정): Claude Code = 주 도구(분석·구현·1차 검토), 다른 모델 = 읽기 전용 2차 검토
     - 적용 범위: Codex = `src/main` 동작이 바뀌는 작업 (기능·결함 수정·리팩터링, 테스트 기반 코드 포함) 필수. 문서·테스트만 바뀐 작업은 reviewer만. Antigravity = 인증·신뢰 경계 핵심 변경, 또는 reviewer·Codex 의견 충돌 때만
     - 순서: reviewer `APPROVE` → Codex → (해당 시) Antigravity → 메인 세션이 지적을 한 표로 합침 (중복 제거, 지적마다 채택·기각과 근거) → 채택분은 developer 수정 → reviewer 재검토, 같은 도구에 해소 여부 재검토 → 사용자 최종 판정
@@ -182,7 +185,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
     - 요청 양식·호출 방법·결과 파일 이름 = `docs/reviews/README.md`. 원문 = `docs/reviews/`, 요약 = 노션 tasks `## 검토`
     - 검토 도구의 `APPROVE`도 사용자 승인·커밋 승인이 아님
   - 1~2개 파일의 작은 수정은 agent 없이 메인 세션이 직접 함 (사용자가 지정하면 그대로)
-  - Skill (명시 호출만, 절차의 원천은 이 절): `/gateway-feature` = 위 표 순서 진행(`design-review` 인자 = 외부 설계안·ADR 초안을 코드 수정 없이 검증) · `/gateway-security-audit` = 3·4·7·8절 기준 읽기 전용 보안 감사. 수동 Acceptance Test = `.claude/skills/<이름>/evals/cases.md`
+  - Skill (명시 호출만, 절차의 원천은 이 절): `/gateway-feature` = 위 표 순서 진행(`design-review` 인자 = 외부 설계안·ADR 초안을 코드 수정 없이 검증) · `/gateway-security-audit` = 3·4·7·8절 기준 읽기 전용 보안 감사 · `/gateway-peer-review` = 계획 검토 (명시 호출 외에 `gateway-issue` 7단계에서도 부름). 수동 Acceptance Test = `.claude/skills/<이름>/evals/cases.md`
 
 - Superpowers 허용 범위 (보조 단계만). 이슈 시작·기능 개발의 주 흐름은 `gateway-issue`·`gateway-feature`와 이 문서임.
 
