@@ -37,6 +37,26 @@
 - bond·risk는 actuator 설정을 dev·prod·test 프로필 파일에만 두고 `probes.enabled`가 없음 (INFERRED: 쿠버네티스 환경 자동 감지로 probe가 켜짐). 기본 프로필에는 actuator 설정 없음
 - 게이트웨이 (P2-1): 기본 `application.properties` = VERIFIED-RUN (로컬 테스트), `application-dev`·`-prod`·`-test.properties` = VERIFIED-SRC (기본과 같은 내용 확인) + dev 프로필 = VERIFIED-RUN (12/15 `SPRING_PROFILES_ACTIVE=dev`로 `ActuatorEndpointTest` 13건·`ApiGatewayBootTest` 6건 실패 0, 로그에 dev 프로필 활성 확인). prod·test 기동은 미실행. 경로·노출·태그 + `probes.enabled=true` (12/15 yml → properties, 팀 관례). Boot 테스트는 기본으로 지표 내보내기를 꺼서 테스트에 `@AutoConfigureObservability`가 필요했음
 
+### 3-1. 개발 서버에서 Prometheus가 쓰이는 방식 (VERIFIED-RUN 2026-12-25, Grafana 조회. 운영은 UNCONFIRMED)
+
+- 한 줄 요약: 지표는 4월부터 계속 모으고 있으나, 자동 알림 없이 사람이 Grafana에서 찾아보는 용도 (INFERRED: 조회 기록과 알림 연결 상태로 판단)
+- 시작: `observability` 네임스페이스는 2026-04-14에 생김. 직접 만든 대시보드는 2026-04-14 ~ 04-29에 만들어졌고 그 뒤 수정 기록이 없음
+- 보관 기간: 10일 (`storage.tsdb.retention.time=10d`) → 그보다 오래된 수치는 따로 적어 두어야 함
+
+| 구분 | 내용 |
+|---|---|
+| 수집 대상 (서비스) | `http_server_requests_*`를 내보내는 서비스 44개. HTTP 요청, JVM, DB 연결(hikaricp), Kafka 등 Spring Boot가 자동으로 만드는 지표 |
+| 직접 만든 지표 | `market_indicator_management`만 (`market_indicator_management_engine_batch_latency_seconds` 등). 다른 모듈의 `src/main/java`에서는 Micrometer 사용을 찾지 못함 (VERIFIED-SRC) |
+| 수집 대상 (인프라) | Kafka, PostgreSQL(CNPG), Cilium, 서버(node-exporter) |
+| 대시보드 | 40개. 서비스용은 `Spring Boot 3.x Statistics`, `Spring Boot Kafka Listeners` 2개이고 나머지는 인프라용 |
+| 조회 | 최근 7일 `/api/ds/query` 232건. 매일이 아니라 며칠에 몰려 있음. Grafana 계정이 1개라 누가 봤는지 구분할 수 없고, 게이트웨이 작업에서 본 것도 섞여 있을 수 있음 |
+| 알림 | 규칙 149개, 서비스 지표를 쓰는 규칙 0개. 연결된 Alertmanager 0개 → 규칙이 울려도 전달되지 않음. Grafana 알림 규칙도 0개 |
+
+- 수집 조건은 파드의 `prometheus.io/*` 어노테이션임. `tradegene-woori` 차트의 deployment 28개 중 `web`을 뺀 27개에 있음 (VERIFIED-SRC)
+- 게이트웨이에 주는 의미
+  - 게이트웨이의 이상을 자동으로 알려 주는 장치가 없음 → 전환할 때는 사람이 직접 지표를 봐야 함
+  - 라우트별 지표를 보여 주는 대시보드는 없음 → Explore에서 `guide/runbook.md` 5-2절의 조회식을 씀
+
 ## 4. 게이트웨이 적용
 
 | 항목 | 판정 | 이유 |
