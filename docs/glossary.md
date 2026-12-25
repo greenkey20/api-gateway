@@ -85,7 +85,7 @@
 
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
-| Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트, 미등록 경로 차단 | P1 | — | — |
+| Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트(`RouteStoreImpl`), 미등록 경로 404. 원천은 `gateway.route.source`로 고름 (ADR-039) | P1 | — | — |
 | Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 개발 서버 설정(`application-dev.properties`)에 서비스 라우트를 둠 (ADR-032). 기본 설정에는 없고, 테스트는 `@DynamicPropertySource`로 넣음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
 | Route·Predicate | 라우트 = "이 주소로 온 요청은 저 서비스로 보낸다"는 규칙 한 건, Predicate = 요청이 그 라우트에 맞는지 판정하는 조건 (예 `Path=`) | 예약 경로 판정은 `Path=` 술어와 같은 경로 값(`valueToMatch`)으로 함 (ADR-024). 서비스마다 라우트 1건 (ADR-032) | P1 | `docs/learning/api-gateway.md` | Spring Cloud Gateway 문서 |
 | GlobalFilter | 라우트가 매칭된 모든 요청에 적용되는 Spring Cloud Gateway 필터 | `ReservedPathFilter` (가장 먼저 실행) | P1 | — | Spring Cloud Gateway 문서 |
@@ -115,7 +115,7 @@
 | Prometheus | 지표를 주기적으로 긁어 가는(scrape) 시계열 DB | 파드 어노테이션으로 수집 대상 등록 | P1 | — | — |
 | Loki·Grafana | Loki = 로그 저장소, Grafana = 로그·지표 조회·대시보드 | 접근 로그 조회, 추적 ID 검색, 대시보드 | P1 | — | — |
 | Spring Boot Actuator | 헬스·지표 등 운영용 엔드포인트를 제공하는 Boot 모듈. 노출 목록(`management.endpoints.web.exposure.include`)으로 웹 공개 범위를 정함 | 기준 경로 `/metrics`, 노출은 `health`·`prometheus`만 (P2-1). 그 밖의 경로(`restart`·`env` 등)는 404 | P1 | — | Spring Boot 문서 "Actuator" |
-| Health Group | Actuator 헬스 지표 가운데 일부만 묶어 별도 경로로 내보내는 설정. readiness·liveness 그룹이 대표적 | `/metrics/health/readiness`·`liveness`. readiness에 정책 적재 상태를 넣을지는 ADR-002 U4 미결 | P1 | — | Spring Boot 문서 "Kubernetes Probes" |
+| Health Group | Actuator 헬스 지표 가운데 일부만 묶어 별도 경로로 내보내는 설정. readiness·liveness 그룹이 대표적 | `/metrics/health/readiness`·`liveness`. readiness에 라우트 첫 적재 여부(`routeLoad`)를 넣음 (ADR-002 U4, ADR-039) | P1 | — | Spring Boot 문서 "Kubernetes Probes" |
 
 ### 배포·화면
 
@@ -128,7 +128,7 @@
 | Pod Anti-Affinity | 조건에 맞는 다른 파드가 있는 노드에는 새 파드를 두지 않도록 하는 배치 규칙. `required…`면 지킬 수 없을 때 파드가 뜨지 않음 | 기존 배포 템플릿이 같은 앱 파드를 노드마다 1개로 제한 → 게이트웨이 복제 수는 노드 수 이하 | P2 | — | Kubernetes 문서 "Assigning Pods to Nodes" |
 | Kubernetes Secret | 비밀번호·키 같은 작은 비밀 값을 파드 밖에 두고 환경 변수·파일로 넣어 주는 쿠버네티스 객체 | 기존 템플릿은 DB 접속에만 선택적으로 씀. 서명 키에는 쓰지 않음 (ADR-023: 기존처럼 설정 파일) | P2 | — | Kubernetes 문서 "Secrets" |
 | ArgoCD | Git·레지스트리에 있는 원하는 상태를 쿠버네티스에 맞춰 적용하는 GitOps 배포 도구 | 개발 서버 차트 설치를 맡는 도구로 추정 (가정). 차트 설치는 인프라 소관 | P2 | — | Argo CD 공식 문서 |
-| Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 첫 정책 적재 전 DOWN 후보 (ADR-002 U4) | P1 | — | Kubernetes 문서 |
+| Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 라우트를 DB에서 가져오면 첫 적재 전까지 DOWN (ADR-002 U4) | P1 | — | Kubernetes 문서 |
 | Liveness Probe | 컨테이너가 살아 있는지 쿠버네티스가 확인하는 검사. 실패가 이어지면 컨테이너를 재시작 | `/metrics/health/liveness`. DB·정책 상태는 넣지 않음 [제안] (재시작 반복 방지) | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
 | Startup Probe | 컨테이너 기동이 끝날 때까지 다른 검사를 미루고, 정한 횟수 안에 성공하지 못하면 재시작시키는 검사 | 기존 배포 템플릿은 readiness 경로를 씀 (확인됨(소스)). 게이트웨이 설정은 인프라 소관이라 모름 → U4와 관련 | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
 | Testcontainers | 테스트 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 개발 DB와 같은 버전의 PostgreSQL을 띄워 저장소를 테스트함 (`support/PostgresTestContainer`). Docker가 있는 WSL에서만 돎 (ADR-002 U7) | P2 | `docs/learning/r2dbc.md` | Testcontainers 문서 |

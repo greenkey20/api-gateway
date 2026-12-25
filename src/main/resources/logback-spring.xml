@@ -12,6 +12,8 @@
 
     <!-- 접근 로그(AccessLogFilter): 서버의 LOG_LEVEL=ERROR에서도 나오게 INFO로 고정 -->
     <logger name="access-log" level="INFO"/>
+    <!-- 라우트 적재 결과(RouteService): 서버에서도 적재한 개수가 보이게 INFO로 고정 -->
+    <logger name="route-load" level="INFO"/>
 
     <root level="${LOG_LEVEL:-INFO}">
         <appender-ref ref="CONSOLE"/>

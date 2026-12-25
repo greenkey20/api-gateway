@@ -63,6 +63,15 @@ public final class PostgresTestContainer {
                 + CONTAINER.getDatabaseName();
     }
 
+    /** DB가 연결은 유지한 채 응답하지 않게 함. 반드시 resume()으로 되돌림 (같은 JVM의 테스트가 함께 씀). */
+    public static void pause() {
+        DockerClientFactory.instance().client().pauseContainerCmd(CONTAINER.getContainerId()).exec();
+    }
+
+    public static void resume() {
+        DockerClientFactory.instance().client().unpauseContainerCmd(CONTAINER.getContainerId()).exec();
+    }
+
     /** 개발 DB에 적용한 SQL을 실행함 (IF NOT EXISTS라 다시 실행해도 됨). */
     public static void applyDdl() {
         try {
