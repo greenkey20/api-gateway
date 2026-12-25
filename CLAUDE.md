@@ -22,7 +22,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 화면 | Thymeleaf 내장 관리 화면 (2027-01-08까지), 관리 API(JSON)를 먼저 만듦 |
 | 기간 | 2026-12-11 ~ 2027-01-08, 회사 개발 서버 한정 |
 
-- 흐름: 요청 → 추적 ID 부여 → JWT 검증 → 신원 헤더 교체 → API 권한·정책 확인 → 하위 서비스 전달 → 접근 로그 1줄
+- 흐름: 요청 → trace_id 부여 → JWT 검증 → 신원 헤더 교체 → API 권한·정책 확인 → 하위 서비스 전달 → 접근 로그 1줄
 - 앞단(ingress)은 고객사마다 다름 (Envoy·Kong) → 앞단 제품 기능에 기대지 않음
 - Kafka는 쓰지 않음 (접근 로그 = 표준 출력 → Loki, 인스턴스 동기화 = Redis)
 
@@ -32,7 +32,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 발급처 2곳 JWT 검증, 신원 헤더 교체
   - API 목록·역할별 API 권한·정책 관리 (관리 API → 관리 화면)
   - 승인된 범위 안의 사용량 제한·타임아웃·서킷 브레이커
-  - 추적 ID 부여·전파, 접근 로그·지표
+  - trace_id 부여·전파, 접근 로그·지표
   - 개발 서버 배포·검증, 적용·운영 가이드
 - 하지 않는 일 (예외는 구현 전 사용자 승인)
   - 기존 MSA 소스, `tradegene-starter`, `tradegene-web` 수정
@@ -78,7 +78,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 |---|---|---|
 | 1 | 신원·추적 헤더 이름 | `trace_id`·`user_id`·`entity_id`·`portfolio_id`·`employee_number` (snake_case) |
 | 2 | 숫자 헤더 | `user_id`·`entity_id`·`portfolio_id`는 숫자 문자열 (하위 서비스가 숫자 아니면 0으로 읽음) |
-| 3 | 추적 ID | 게이트웨이 UUID 1개를 `trace_id` 요청 헤더·응답 헤더로, 외부 값은 덮어씀 |
+| 3 | trace_id | 게이트웨이가 만든 UUID 1개를 같은 이름의 요청 헤더·응답 헤더로, 외부 값은 덮어씀 |
 | 4 | 공통 응답 형식 (ApiResponse) | `{"status":"success"\|"error","content":…}` |
 | 5 | 오류 칸 | `content = {errorCode, errorMessage, extraMessage}` (camelCase) |
 | 6 | 성공 본문 칸 | snake_case (`@JsonNaming(SnakeCaseStrategy)`) |
@@ -113,7 +113,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 저장소 구조·빌드·배포 | `repository-overview.md` |
 | 패턴 판정 요약 | `patterns.md` |
 | 인증 (JWT·쿠키·사용자 조회) | `auth.md` |
-| HTTP 헤더·추적 ID·오류 처리 | `http-trace.md` |
+| HTTP 헤더·trace_id·오류 처리 | `http-trace.md` |
 | API 관례 (계층·엔드포인트·DTO) | `api-conventions.md` |
 | Java 작성 관례 (계층별 클래스 모양·lombok·이름) | `code-conventions.md` |
 | PostgreSQL·등록/수정 기록 칸·DDL | `persistence.md` |

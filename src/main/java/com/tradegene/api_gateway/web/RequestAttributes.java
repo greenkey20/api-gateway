@@ -6,7 +6,7 @@ package com.tradegene.api_gateway.web;
  */
 public final class RequestAttributes {
 
-    // 추적 ID (String). Reactor Context에도 같은 이름으로 넣음
+    // trace_id (String). Reactor Context에도 같은 이름으로 넣음
     public static final String TRACE_ID = RequestAttributes.class.getName() + ".traceId";
 
     // 인증을 통과했거나 로그인에 성공한 사용자 ID (Long)
@@ -25,7 +25,7 @@ public final class RequestAttributes {
     // 응답을 보내기 전에 클라이언트가 먼저 끊어 난 오류인지 (Boolean, 맞을 때만 넣음). 게이트웨이 고장과 구분해 로그를 남기는 데 씀
     public static final String CLIENT_DISCONNECTED = RequestAttributes.class.getName() + ".clientDisconnected";
 
-    // 추적 ID를 주고받는 HTTP 헤더 이름 (기존 MSA와의 약속)
+    // trace_id를 주고받는 HTTP 헤더 이름 (기존 MSA와의 약속)
     public static final String TRACE_ID_HEADER = "trace_id";
 
     // 로그 한 줄의 [traceId] 칸을 채우는 MDC 이름 (logback-spring.xml)

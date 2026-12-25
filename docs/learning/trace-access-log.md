@@ -1,8 +1,8 @@
-# 추적 ID와 접근 로그
+# trace_id와 접근 로그
 
 ## 1. 정의 (Definition)
 
-- 추적 ID: 요청 하나에 붙이는 번호. 여러 서비스의 로그에서 같은 요청을 이어서 찾는 데 씀
+- `trace_id`: 요청 하나에 붙이는 번호. 여러 서비스의 로그에서 같은 요청을 이어서 찾는 데 씀
 - 접근 로그: 요청마다 누가, 무엇을 불렀고 어떻게 끝났는지 남기는 한 줄
 
 ## 2. 왜 생겼나 (Why It Exists)
@@ -29,7 +29,7 @@
 - `TraceIdFilter.filter()`: UUID 생성, 헤더 덮어쓰기, 요청 속성과 Reactor Context에 저장
 - `AccessLogFilter`: 끝난 방식(정상, 오류, 끊김)을 나눠 1줄을 남김
 - `GatewayErrorWebExceptionHandler.handle()`: 오류 코드와 사유를 요청 속성에 적음
-- `CommonClientImpl.login()`: `Mono.deferContextual`로 추적 ID를 꺼내 common 호출에 넣음
+- `CommonClientImpl.login()`: `Mono.deferContextual`로 `trace_id`를 꺼내 common 호출에 넣음
 - `logback-spring.xml`: `access-log`를 INFO로 고정
 - 테스트: `TraceIdTest`, `AccessLogTest`
 

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -19,11 +20,11 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 import org.springframework.cloud.gateway.config.GatewayProperties;
 
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
-import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceInput;
-import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.service.RouteDomainService;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteCacheStoreImpl;
 import com.tradegene.api_gateway.support.FakeApiReader;
+import com.tradegene.api_gateway.support.FakeRouteCacheStore;
 
 /**
  * application-dev.properties의 라우트 설정 확인: 서비스 30개가 빠짐·중복 없이 /app/<서비스>/** → http://<서비스>:8000 (앞 두 칸 제거).
@@ -95,12 +96,16 @@ class DevRouteConfigTest {
     void DB_30행과_같음() throws IOException {
         GatewayProperties gatewayProperties = new Binder(new MapConfigurationPropertySource(devRoutes()))
                 .bind(GatewayProperties.PREFIX, GatewayProperties.class).get();
-        RouteBuildDomainServiceInput input = new RouteBuildDomainServiceInput();
-        input.setGrid(IntStream.range(0, SERVICES.size()).mapToObj(i -> FakeApiReader.serviceRow(i + 1, SERVICES.get(i))).toList());
-        List<RouteBuildDomainServiceOutput.Row> routes = new RouteDomainService().build(input).getGrid();
+        FakeApiReader apiReader = new FakeApiReader(
+                IntStream.range(0, SERVICES.size()).mapToObj(i -> FakeApiReader.serviceRow(i + 1, SERVICES.get(i))).toList());
+        FakeRouteCacheStore loaded = new FakeRouteCacheStore();
+        Duration limit = Duration.ofSeconds(10);
+        List<RouteLoadDomainServiceOutput.Row> routes =
+                new RouteDomainService(apiReader, loaded, RouteSourceCode.DATABASE, limit).load().block(limit).getGrid();
         RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, gatewayProperties, RouteSourceCode.COMPARE);
 
         assertThat(gatewayProperties.getRoutes()).hasSize(30);
+        assertThat(loaded.replaced()).isEqualTo(routes);
         assertThatCode(() -> routeCacheStore.compare(routes)).doesNotThrowAnyException();
     }
 }

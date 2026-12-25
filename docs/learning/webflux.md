@@ -58,7 +58,7 @@ apiReader.findByApiId(apiId)
 
 ### 요청을 따라다니는 값
 
-- 기존 서비스는 추적 ID와 로그인 아이디를 스레드에 묶어 둠 (`WorkContextHolder`)
+- 기존 서비스는 `trace_id`와 로그인 아이디를 스레드에 묶어 둠 (`WorkContextHolder`)
 - WebFlux는 처리 도중 스레드가 바뀌므로 스레드에 묶으면 값을 잃거나 다른 요청의 값을 읽음. 그래서 Reactor Context에 넣음 (`contextWrite`로 넣고 `deferContextual`로 읽음)
 
 ## 4. 이 프로젝트 적용 (Tradegene Application)
@@ -70,7 +70,7 @@ apiReader.findByApiId(apiId)
 ## 5. 관련 코드 (Code Reference)
 
 - 조회 포트: `ApiReader`, `ApiReaderImpl`
-- 여러 건을 모아서 쓰는 곳: `RouteService`의 라우트 적재 (`collectList()`)
+- 여러 건을 모아서 쓰는 곳: `RouteDomainService.load()`의 라우트 적재 (`collectList()`)
 - 하위 호출과 Context 읽기: `CommonClientImpl.login` (`Mono.deferContextual`)
 - Context 넣기: `TraceIdFilter`
 

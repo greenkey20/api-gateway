@@ -251,7 +251,7 @@
 | 기동 실패, 로그에 `gateway.route.source` | 값이 `properties`, `compare`, `database`가 아님 | 값을 고쳐 다시 커밋 |
 | 504 `1006` (라우트) | 하위 서비스가 130초 안에 답하지 않음 | 하위 서비스는 요청을 계속 처리했을 수 있음 → 주문이면 주문 상태를 먼저 조회. 다시 보내지 않음 (ADR-034) |
 
-### 5-1. 추적 ID로 요청 찾기
+### 5-1. trace_id로 요청 찾기
 
 1. 응답 헤더 `trace_id` 값을 받습니다. 게이트웨이가 만든 오류 응답에도 있습니다.
 2. Grafana의 Loki에서 `service_name`을 `api-gateway`로 고르고 그 값으로 검색합니다. 접근 로그 1줄이 나옵니다.
@@ -260,10 +260,10 @@
 | 접근 로그 | 볼 곳 |
 |---|---|
 | `errorCode=1001` | `reason` 칸 ([authentication.md](authentication.md) 4절) |
-| `errorCode=1005`, `1006`, `9999` | 같은 추적 ID의 게이트웨이 ERROR 로그 |
+| `errorCode=1005`, `1006`, `9999` | 같은 `trace_id`의 게이트웨이 ERROR 로그 |
 | `errorCode=-`, `status`가 4xx나 5xx | 하위 서비스가 준 오류 → 하위 서비스 로그 |
-| `end=aborted` | 응답을 보내던 중 시간 초과(`errorCode=1006`)이거나 하위 서비스가 끊음(`errorCode=-`). 추적 ID가 붙은 게이트웨이 ERROR 로그는 없음 → 하위 서비스 로그 |
-| `end=cancel` | 클라이언트가 먼저 끊음 → 부르는 쪽의 시간 제한. 로그인 본문을 보내다 끊으면 `클라이언트가 먼저 끊음` WARN 로그도 남음. 연결을 강제로 끊은 경우(RST)에는 추적 ID가 없는 `Operator called default onErrorDropped` ERROR가 함께 나올 수 있지만 게이트웨이 고장이 아님 |
+| `end=aborted` | 응답을 보내던 중 시간 초과(`errorCode=1006`)이거나 하위 서비스가 끊음(`errorCode=-`). `trace_id`가 붙은 게이트웨이 ERROR 로그는 없음 → 하위 서비스 로그 |
+| `end=cancel` | 클라이언트가 먼저 끊음 → 부르는 쪽의 시간 제한. 로그인 본문을 보내다 끊으면 `클라이언트가 먼저 끊음` WARN 로그도 남음. 연결을 강제로 끊은 경우(RST)에는 `trace_id`가 없는 `Operator called default onErrorDropped` ERROR가 함께 나올 수 있지만 게이트웨이 고장이 아님 |
 
 - `trace_id`를 모르면 `access method=`로 검색해 시각, `uri`, `userId`로 좁힙니다.
 - 확인함 (2026-12-24): 개발 서버의 응답 헤더 `trace_id`로 Loki에서 게이트웨이 접근 로그가 요청마다 1줄 나옵니다. 하위 서비스 로그까지 이어지는지는 서버 미확인입니다 (P6-2, P6-4).

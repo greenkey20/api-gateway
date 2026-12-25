@@ -1,6 +1,6 @@
 # Kafka (참고용)
 
-- [결정됨, `api_gateway/CLAUDE.md`] 게이트웨이는 Kafka를 쓰지 않음 (접근 로그 = 표준 출력 → Loki, 정책 동기화 = Redis). 이 문서는 추적 ID를 하위에서 이어 볼 때만 참고
+- [결정됨, `api_gateway/CLAUDE.md`] 게이트웨이는 Kafka를 쓰지 않음 (접근 로그 = 표준 출력 → Loki, 정책 동기화 = Redis). 이 문서는 `trace_id`를 하위에서 이어 볼 때만 참고
 
 ## 1. 설정 (VERIFIED-SRC)
 
@@ -18,7 +18,7 @@
   - 예외: bond_algorithm `signal` 2·`bond-scheduler` 1, websocket `websocket-exec-state` 1
 - 리스너가 많은 모듈 (`@KafkaListener` 있는 파일 수 / 어노테이션 수): bond_algorithm 13 / 21 · risk_management 7 / 14 · krx_bond_interface 7 / 46
 
-## 3. 추적 ID
+## 3. trace_id
 
 - 메시지 헤더 camelCase `traceId` 등 (http-trace.md 1절)
 - HTTP 헤더 `trace_id`와 이름이 다름 → Loki 검색 시 같은 UUID 값으로 이어짐

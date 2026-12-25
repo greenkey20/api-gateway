@@ -9,7 +9,7 @@
 
 ## 1. 배경 (Context)
 
-- 저장소 표준 모듈은 starter를 쓰고, starter가 헤더 읽기·추적 ID·공통 응답 형식·오류 처리·로그 형식·Kafka 헤더 전파를 자동으로 끼워 넣음
+- 저장소 표준 모듈은 starter를 쓰고, starter가 헤더 읽기·`trace_id`·공통 응답 형식·오류 처리·로그 형식·Kafka 헤더 전파를 자동으로 끼워 넣음
 - 게이트웨이는 WebFlux (ADR-001)
 
 ## 2. 결정 요인 (Decision Drivers)

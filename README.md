@@ -8,8 +8,8 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 인증 (JWT 검증)·신원 헤더 전파
   - API별 권한·사용량 제한
   - 장애 격리 (타임아웃·서킷 브레이커)
-  - 요청 추적 (추적 ID)·접근 로그·지표
-- 요청 흐름: 요청 → 추적 ID 부여 → JWT 검증 → 신원 헤더 교체 → API 권한·정책 확인 → 하위 서비스 전달 → 접근 로그 1줄
+  - 요청 추적 (`trace_id`)·접근 로그·지표
+- 요청 흐름: 요청 → `trace_id` 부여 → JWT 검증 → 신원 헤더 교체 → API 권한·정책 확인 → 하위 서비스 전달 → 접근 로그 1줄
 
 ## 업무 배경
 
@@ -31,7 +31,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | DB의 API 목록(`tagw.apis`)으로 라우트 만들기 | 구현됨 (기본은 꺼짐, 켜는 순서 = `guide/runbook.md` 2-2절) |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
 | 사용량 제한·API별 타임아웃·서킷 브레이커 | 미구현 |
-| 추적 ID·접근 로그 | 구현됨 |
+| `trace_id`·접근 로그 | 구현됨 |
 
 ## 기술 스택
 
@@ -110,7 +110,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `ApiStoreConcurrencyTest` | 서로 다른 사용자의 저장이 겹쳐도 등록자와 수정자가 섞이지 않음, 첫 저장에 블로킹 없음 (Docker가 없으면 건너뜀) |
 | `CommonUtilTest` | 빈 값 검사 `isNullOrBlank` |
 | `DatabaseUnavailableTest` | DB가 없어도 기동, 헬스, 로그인, 라우트 전달이 됨 |
-| `RouteDomainServiceTest`, `RouteConfigTest`, `RouteCacheStoreImplTest` | API 목록의 검증 규칙과 라우트 순서, 라우트 원천 설정 값, 설정 파일과 비교하는 기준, 갱신 실패 때의 복구 |
+| `RouteDomainServiceTest`, `RouteConfigTest`, `RouteCacheStoreImplTest` | API 목록의 검증 규칙과 라우트 순서, 조회 제한 시간과 목록에 반영하는 방법, 라우트 원천 설정 값, 설정 파일과 비교하는 기준, 갱신 실패 때의 복구 |
 | `DatabaseRouteTest`, `RouteFirstLoadTest`, `RouteCompareTest` | DB 목록으로 만든 라우트의 전달과 404, 재시작 없는 반영, 적재 실패와 동시 적재, 첫 적재 전의 503과 readiness, 설정 파일과의 비교 (DB 조회는 가짜) |
 | `RouteFromDatabaseTest` | 실제 PostgreSQL의 행을 저장, 취소하고 다시 적재하면 반영됨, 응답 없는 DB에서도 연결이 새지 않음 (Docker가 없으면 건너뜀) |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
@@ -118,7 +118,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
 | `GatewayErrorResponseTest` | 공통 응답 형식(`ApiResponse`)·칸 이름, 경로 없음 `1003`, 거절 `1002`, `extraMessage` = 오류 문구·`문구 - 추가`(`0001`), 프레임워크 4xx `1009`(원래 상태), 내부 오류 `9999`(`extraMessage` = 예외 원문, starter와 같음), `DomainException` 생성자 4개, 코드로 찾기(`valueOfCode`) |
 | `GatewayErrorLogTest` | 오류 로그 레벨: 4xx 거절·프레임워크 4xx = WARN 한 줄(스택 없음), 5xx = ERROR + 스택, 경로 없음 = 처리기 로그 없음, 토큰·쿠키 값 미기록 |
-| `TraceIdTest` | 추적 ID 덮어쓰기, 하위 요청과 응답 헤더가 같은 값, 오류 응답과 common 로그인 호출에도 있음 |
+| `TraceIdTest` | `trace_id` 덮어쓰기, 하위 요청과 응답 헤더가 같은 값, 오류 응답과 common 로그인 호출에도 있음 |
 | `AccessLogTest` | 요청 1건 = 1줄 (정상, 거절, 시간 초과, 클라이언트 끊김), 인증 실패 사유, 비밀번호와 토큰 미기록, `LOG_LEVEL=ERROR`에서도 출력 |
 | `RouteMetricsTest` | 라우트별 요청 수와 오류 수, 요청 전체 시간과 하위 서비스 시간의 구분, 지연 구간, 지표에 경로와 토큰 없음 |
 | `LogFormatTest` | 로그 한 줄 = `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` |

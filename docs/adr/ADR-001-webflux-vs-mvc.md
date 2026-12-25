@@ -10,7 +10,7 @@
 ## 1. 배경 (Context)
 
 - 게이트웨이 = 모든 게이트웨이 경로 요청이 지나는 한 곳. 하는 일은 업무 로직이 아니라 전달·검사
-  - JWT 검증, 신원 헤더 교체, API 권한·사용량 제한 확인, 추적 ID 부여, 하위 서비스로 전달, 접근 로그
+  - JWT 검증, 신원 헤더 교체, API 권한·사용량 제한 확인, `trace_id` 부여, 하위 서비스로 전달, 접근 로그
 - 하위 서비스 응답이 느려질 수 있음 (DB 지연 등). 느린 API 하나가 다른 API 처리까지 막으면 안 됨 → API별 장애 격리가 목표 중 하나
 - 저장소 표준은 Spring MVC (MVC 모듈 42개, starter도 MVC 기준). WebFlux 선례는 2개 (`algorithm_matching_engine`·`exture`, starter 미사용) — 확인됨(소스) (ai-context `repository-overview.md`)
 - Java 버전 = 17 고정 (모듈 `build.gradle` toolchain 17, 이미지 `eclipse-temurin` 17) — 확인됨(소스)
@@ -59,7 +59,7 @@
 ### 감수할 것 (Negative)
 
 - 기존 계약을 직접 구현: 공통 응답 형식(PAT-001)·오류 칸(PAT-002)·헤더 이름(PAT-004)·로그 형식(PAT-007)·지표 경로(PAT-009)
-- 추적 ID 로그: ThreadLocal·MDC 방식이 맞지 않음 → 메시지에 `trace_id` 또는 Reactor context-propagation (Q11, 선례 없음)
+- `trace_id` 로그: ThreadLocal·MDC 방식이 맞지 않음 → 메시지에 직접 넣거나 Reactor context-propagation (Q11, 선례 없음)
 - 감사 칸 작성자: `BaseEntity`의 ThreadLocal 방식 대신 요청 문맥에서 채움 (PAT-015)
 - 학습·리뷰 부담: 블로킹·구독 누락·오류 전파를 따로 봄
 - 테스트 형태가 기존과 다름: `WebTestClient` + `RANDOM_PORT`, 하위 서비스는 가짜 서버

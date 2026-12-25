@@ -22,7 +22,7 @@ import org.springframework.cloud.gateway.route.CachingRouteLocator;
 import org.springframework.cloud.gateway.route.RouteDefinition;
 
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
-import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
 
 import reactor.core.publisher.Flux;
@@ -30,8 +30,8 @@ import reactor.core.publisher.Flux;
 /** 설정 파일의 라우트와 비교하는 기준, 게이트웨이가 새 목록으로 바꾸지 못했을 때의 복구. */
 class RouteCacheStoreImplTest {
 
-    private static List<RouteBuildDomainServiceOutput.Row> rows(String serviceName) {
-        RouteBuildDomainServiceOutput.Row row = new RouteBuildDomainServiceOutput.Row();
+    private static List<RouteLoadDomainServiceOutput.Row> rows(String serviceName) {
+        RouteLoadDomainServiceOutput.Row row = new RouteLoadDomainServiceOutput.Row();
         row.setRouteId(serviceName);
         row.setHttpMethod("ALL");
         row.setRequestPath("/app/" + serviceName + "/**");

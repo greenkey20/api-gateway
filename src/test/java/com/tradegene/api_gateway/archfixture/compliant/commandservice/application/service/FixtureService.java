@@ -2,16 +2,16 @@ package com.tradegene.api_gateway.archfixture.compliant.commandservice.applicati
 
 import org.springframework.stereotype.Service;
 
-/** 규칙 자체 테스트용 준수 고정 클래스: application.service → ports.out·domain (허용), 필드는 private final + 생성자. abstract는 테스트 컨텍스트가 빈으로 등록하지 않게 하기 위함. */
+/** 규칙 자체 테스트용 준수 고정 클래스: application.service → ports.out의 Client, domain (허용), 필드는 private final + 생성자. abstract는 테스트 컨텍스트가 빈으로 등록하지 않게 하기 위함. */
 @Service
 public abstract class FixtureService
         implements com.tradegene.api_gateway.archfixture.compliant.commandservice.application.ports.in.FixtureUseCase {
-    private final com.tradegene.api_gateway.archfixture.compliant.commandservice.application.ports.out.FixtureReader reader;
+    private final com.tradegene.api_gateway.archfixture.compliant.commandservice.application.ports.out.FixtureClient client;
     private final com.tradegene.api_gateway.archfixture.compliant.commandservice.domain.service.FixtureDomainService domainService;
 
-    public FixtureService(com.tradegene.api_gateway.archfixture.compliant.commandservice.application.ports.out.FixtureReader reader,
+    public FixtureService(com.tradegene.api_gateway.archfixture.compliant.commandservice.application.ports.out.FixtureClient client,
             com.tradegene.api_gateway.archfixture.compliant.commandservice.domain.service.FixtureDomainService domainService) {
-        this.reader = reader;
+        this.client = client;
         this.domainService = domainService;
     }
 }

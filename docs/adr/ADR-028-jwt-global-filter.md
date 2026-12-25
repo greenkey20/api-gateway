@@ -37,7 +37,7 @@
 ## 4. 결정 (Decision)
 
 - A 채택. `JwtAuthenticationFilter` (`commandservice/infrastructure/adapter/gateway`, `GlobalFilter` + `Ordered.HIGHEST_PRECEDENCE + 10`)
-- 실행 순서: CORS·추적 ID·접근 로그(웹 필터, ADR-016·022) → `ReservedPathFilter` → `JwtAuthenticationFilter` → 라우트별 필터 → 라우팅. `+1`은 테스트 필터 자리, `+20`·`+30`은 P4 권한·사용량 제한 자리로 남김
+- 실행 순서: CORS·`trace_id`·접근 로그(웹 필터, ADR-016·022) → `ReservedPathFilter` → `JwtAuthenticationFilter` → 라우트별 필터 → 라우팅. `+1`은 테스트 필터 자리, `+20`·`+30`은 P4 권한·사용량 제한 자리로 남김
 - 의존: 필터 → `AuthenticationUseCase`(ports/in) → `AuthenticationService` → `AuthenticationDomainService` (ADR-015 규칙)
 - 실패는 모두 `Mono.error(DomainException(ERROR_1001))` → 기존 전역 예외 처리기에서 401 (ADR-022). 응답에 실패 사유를 넣지 않음 (사유는 P3-5 접근 로그)
 - 인증 생략 경로는 만들지 않음 (ADR-026 채택 때 필터 맨 앞 한 곳에 라우트 metadata 분기를 추가하는 방식만 정해 둠)

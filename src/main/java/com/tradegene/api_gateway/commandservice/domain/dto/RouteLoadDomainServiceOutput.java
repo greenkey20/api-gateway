@@ -5,7 +5,7 @@ import lombok.Data;
 import java.util.List;
 
 @Data
-public class RouteBuildDomainServiceOutput {
+public class RouteLoadDomainServiceOutput {
 
     private List<Row> grid;  // 라우트를 고르는 순서대로
 

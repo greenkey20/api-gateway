@@ -177,7 +177,7 @@ class AccessLogTest {
         return lines.get(0);
     }
 
-    /** 줄 전체(시각·레벨·추적 ID·칸 순서)를 비교함. elapsedMs는 숫자인지만 봄. */
+    /** 줄 전체(시각·레벨·trace_id·칸 순서)를 비교함. elapsedMs는 숫자인지만 봄. */
     private static void assertLine(String line, String traceId, String method, String path, String route, String status,
             String userId, String errorCode, String reason, String end) {
         String fields = "access method=" + method + " uri=" + path + " route=" + route + " status=" + status

@@ -9,13 +9,13 @@
 - `commandservice` 밖의 `exception`, `web`, `base`(`BaseEntity`), `utils`(`CommonUtil`) 패키지는 새 계층이 아니라 공통 라이브러리 `tradegene-starter`의 같은 이름 패키지에 해당합니다. 게이트웨이는 starter를 쓰지 않아 직접 둡니다 (ADR-019).
 - 상수를 두는 곳은 두 군데입니다.
   - 업무 코드값과 판정 사유: `domain/code` (기존 모듈의 `Code.java`와 같은 자리)
-  - 요청을 처리하며 필터끼리 주고받는 값의 이름과 추적 ID 헤더 이름: `web/RequestAttributes` (기존 모듈에 없는 클래스). WebFlux는 처리 도중 스레드가 바뀔 수 있어 값을 요청 객체에 붙여 넘깁니다. `exception`의 전역 예외 처리기도 이 이름을 쓰는데, `exception`은 `commandservice`를 참조하지 않으므로 `domain/code`에 두지 않습니다.
+  - 요청을 처리하며 필터끼리 주고받는 값의 이름과 `trace_id` 헤더 이름: `web/RequestAttributes` (기존 모듈에 없는 클래스). WebFlux는 처리 도중 스레드가 바뀔 수 있어 값을 요청 객체에 붙여 넘깁니다. `exception`의 전역 예외 처리기도 이 이름을 쓰는데, `exception`은 `commandservice`를 참조하지 않으므로 `domain/code`에 두지 않습니다.
 
 ## 2. 요청 흐름
 
 | 순서 | 단계 | 상태 |
 |---|---|---|
-| 1 | 추적 ID 부여, 접근 로그 시간 재기 시작 | 구현됨 (`TraceIdFilter`, `AccessLogFilter`, 3-4절) |
+| 1 | `trace_id` 부여, 접근 로그 시간 재기 시작 | 구현됨 (`TraceIdFilter`, `AccessLogFilter`, 3-4절) |
 | 2 | CORS 처리 (사전 요청이면 게이트웨이가 바로 응답, 허용하지 않은 화면 주소면 403) | 구현됨 (ADR-038) |
 | 3 | 예약 경로(`/admin`·`/api`·`/metrics`) 전달 차단 | 구현됨 (ADR-024, 전역 필터 중 가장 먼저) |
 | 4 | 전체 시간 제한 시작 (130초) | 구현됨 (ADR-034, `RouteDeadlineFilter`). 아래 5~7을 모두 포함해 잼 |
@@ -62,15 +62,15 @@
 - `[traceId]` 칸은 게이트웨이 코드가 남기는 요청 로그에 채워집니다. Spring과 Netty가 직접 남기는 로그에서는 비어 있습니다.
 - 레벨은 환경 변수 `LOG_LEVEL`로 정합니다 (없으면 INFO).
 
-### 3-4. 추적 ID와 접근 로그
+### 3-4. trace_id와 접근 로그
 
-- 추적 ID는 게이트웨이가 요청마다 만드는 UUID 1개입니다. 밖에서 온 `trace_id` 헤더는 쓰지 않고 지웁니다.
+- `trace_id`는 게이트웨이가 요청마다 만드는 UUID 1개입니다. 밖에서 온 같은 이름의 헤더는 쓰지 않고 지웁니다.
 - 같은 값이 하위 요청 헤더 `trace_id`, 응답 헤더 `trace_id`, 게이트웨이 로그의 `[traceId]` 칸에 들어갑니다. 로그인 때 common을 부르는 요청에도 넣습니다.
 - 기존 MSA는 `trace_id` 헤더 값을 자기 로그에 그대로 쓰므로, 값 하나로 여러 서비스의 로그를 찾을 수 있습니다 (찾는 방법 = [runbook.md](runbook.md) 5-1절).
 - 접근 로그는 요청 1건이 끝날 때 1줄입니다. `LOG_LEVEL`과 상관없이 나옵니다.
 
 ```
-2026-12-28 10:00:00.123456 [INFO] [추적 ID] [스레드] access method=POST uri=/app/bond-order/api/... route=bond-order status=401 elapsedMs=12 userId=- errorCode=1001 reason=TOKEN_EXPIRED end=complete
+2026-12-28 10:00:00.123456 [INFO] [trace_id] [스레드] access method=POST uri=/app/bond-order/api/... route=bond-order status=401 elapsedMs=12 userId=- errorCode=1001 reason=TOKEN_EXPIRED end=complete
 ```
 
 | 칸 | 뜻 |
@@ -85,16 +85,16 @@
 | `end` | `complete` = 응답을 끝까지 보냄, `cancel` = 클라이언트가 먼저 끊음 (요청 본문을 보내다 끊은 경우 포함), `aborted` = 응답을 보내던 중 오류나 시간 초과로 끊김 |
 
 - 헬스 체크와 지표 수집(`/metrics`)은 성공(2xx)이면 남기지 않고 실패만 남깁니다.
-- 경로 인코딩이 깨진 요청(예: `/%zz`)은 필터까지 오지 않아 추적 ID와 접근 로그가 없습니다.
+- 경로 인코딩이 깨진 요청(예: `/%zz`)은 필터까지 오지 않아 `trace_id`와 접근 로그가 없습니다.
 - 로그인 응답을 받던 중 클라이언트가 끊으면 `complete`로 남을 수 있습니다.
-- 접근 로그를 남길 때 같은 값으로 지표 `api-gateway.requests`도 기록합니다 (`route`, `status`, `errorCode`, `end`). 경로, 사용자, 추적 ID는 지표에 넣지 않습니다. 웹소켓은 연결이 열려 있던 시간이라 지표에서 뺍니다.
+- 접근 로그를 남길 때 같은 값으로 지표 `api-gateway.requests`도 기록합니다 (`route`, `status`, `errorCode`, `end`). 경로, 사용자, `trace_id`는 지표에 넣지 않습니다. 웹소켓은 연결이 열려 있던 시간이라 지표에서 뺍니다.
 - 하위 서비스의 응답 시간은 Spring Cloud Gateway가 만드는 지표 `spring.cloud.gateway.requests`로 봅니다 (조회 방법 = [runbook.md](runbook.md) 5-2절).
 
 ### 3-5. CORS
 
 - 모든 경로, GET·POST, 모든 헤더, credentials 허용은 기존 MSA와 같습니다.
 - 기존 MSA와 다르게, 설정에 적은 화면 주소만 허용합니다 (`gateway.cors.allowed-origins`, ADR-038). 그 밖의 주소는 웹소켓을 포함해 403이고 하위 서비스를 부르지 않습니다. SDK는 `Origin`을 보내지 않아 영향이 없습니다.
-- 화면이 추적 ID를 읽을 수 있게 응답 헤더 `trace_id`를 노출합니다.
+- 화면이 `trace_id`를 읽을 수 있게 이 응답 헤더를 노출합니다.
 - 게이트웨이 자체 오류 응답에도 CORS 헤더가 붙습니다 → 화면이 오류 내용을 읽을 수 있습니다.
 - 하위 서비스도 CORS 헤더를 붙이면 `Access-Control-Allow-Origin`·`Access-Control-Allow-Credentials`는 게이트웨이 값 하나만 남깁니다.
 

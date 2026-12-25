@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -179,6 +180,35 @@ class JwtConfigTest {
         contextRunner.withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET).run(context ->
                 assertThatThrownBy(() -> context.getBean(COMMON_PARSER, JwtParser.class).parseClaimsJws(compressed))
                         .isInstanceOf(CompressionException.class));
+    }
+
+    /* ===== 값 안의 자리표시자 (설정 5개 공통) ===== */
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("값 안의 ${…}를 풀지 못해 실패해도 예외 문구에 값이 없음")
+    @ValueSource(strings = {PROPERTY, AUTH_SECRET_PROPERTY, AUTH_ISSUER_PROPERTY, GATEWAY_SECRET_PROPERTY, WEB_SESSION_SECRET_PROPERTY})
+    void 값_안의_자리표시자_실패(String property) {
+        // 자리표시자가 없으면 다섯 설정 모두에서 유효한 값
+        String value = "fake-value-" + "v".repeat(64);
+        ApplicationContextRunner validRunner = contextRunner.withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET);
+        validRunner.withPropertyValues(property + "=" + value).run(context -> assertThat(context).hasNotFailed());
+
+        validRunner.withPropertyValues(property + "=" + value + "${not-defined}").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(messages(context.getStartupFailure())).doesNotContain(value).contains(property);
+        });
+    }
+
+    /** 예외와 그 원인, 함께 붙은 예외(suppressed)의 문구 전체. */
+    private static String messages(Throwable failure) {
+        List<String> messages = new ArrayList<>();
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            messages.add(String.valueOf(current.getMessage()));
+            for (Throwable suppressed : current.getSuppressed()) {
+                messages.add(messages(suppressed));
+            }
+        }
+        return String.join("\n", messages);
     }
 
     /* ===== auth 발급처 (authJwtParser) ===== */

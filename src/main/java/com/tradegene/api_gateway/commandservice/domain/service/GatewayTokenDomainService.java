@@ -2,6 +2,7 @@ package com.tradegene.api_gateway.commandservice.domain.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.GatewayTokenIssueDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.GatewayTokenIssueDomainServiceOutput;
 import io.jsonwebtoken.Jwts;
@@ -26,9 +27,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GatewayTokenDomainService {
 
-    // 발급자. 확인하는 쪽(JwtConfig gatewayJwtParser)도 이 값을 요구함
-    public static final String ISSUER = "api-gateway";
-
     // 웹 세션 유효 시간과 같음
     private static final Duration VALIDITY = Duration.ofHours(10);
 
@@ -44,7 +42,7 @@ public class GatewayTokenDomainService {
         String token = Jwts.builder()
                 // 직접 넘기지 않으면 jjwt 0.11.5가 서명할 때마다 ServiceLoader로 jar 파일을 읽음 → 이벤트 루프 블로킹
                 .serializeToJsonWith(this::_toJson)
-                .setIssuer(ISSUER)
+                .setIssuer(Code.GATEWAY_TOKEN_ISSUER)
                 .setSubject(input.getEmployeeNumber())
                 .claim(CLAIM_USER_ID, String.valueOf(input.getUserId()))
                 .setId(UUID.randomUUID().toString())

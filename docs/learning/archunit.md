@@ -27,7 +27,7 @@
 
 ## 5. 관련 코드 (Code Reference)
 
-- 클래스: `src/test/java/com/tradegene/api_gateway/architecture/ArchitectureRules.java` (규칙 35개: 패키지 의존 9개 + 작성 관례 9개 + 공통 예외·응답 클래스 3개 + 기존 서비스의 클래스 모양 14개, 그리고 `Code.java`를 읽는 소스 검사 1개)
+- 클래스: `src/test/java/com/tradegene/api_gateway/architecture/ArchitectureRules.java` (규칙 37개: 패키지 의존 9개 + 작성 관례 9개 + 공통 예외·응답 클래스 3개 + 기존 서비스의 클래스 모양 16개, 그리고 `Code.java`를 읽는 소스 검사 1개)
 - 테스트: `ArchitectureTest` (실제 소스, `DoNotIncludeTests`), `ArchitectureRuleSelfTest` (고정 클래스로 위반·준수 확인)
 - 고정 클래스: `src/test/java/com/tradegene/api_gateway/archfixture/**`, `src/test/java/jakarta/servlet/archfixture/FakeServletType.java`·`src/test/java/javax/servlet/archfixture/FakeJavaxServletType.java`·`src/test/java/org/apache/catalina/archfixture/FakeCatalinaType.java` (서블릿 의존 위반 재현용 가짜 형)
 - 작성 관례 규칙 (ADR-018): `dtoAndModelClassesMustNotBeRecords`·`noFieldInjection`·`serviceAndAdapterFieldsMustBeFinal`·`classNamesMustMatchPackageSuffix`·`portsMustBeInterfaces`·`errorInfoMustHaveStarterShape`·`requestResponseMustUseSnakeCase`·`errorDtoMustNotUseJsonNaming`·`noStandardStreamsOrJavaUtilLogging`

@@ -27,7 +27,7 @@
 | [repository-overview.md](repository-overview.md) | 저장소 구조, 빌드, 모듈 의존, 실행·배포 |
 | [patterns.md](patterns.md) | 패턴 카드 `PAT-###` (사실·근거·예시·적용·이유) — 이슈·커밋·리뷰에서 이 ID로 가리킴 |
 | [auth.md](auth.md) | JWT 발급·검증, 쿠키, 사용자 조회, 모듈 간 차이 |
-| [http-trace.md](http-trace.md) | 요청 헤더, `WorkContext`, 추적 ID 전파, 오류 처리 |
+| [http-trace.md](http-trace.md) | 요청 헤더, `WorkContext`, `trace_id` 전파, 오류 처리 |
 | [api-conventions.md](api-conventions.md) | 컨트롤러~저장소 흐름, 엔드포인트·DTO·검증·트랜잭션 |
 | [code-conventions.md](code-conventions.md) | Java 작성 관례: 계층별 클래스 모양·lombok·이름·logger·주석, ArchUnit 강제 범위 |
 | [persistence.md](persistence.md) | PostgreSQL·JPA·등록/수정 기록 칸·DDL 관리 |
