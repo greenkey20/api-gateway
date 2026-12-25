@@ -253,7 +253,7 @@ cd api_gateway
 ```
 
 - `tradegene-starter` jar 선행 빌드 불필요 (starter 미사용)
-- WSL에는 Gradle 오프라인 캐시가 없음 → Windows에서 `gradlew.bat --offline` (WSL에서는 `cmd.exe /c "gradlew.bat --offline build"`). 테스트 JVM은 UTC (`build.gradle`, 컨테이너와 같은 시간대에서 로그 KST 확인)
+- 커밋 전 전체 테스트는 WSL에서 JDK 17로 `./gradlew --offline build` (DB 테스트에 Docker가 필요하고 서버도 리눅스임). Windows(`cmd.exe /c "gradlew.bat --offline build"`)는 보조이고, 건너뛴 테스트는 통과로 세지 않음. 테스트 JVM은 UTC (`build.gradle`, 컨테이너와 같은 시간대에서 로그 KST 확인)
 - Jenkins는 `build -x test` → 커밋 전 로컬 테스트 결과가 유일한 검증
 - 밖으로 나가는 통신 없음: 하위 서비스·사용자 조회는 가짜 서버, `RANDOM_PORT`, Redis·DB는 로컬 대체
 - 형태: `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@AutoConfigureWebTestClient` + `@DynamicPropertySource`

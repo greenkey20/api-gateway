@@ -21,7 +21,7 @@
 | Q17 | 사용자 조회(`detail-all`) 캐시: TTL 값, 같은 사용자 동시 요청의 중복 조회 묶기 (캐시 위치 = 인스턴스 메모리로 결정됨 2026-12-14 ADR-012, TTL·묶기는 P3-4) | 사용자 조회 부하·캐시 일관성 | 설계 결정 | auth.md |
 | Q18 | 숫자 헤더(`entity_id`·`portfolio_id`) 형식·범위 검증을 게이트웨이에서 할지 | 잘못된 값 전달 방지 (하위는 숫자 아니면 0으로 읽음) | 설계 결정 | http-trace.md |
 | Q19 | GET 자동 재시도 대상: 부작용 있는 GET이 있는지 | 재시도 안전성 | 연결 대상 조회 API 소스 확인 | api-conventions.md |
-| Q20 | BlockHound 적용 범위 (테스트에서만 검출되는 블로킹, 서드파티 허용 목록). 12/18 P2-3: 모든 테스트에 자동 설치, 허용 목록 없음 (기존 테스트 전체 검출 0건, 확인됨(실행)). 남음: 테스트가 지나지 않는 경로의 블로킹은 못 잡음, 새 라이브러리(Redis·R2DBC 등)가 들어올 때 다시 봄 | 블로킹 금지 검증 한계 | 새 의존 추가 작업 | ADR-001 (ADR1-002) |
+| Q20 | BlockHound 적용 범위 (테스트에서만 검출되는 블로킹, 서드파티 허용 목록). 12/18 P2-3: 모든 테스트에 자동 설치, 허용 목록 없음 (기존 테스트 전체 검출 0건, 확인됨(실행)). 12/25 P4-1: 리눅스의 난수 읽기 메서드 1개만 예외로 둠 (ADR-002). 남음: 테스트가 지나지 않는 경로의 블로킹은 못 잡음, 새 라이브러리(Redis 등)가 들어올 때 다시 봄 | 블로킹 금지 검증 한계 | 새 의존 추가 작업 | ADR-001 (ADR1-002) |
 | Q21 | (해결 2026-12-17 ADR-023) 게이트웨이 JWT 서명 키 위치 = 기존 common·auth처럼 설정 파일에 값 (확인됨(소스): 두 모듈 모두 모든 프로필 `application*.properties`에 직접 기록, helm에 JWT용 env·Secret 칸 없음). → 2026-12-22 ADR-029: 키는 `application-<프로필>.properties`에 직접(`jwt.common.secret`), 그 파일들을 Git에서 제외 | — | — | repository-overview.md, auth.md, ADR-023, ADR-029 |
 | Q22 | `detail-all`에서 역할이 없는 사용자(`role` null)의 실제 응답 | 사용자 조회 실패 처리 | 로컬 재현 또는 담당 확인 | auth.md |
 | Q23 | `risk_management_query`·`portfolio_query`의 Slice 조회기 중 keyset 꼴이 아닌 6개의 방식 | `scroll` 관례 일반화 범위 | 해당 파일 확인 | api-conventions.md |

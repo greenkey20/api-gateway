@@ -21,7 +21,9 @@
 ## 4. 이 프로젝트 적용 (Tradegene Application)
 
 - 모듈 `CLAUDE.md` 7절 "이벤트 루프에서 블로킹 호출 금지"를 테스트로 강제 (ADR-001)
-- 모든 테스트에서 자동 설치, 허용 목록 없음 (기존 테스트 전체 검출 0건, P2-3, open-questions Q20)
+- 모든 테스트에서 자동 설치. 예외는 리눅스의 난수 읽기 `sun.security.provider.NativePRNG$RandomIO.readFully` 1개 (`support/SecureRandomBlockHoundIntegration`, ADR-002)
+  - `/dev/urandom`은 기다리지 않고 값을 주지만 파일 읽기라서 검출됨. `UUID.randomUUID()`와 DB 드라이버의 로그인이 이 메서드를 부름
+  - Windows는 난수를 다른 방법으로 얻어 이 클래스가 없음
 - 운영 코드에는 넣지 않음 (테스트 의존만)
 
 ## 5. 관련 코드 (Code Reference)
@@ -29,7 +31,7 @@
 - 설정: `build.gradle` `testImplementation` `io.projectreactor.tools:blockhound`·`blockhound-junit-platform` (`blockhoundVersion`), test 태스크 `jvmArgs '-XX:+AllowRedefinitionToAddDeleteMethods'`
 - 테스트: `src/test/java/com/tradegene/api_gateway/BlockHoundDetectionTest.java`
   - `parallel_스케줄러_sleep_검출`: `parallel()`에서 `Thread.sleep` → `BlockingOperationError` (설치되지 않으면 오류가 나지 않아 이 테스트가 실패함)
-  - `이벤트_루프_필터_sleep_검출`: 테스트 전용 GlobalFilter가 서버 이벤트 루프(`webflux-http-nio-N`)에서 sleep → 검출, 요청은 5xx
+  - `이벤트_루프_필터_sleep_검출`: 테스트 전용 GlobalFilter가 서버 이벤트 루프(`webflux-http-nio-N`, 리눅스에서 epoll을 쓰면 `webflux-http-epoll-N`)에서 sleep → 검출, 요청은 5xx
   - `boundedElastic_격리_sleep_통과`: `subscribeOn(Schedulers.boundedElastic())` 안의 sleep은 검출 안 됨 (불가피한 블로킹의 격리 수단, `CLAUDE.md` 7절)
 
 ## 6. 대안과 비교 (Alternatives and Trade-offs)
