@@ -25,7 +25,7 @@
 | PAT-012 | 계층·이름 규칙 | 부분 적용 | api-conventions.md 1절 |
 | PAT-013 | 입력 검증 (DomainService `_check…`) | 적용 | api-conventions.md 4절 |
 | PAT-014 | 트랜잭션 위치 | 부분 적용 | api-conventions.md 4절 |
-| PAT-015 | 감사 칸 `BaseEntity` | 부분 적용 | persistence.md 3절 |
+| PAT-015 | 등록/수정 기록 칸 `BaseEntity` | 부분 적용 | persistence.md 3절 |
 | PAT-016 | 표 이름·키 | 적용 | persistence.md 2절 |
 | PAT-017 | Redis 직렬화·키 이름 | 부분 적용 | redis.md |
 | PAT-018 | Redis Pub/Sub | 조사 | redis.md 3절 |
@@ -214,7 +214,7 @@
 - 근거: common application 17 파일 / domain 1, `common_query/…/application/service/UserService.java` 53 (VERIFIED-SRC)
 - 적용: 부분 적용. 위치(application service)는 그대로, 방식은 reactive 트랜잭션 `TransactionalOperator` (ADR-002 채택 R2DBC 2026-12-14, Q8 해결). 참고 모듈의 "트랜잭션 안에서 Feign·Kafka 호출"(bond `BondMarketMakingOrderService.java:61·94·100`, VERIFIED-SRC)은 따르지 않음 → 커밋 뒤 신호 발행 [제안]
 
-## PAT-015 감사 칸 `BaseEntity`
+## PAT-015 등록/수정 기록 칸 `BaseEntity`
 
 - 사실: `created_by`·`created_at`·`last_modified_by`·`last_modified_at`. 작성자 = `WorkContext.employeeNumber`, 없으면 `"unknown"`
 - 근거: `tradegene-starter/…/base/BaseEntity.java` 24~27·29~59 (VERIFIED-SRC)
@@ -223,16 +223,16 @@
   createdBy = workContext.getEmployeeNumber();   // 38행
   createdAt = LocalDateTime.now();               // 42행
   ```
-- 적용: 부분 적용. 칸 4개는 그대로, 채우는 방식은 요청 문맥에서 (ThreadLocal 없음)
-  - 관리 API 저장 때 검증된 사번이 없으면 `"unknown"`을 넣지 않고 거부 [제안] (루트 대체값 금지)
-- 이유: 하위 업무 데이터의 작성자 = 게이트웨이가 넣는 `employee_number` → 신원 교체가 감사 기록 정확성에 직접 영향 (INFERRED)
+- 적용: 부분 적용. 게이트웨이의 `base/BaseEntity`를 상속함. 칸 4개는 그대로, 채우는 방식은 Spring Data의 Auditing 기능과 Reactor Context (ADR-002, 다른 점은 persistence.md 3절)
+  - 검증된 로그인 아이디가 없으면 `"unknown"`을 넣지 않고 거절 (루트 대체값 금지)
+- 이유: 하위 업무 데이터의 작성자 = 게이트웨이가 넣는 `employee_number` → 신원 교체가 등록자와 수정자 기록의 정확성에 직접 영향 (INFERRED)
 
 ## PAT-016 표 이름·키
 
 - 사실: 코드 매핑은 복수형 snake_case 표 이름, 스키마는 `@Table`에 적지 않음, 키는 `GenerationType.IDENTITY`. 팀 DDL은 `CREATE TABLE IF NOT EXISTS <schema>.<table>`, PostgreSQL identity, 인덱스 `*_ix01`·`*_ux01`, `COMMENT ON TABLE/COLUMN` 형식을 사용함. 확인한 0.etc DDL의 schema-qualified CREATE·ALTER·INDEX 대상 590건은 `trg`였음 (확인됨(소스), 2026-12-14 SQL 조사)
 - 근거: `common/…/domain/model/Menu.java` 9~12 `@Table(name = "menus")`; `0.etc/DDL 신청 은행 내부/DDL_20261113_26(algo_schedules 판정 스케줄 테이블 추가).sql`; `0.etc/DDL 신청 은행 내부/DDL_20261115_41(algorithm_product_logs 영업일 이력 테이블 추가).sql` (확인됨(소스)). 예외 표명 `business_open_close`
-- DDL 관례: 감사 칸 `created_by varchar(20)`·`created_at timestamp`·`last_modified_by varchar(20)`·`last_modified_at timestamp` 반복. 확인한 기준 파일은 대부분 컬럼의 `NULL`·`NOT NULL`을 생략하고, 예외적으로 일부 설정 표에만 `NOT NULL`을 명시함. 0.etc SQL에서 FK·CHECK는 검색되지 않음 (확인됨(소스), 2026-12-14)
-- 적용: 게이트웨이 DDL은 팀 관례를 우선해 컬럼 `NULL`·`NOT NULL`·`CHECK` 및 FK를 두지 않음. 필수값과 `cancel_yn='N'`은 애플리케이션이 보장하며 P4 테스트 항목으로 확인. 활성 행 partial UNIQUE 인덱스는 사용자 결정으로 유지. 기존 DDL은 `trg` 중심이나 독립 모듈 스키마명은 사용자 결정 `tagw`; 기존 엔티티와 달리 `@Table`에 `tagw.`을 직접 적음 (ADR-002 U10)
+- DDL 관례: 등록/수정 기록 칸 `created_by varchar(20)`·`created_at timestamp`·`last_modified_by varchar(20)`·`last_modified_at timestamp` 반복. 확인한 기준 파일은 대부분 컬럼의 `NULL`·`NOT NULL`을 생략하고, 예외적으로 일부 설정 표에만 `NOT NULL`을 명시함. 0.etc SQL에서 FK·CHECK는 검색되지 않음 (확인됨(소스), 2026-12-14)
+- 적용: 게이트웨이 DDL은 팀 관례를 우선해 컬럼 `NULL`·`NOT NULL`·`CHECK` 및 FK를 두지 않음. 필수값과 `cancel_yn='N'`은 관리 API의 도메인 서비스가 보장하고 테스트로 확인함 (P4-2, 저장소는 검사하지 않음). 활성 행 partial UNIQUE 인덱스는 사용자 결정으로 유지. 기존 DDL은 `trg` 중심이나 독립 모듈 스키마명은 사용자 결정 `tagw`; 기존 엔티티와 달리 `@Table`에 `tagw.`을 직접 적음 (ADR-002 U10)
 
 ## PAT-017 Redis 직렬화·키 이름
 
@@ -397,7 +397,7 @@
 
 - 사실: `@Data @Entity @Table extends BaseEntity`, `@Id @GeneratedValue(IDENTITY) @Column(name = "id") private Long <엔티티>Id`
 - 근거: BM `domain/model/BondAutoMakingSetting.java` 9~17 (VERIFIED-SRC)
-- 적용: 부분 적용. R2DBC `@Table`·`@Id`·`@Column`, 감사 칸 직접 (PAT-015, P4-1)
+- 적용: 부분 적용. R2DBC `@Table`·`@Id`·`@Column`, 게이트웨이의 `BaseEntity` 상속 (PAT-015, ArchUnit)
 
 ## PAT-040 어댑터 구현 클래스
 

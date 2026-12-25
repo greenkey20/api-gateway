@@ -54,8 +54,8 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 ## 3. [중요] 인증·신원 규칙
 
 - 개발 서버 발급처 (확인됨(소스) + 보고됨(12/11 사용자 PowerShell 토큰 확인), ai-context PAT-019·020)
-  - common: HS512, 클레임 `sub`(사번)·`userId`·`roles`·`iat`·`exp`
-  - auth: HS256, 클레임 `sub`(= common `userId`)·`iss`·`iat`·`exp` → 사번·역할 없음
+  - common: HS512, 클레임 `sub`(로그인 아이디)·`userId`·`roles`·`iat`·`exp`
+  - auth: HS256, 클레임 `sub`(= common `userId`)·`iss`·`iat`·`exp` → 로그인 아이디·역할 없음
   - 헤더 `kid`가 같아 kid로 발급처를 구분할 수 없음
   - 서명 키가 개발 서버에서 같다는 것은 관찰 결과일 뿐 → 운영 키·클레임이 같다고 가정하지 않음 (발급처별 키 설정을 분리해 둠)
 - 검증: 서명, `exp`, 발급처 판별 규칙(쿠키 이름·클레임), 예상 클레임 구조
@@ -63,7 +63,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - `Authorization` 헤더가 있는데 Bearer 형식이 아니거나 비었으면 쿠키로 내려가지 않고 거절 (ADR-011 보완)
   - Bearer가 없으면 웹 세션 쿠키를 먼저 봄. 세션 쿠키가 있으면 common·auth 쿠키는 보지 않고, 세션이 틀리면 거절 (ADR-035)
 - common 토큰은 HS512만 허용: 토큰 헤더의 `alg`를 믿지 않음 (`none`·HS256 등 거절, 개발 서버는 두 발급처 키가 같아 auth 토큰 오인 방지)
-- auth 토큰의 사번·역할 = common-query `/api/user/detail-all` 조회 + 짧은 TTL 캐시 (비동기·타임아웃)
+- auth 토큰의 로그인 아이디·역할 = common-query `/api/user/detail-all` 조회 + 짧은 TTL 캐시 (비동기·타임아웃)
 - 실패하면 거절 (fail closed): 검증 실패·조회 실패·조회 시간 초과에 통과시키지 않음, 대체값 금지 (2절 공통 규칙)
 - 신원 헤더 교체
   - 들어온 `user_id`·`employee_number`를 지우고 검증 결과로 다시 채움
@@ -87,7 +87,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 10 | 서비스 주소 | `http://<서비스명>:8000` |
 | 11 | 환경 변수 | `SPRING_PROFILES_ACTIVE`, `DB_URL`·`DB_USER`·`DB_PASSWORD`, `REDIS_HOST`·`REDIS_PORT`, `LOG_LEVEL` 계열 |
 | 12 | 관리 API | `POST /api/<자원>/register·modify·cancel`, `GET /api/<자원>/scroll` (keyset: `last_<키>` 요청·`has_next` 응답, PAT-011) |
-| 13 | 감사 칸 | `created_by`·`created_at`·`last_modified_by`·`last_modified_at` |
+| 13 | 등록/수정 기록 칸 | `created_by`·`created_at`·`last_modified_by`·`last_modified_at` |
 
 - 하위 서비스 응답 본문은 바꾸지 않고 그대로 전달
 - 새 기능 전에 같은 처리를 하는 기존 코드를 먼저 찾음. 기존 패턴과 다르게 해야 하면 구현 전에 사유와 함께 보고. 찾은 패턴은 위 분석 문서에 근거(파일)와 함께 더함
@@ -115,7 +115,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | HTTP 헤더·추적 ID·오류 처리 | `http-trace.md` |
 | API 관례 (계층·엔드포인트·DTO) | `api-conventions.md` |
 | Java 작성 관례 (계층별 클래스 모양·lombok·이름) | `code-conventions.md` |
-| PostgreSQL·감사 칸·DDL | `persistence.md` |
+| PostgreSQL·등록/수정 기록 칸·DDL | `persistence.md` |
 | Redis | `redis.md` |
 | Kafka (게이트웨이 미사용, 참고용) | `kafka.md` |
 | 로그·지표·헬스 | `monitoring.md` |
@@ -171,6 +171,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   | 10 문서·작업 기록 | 메인 세션 | 노션은 메인 세션만 고침 |
 
   - reviewer에게는 승인된 요구·계획·실제 diff·테스트 자료를 넘김. developer의 자기평가는 넘기지 않음
+  - 계획과 PR 본문 맨 위에 "기존과 다른 점" 표를 둠. 표에 없는 차이가 있으면 reviewer는 `REQUEST CHANGES`
   - `REQUEST CHANGES` → developer 수정 → 재검토. 같은 작업에서 3회를 넘으면 멈추고 사용자에게 보고
   - reviewer가 같은 종류의 문제를 두 번째 지적하면 → 지침(CLAUDE.md·Skill) 문장을 늘리지 않고, 그 문제를 잡는 테스트·정적 검사(ArchUnit·BlockHound 등) 추가를 다음 작업 후보로 사용자에게 보고
   - reviewer의 `APPROVE`는 사용자 승인·커밋 승인·배포 승인이 아님
@@ -222,7 +223,8 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 패키지 뼈대 = 기존 command 모듈 표준 (`com.tradegene.api_gateway.commandservice` 아래)
   - `application/{dto, service, ports/{in, out}}` · `domain/{code, dto, model, service}` · `infrastructure/{config, adapter/{web, proxy, database, messaging/{in, out}, dto}}`
   - 의존 방향: adapter(web) → UseCase(ports/in) → application service → domain service → Reader/Store 포트(ports/out) → adapter(database·proxy·messaging). domain은 infrastructure에 의존하지 않음 (ArchUnit 테스트로 강제, P2-1 SKEL-010)
-  - 공통 예외·응답 클래스 = starter와 같은 배치로 `commandservice` 밖에 둠 (ADR-019): `com.tradegene.api_gateway.exception` = `ErrorInfo`·`DomainException`·`ErrorDto`·전역 예외 처리, `com.tradegene.api_gateway.web` = `ApiResponse`. 팀에서 `domain/model`은 DB 표·엔티티에 대응하므로 예외를 두지 않음. 두 패키지는 `commandservice`에 의존하지 않음 (ArchUnit)
+  - 공통 예외·응답 클래스 = starter와 같은 배치로 `commandservice` 밖에 둠 (ADR-019): `com.tradegene.api_gateway.exception` = `ErrorInfo`·`DomainException`·`ErrorDto`·전역 예외 처리, `com.tradegene.api_gateway.web` = `ApiResponse`, `com.tradegene.api_gateway.base` = `BaseEntity`, `com.tradegene.api_gateway.utils` = `CommonUtil`. 팀에서 `domain/model`은 DB 표·엔티티에 대응하므로 예외를 두지 않음. 네 패키지는 `commandservice`에 의존하지 않음 (ArchUnit)
+  - 엔티티는 `BaseEntity` 상속, Store는 `save(entity)`, `StoreImpl`은 저장만 함. 값 설정과 검사는 도메인 서비스 (ArchUnit)
   - 게이트웨이 필터: `infrastructure/adapter/gateway`
   - 관리 API: `adapter/web`, 하위·사용자 조회 호출: `adapter/proxy`, 저장: `adapter/database`, Redis 신호: `adapter/messaging`
   - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입 → 계층별 클래스 모양(lombok 조합·DTO·오류 enum·logger·주석·import·서비스 빈 애노테이션)은 `docs/ai-context/code-conventions.md`, 기계로 확인하는 항목은 ArchUnit (ADR-018)
@@ -240,7 +242,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 오류 코드: 4자리 숫자 코드, starter `ErrorInfo`에 추가하지 않음. 범용 오류(필수 누락·입력값 오류·시스템 오류)는 starter 값을 같은 뜻으로 재사용, 게이트웨이 고유 상황은 1xxx (ADR-014). `extraMessage` = starter와 같게 예외 문구 (`DomainException`은 `문구 - 추가`, 처리하지 못한 예외는 원문, ADR-019·020). 코드 표의 기준 = `guide/api.md` 오류 코드 절 (코드를 더하거나 바꾸면 그 표와 ADR을 고침)
 
 - 설정 파일 = 팀 관례 `.properties` (`application.properties` = 로컬, `application-dev`·`-prod`·`-test.properties` = 환경별, 2026-12-15 사용자 지적으로 yml에서 바꿈). 빈 패키지용 `package-info.java`는 두지 않음 (폴더는 첫 클래스가 생길 때 만듦). 들여쓰기 공백 4칸. 비밀 값(DB 비밀번호 등)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음. 예외: JWT 서명 키는 기존 common·auth처럼 `application-<프로필>.properties`에 값으로 둠 (SVN에는 올림, Git에는 키가 든 dev·test·prod 설정 파일을 넣지 않음, ADR-023·029, 2026-12-22 사용자 결정). 로그에는 어떤 비밀 값도 남기지 않음
-- 시각: 기록 = 실제 시각, 표시·업무 문자열 = 한국 시각. 컨테이너는 UTC → 모듈 단독으로 JVM 시간대를 바꾸지 않음
+- 시각: 기록 = 실제 시각, 표시·업무 문자열 = 한국 시각. DB의 등록/수정 시각 = 한국 시각 (ADR-002). 컨테이너는 UTC → 모듈 단독으로 JVM 시간대를 바꾸지 않음
 - 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값과 커밋 종류 표시(`feat`·`docs` 등)는 영어 (10-4·10-5절). 주석·테스트 이름에 버전·날짜를 적지 않음
 
 ## 8. 빌드·테스트

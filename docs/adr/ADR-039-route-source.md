@@ -56,6 +56,9 @@
 - 적재한 뒤 다시 적재하다 실패하면 이전 목록을 그대로 씀. readiness도 UP
 - 활성 행이 0개이거나 한 행이라도 규칙(`guide/api.md` DB 표)에 어긋나면 목록 전체를 바꾸지 않음. 첫 적재도 같음
 - 적재는 한 번에 하나씩 차례로 함 → 먼저 시작한 조회가 늦게 끝나 새 목록을 덮는 일이 없음
+- 메모리 목록의 이름은 `RouteCacheStore` (2026-12-25 사용자 결정, 선택지: `RouteStore` 그대로 / `RouteCacheStore` (선택))
+  - DB 저장소(`ApiStore`)와 구분됨. 기존 서비스의 `…CacheStore` 10개는 모두 Redis지만 이것은 게이트웨이 메모리임
+  - Spring Cloud Gateway에 라우트를 넘기는 코드라 구현은 `adapter/gateway`에 둠
 - 라우트 id: 서비스 단위는 서비스 이름, API 단위는 `<서비스>.<api_identification>` → 지금의 지표와 로그 이름이 이어짐
 - 겹치는 경로는 Spring `PathPattern` 비교로 더 구체적인 것을 먼저 씀. 같으면 경로 글자, 메서드 순
 - 라우트의 필터는 앞 두 칸을 떼는 `StripPrefix`뿐이고 DB에 필터 칸을 두지 않음 → 라우트가 인증 뒤에 신원 헤더를 바꿀 수 없음
@@ -92,7 +95,7 @@
 | ADR39-006 | `compare`에서 행이 다르거나 DB 오류 | 요청은 설정 파일의 라우트로 전달, 다른 점은 로그 | 확인됨(실행) (2026-12-25 WSL, `RouteCompareTest`) |
 | ADR39-007 | 30행으로 만든 라우트와 개발 서버 설정 파일의 라우트 비교 | 같음 | 확인됨(실행) (2026-12-25 WSL, `DevRouteConfigTest`) |
 | ADR39-008 | DB가 연결을 유지한 채 멎어 적재가 7번 시간을 넘김 (풀 최대 5개) | DB가 풀리면 다시 적재됨 | 확인됨(실행) (2026-12-25 WSL, `RouteFromDatabaseTest`, 컨테이너를 멈췄다 풂. 운영 제한 시간으로도 한 번 확인함) |
-| ADR39-009 | 게이트웨이(Spring Cloud Gateway)가 새 목록으로 바꾸는 데 실패 | 이전 목록으로 되돌리고, 첫 적재 전이면 적재하지 않은 상태 그대로 | 확인됨(실행) (2026-12-25 WSL, `RouteStoreImplTest`) |
+| ADR39-009 | 게이트웨이(Spring Cloud Gateway)가 새 목록으로 바꾸는 데 실패 | 이전 목록으로 되돌리고, 첫 적재 전이면 적재하지 않은 상태 그대로 | 확인됨(실행) (2026-12-25 WSL, `RouteCacheStoreImplTest`) |
 | ADR39-010 | 개발 서버에서 `compare`, `database`로 배포 | `guide/runbook.md` 2-2절의 확인을 모두 통과 | 미확인 |
 
 ## 7. 다시 검토할 조건
@@ -102,6 +105,6 @@
 
 ## 8. 참고 (References)
 
-- 코드: `RouteService`, `RouteDomainService`, `RouteStoreImpl`, `RouteConfig`, `RouteLoadRunner`
+- 코드: `RouteService`, `RouteDomainService`, `RouteCacheStoreImpl`, `RouteConfig`, `RouteLoadRunner`
 - 옮기는 순서와 되돌리기: `guide/runbook.md` 2-2절
 - 라이브러리: Spring Cloud Gateway 4.3.5 `CachingRouteLocator`, `WeightCalculatorWebFilter`, `RouteDefinitionRouteLocator`

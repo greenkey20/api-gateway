@@ -53,6 +53,9 @@
   - 관리 API 입력 오류(`ServerWebInputException` 계열)도 여기서 `0001`·`0003`으로 바꿈 (구현 P4)
   - 처리기 로그 레벨: 4xx(`DomainException` 업무 거절·프레임워크 4xx) = WARN 한 줄(메서드·경로·코드, 스택 없음), 5xx(`DomainException` 5xx·처리하지 못한 예외) = ERROR + 스택, 경로 없음(404) = 로그 없음 (12/16 사용자 선택: A 4xx WARN·5xx ERROR (추천, 선택) / B 전부 ERROR(starter AOP와 같음) / C A + 처리기 logger만 WARN 고정)
   - 서버(`LOG_LEVEL=ERROR`)에서 4xx 거절은 처리기 WARN이 아니라 접근 로그로 봄. ERROR = 고장만 남김
+- 인증 거절 사유는 `DomainException`의 원인(cause)에 `FailureReasonException`으로 담아 접근 로그까지 넘김
+  - 기존 서비스의 업무 예외는 `DomainException` 하나뿐이라 게이트웨이에만 있는 클래스임
+  - 이유: `DomainException`은 starter와 같은 모양(ADR-019)이라 사유 칸을 더할 수 없고, 사유를 `extraMessage`에 넣으면 응답에 나감
 - `@RestControllerAdvice`와 컨트롤러·서비스 AOP는 두지 않음
 - mTLS 연결 단계 실패(HTTP 요청 전)는 필터·처리기에 오지 않음 → 기록 위치는 L-4에서 정함
 - 관리 화면(Thymeleaf) 오류를 JSON 대신 오류 페이지로 보일지는 P4 화면 작업에서 정함

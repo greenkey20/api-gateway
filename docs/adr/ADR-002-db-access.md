@@ -51,7 +51,7 @@
 | 기존 패턴 일치 | 낮음. 저장소 사용처 0. `DB_URL`(JDBC 형식)에서 R2DBC 접속 값을 얻는 방식을 새로 정해야 함 (미결 U2) | 중간. 드라이버·`spring.datasource.*`·`DB_URL`·Hikari를 그대로 씀. JPA 엔티티·`BaseEntity`·starter `JPAQueryFactory`는 B에서도 못 씀 (ADR-004, PAT-015·025) |
 | 블로킹 격리 | 격리할 대상 없음. 드라이버가 논블로킹 (가정 — 드라이버·풀 내부에서 BlockHound 검출이 없는지는 모름 → ADR2-001) | DB 호출마다 `Mono.fromCallable(...).subscribeOn(boundedElastic())` 필요. 하나만 빠뜨려도 이벤트 루프가 멈춤. BlockHound는 테스트에서 실행된 경로만 잡음 (Q20) |
 | 트랜잭션 | `R2dbcTransactionManager` + `TransactionalOperator` 또는 `Mono` 반환 메서드의 `@Transactional`. 트랜잭션 문맥이 Reactor Context로 흐름 → 스레드가 바뀌어도 유지 (가정, Spring 공식 문서 기준. Codex 검토도 같은 판정) | 트랜잭션이 스레드에 묶임 → 트랜잭션 하나를 `Callable` 하나 안에서 끝내야 함. application service에서 `TransactionTemplate` + `subscribeOn(boundedElastic())`으로 경계를 구성할 수 있음 → PAT-014 위치는 지킬 수 있으나 블로킹 코드·격리 코드가 application 계층에 들어옴 (추론). `Mono` 반환 메서드의 `@Transactional`은 reactive 트랜잭션 매니저가 없어 쓸 수 없음 (가정) |
-| 감사 칸 작성자 | 검증된 사번을 입력값(또는 Reactor Context)으로 넘겨 명시적으로 채움 [제안] | 입력값으로 명시적으로 채움 [제안]. `AuditorAware`는 스레드 문맥 전제 → 쓰지 않음 |
+| 감사 칸 작성자 | 검증된 로그인 아이디를 입력값이나 Reactor Context로 넘겨 채움. Spring Data R2DBC에는 Reactor용 `ReactiveAuditorAware`가 있음 (4절에서 이것으로 정함) | 입력값으로 명시적으로 채움. `AuditorAware`는 스레드 문맥 전제 → 쓰지 않음 (스레드용만 해당하고, A의 `ReactiveAuditorAware`는 아님) |
 | keyset `scroll` (PAT-011) | `DatabaseClient`·`R2dbcEntityTemplate`로 `where key > ? order by key limit n+1` | `JdbcClient` SQL로 같음 |
 | 구현 복잡도 | 학습 부담. 연관 매핑·지연 로딩 없음 (표가 작고 단순해 영향 작음, 추론). 스택 추적 읽기 어려움 | SQL은 익숙함. 대신 앱 안에 동시성 모델이 둘 (reactive + 스레드 풀) → 경계 규칙·리뷰 부담 |
 | 기동 시 DB 불가 | 풀이 늦게 연결 → DB 없이도 앱이 뜸. fail closed(첫 적재 성공 전 readiness DOWN)를 직접 구현해야 함 | Hikari 기본 `initializationFailTimeout`이면 기동 실패 → crash loop (가정, Hikari 문서 기준) |
@@ -87,7 +87,18 @@
     - 재적재가 겹쳐 오래된 적재가 새 스냅샷을 덮지 않게 재적재를 직렬화하거나 세대 번호로 비교 [제안, 세부 = U12]
   - 관리 API 쓰기 = 트랜잭션 커밋 **뒤** Redis 신호 발행 (참고 모듈처럼 트랜잭션 안에서 외부 호출·발행하지 않음). 발행 실패 또는 커밋 뒤·발행 전 프로세스 종료 → 신호 없음, 주기 재적재가 보완 (최대 반영 지연 = 재적재 주기) [제안]
   - 연결 풀 종료: 앱 종료 때 풀을 닫아 연결을 반환 [제안, ADR2-016]
-  - 감사 칸 = 검증된 사번을 명시적으로 넘겨 채움, 없으면 거절 (`"unknown"` 저장 안 함, PAT-015·REG-007) [제안]
+  - 등록/수정 기록 칸 4개 = 엔티티가 상속하는 `BaseEntity`에 두고, 저장 직전에 Spring Data의 Auditing 기능이 채움. 검증된 로그인 아이디(`employeeNumber`)는 Reactor Context에서 읽고, 없으면 `0001`로 거절 (`"unknown"` 저장 안 함, PAT-015, REG-007). 시각은 한국 시각, 마이크로초까지 (2026-12-25 사용자 결정)
+    - 시각의 선택지: 한국 시각 (추천, 선택) / UTC (P1-2의 결정)
+    - 이유: 기존 서비스는 Hibernate의 `time_zone=Asia/Seoul` 설정으로 DB에 한국 시각을 넣음 (`docs/ai-context/persistence.md` 3절). UTC로 넣으면 같은 DB의 다른 표와 9시간 차이가 남
+
+    | 선택지 | 판단 |
+    |---|---|
+    | 저장 메서드의 인자로 받음: `save(entity, employeeNumber)` | 처음 구현한 방식. 기존 서비스의 `save(entity)`와 모양이 다르고, 값을 채우는 코드가 `StoreImpl`마다 되풀이됨 |
+    | Spring Data의 Auditing 기능: `@CreatedBy` 등과 `ReactiveAuditorAware` (추천, 선택) | 기존 서비스와 같이 `BaseEntity`를 상속하고 `save(entity)`만 부름. 추적 ID도 같은 방식(Reactor Context)으로 넘기고 있음 |
+    | 저장 직전 처리를 직접 만듦: `BeforeConvertCallback` | 라이브러리가 이미 하는 일을 다시 만드는 것. Auditing 기능이 안 될 때의 대안으로만 둠 |
+
+    - `ReactiveAuditorAware`가 빈 `Mono`를 돌려주면 오류 없이 그 칸이 빠진 채 저장됨 → 로그인 아이디가 없으면 빈 값이 아니라 오류를 돌려줌 (`AuditConfig`)
+    - Auditing은 `save()`로 저장할 때만 동작함. SQL을 직접 쓰면 채워지지 않음
   - 연결 풀 `maxSize`·`maxAcquireTime`, 쿼리 타임아웃을 설정에 명시 (기본값에 기대지 않음) [제안, 값은 미결]
   - 비밀 값: `DB_PASSWORD`는 env·Secret에서만, 접속 URL을 만들 때 비밀번호를 로그에 남기지 않음
 
@@ -133,7 +144,7 @@
 - `DB_URL` 해석 코드를 직접 만들고 테스트해야 함 (U2 = ①). 허용 파라미터 목록은 dev 실제 값을 확인해야 정할 수 있음
 - 기동 시 fail closed(readiness DOWN)를 직접 구현
 - 연관 매핑·지연 로딩 없음 → 여러 표를 SQL로 직접 조합
-- R2DBC에 Hibernate `time_zone` 같은 설정이 없음 → P1-2에서 `timestamp` 칼럼과 앱 UTC 저장을 결정했으며, UTC 변환은 애플리케이션 책임
+- R2DBC에 Hibernate `time_zone` 같은 설정이 없음 → `timestamp` 칼럼에 넣을 한국 시각을 애플리케이션이 만듦 (`AuditConfig`, P1-2에서는 UTC로 정했으나 2026-12-25에 바꿈)
 
 ### 남은 위험 (Risks)
 
@@ -160,7 +171,7 @@
 | ADR2-005 | 트랜잭션 중 제약 위반 | 부분 기록 없음, Redis 신호 미발행 | 미확인 |
 | ADR2-006 | 커밋 뒤 Redis 발행 실패 | DB 반영 유지, 다른 인스턴스가 재적재 주기 안에 반영 | 미확인 |
 | ADR2-007 | 같은 행 동시 modify | 두 요청 모두 성공, 뒤에 커밋한 값이 남음 (U5 = 마지막 저장 우선) | 미확인 |
-| ADR2-008 | 검증 사번 있음 / 없음 | 감사 칸 = 검증 사번 / 거절 | 저장소 부분은 통과 (12/25 WSL, `ApiStoreTest`). 관리 API에서 검증 사번을 넘기는 것은 미확인 |
+| ADR2-008 | 검증된 로그인 아이디 있음 / 없음 | 등록/수정 기록 칸 = 그 로그인 아이디 / 거절 | 저장소 부분은 확인됨(실행) (2026-12-25 WSL, `ApiStoreTest`, `ApiStoreConcurrencyTest`: 동시에 저장하는 4건이 섞이지 않음, 첫 저장 포함 블로킹 검출 0건). 관리 API에서 로그인 아이디를 Context에 넣는 것은 미확인 (P4-2) |
 | ADR2-009 | `scroll` `page_size + 1` 경계 | `has_next` 정확 | 미확인 |
 | ADR2-010 | DB 응답 지연 주입 (긴 쿼리) | 관리 API 타임아웃 응답, 게이트웨이 경로 영향 없음, 서버 쪽 쿼리 종료(`pg_stat_activity`) 확인, 연결이 풀로 돌아옴 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest`): SQL 제한 시간 뒤 DB가 중단하고 연결을 다시 쓸 수 있음. 관리 API와 게이트웨이 경로는 미확인 |
 | ADR2-011 | 재적재 트랜잭션 도중 다른 표 변경 커밋 | `REPEATABLE READ`로 스냅샷이 한 시점 기준으로 일관됨 | 미확인 |

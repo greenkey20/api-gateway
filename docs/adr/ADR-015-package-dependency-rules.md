@@ -48,7 +48,7 @@
 | application → infrastructure 금지 | 바깥과는 포트로만 연결 |
 | web·gateway 어댑터 → `application.service` 직접 의존 금지 | UseCase(`ports.in`)로만 부름 |
 | `commandservice` 아래 클래스는 7절 뼈대 16개 패키지에만 | |
-| 기준 패키지 아래 클래스는 기준 패키지 바로 아래(진입점) 또는 `commandservice..`에만 | reviewer R-2 반영 (12/15). 뼈대 밖에 둔 클래스가 위 규칙을 빠져나가지 못하게 함. 12/16 ADR-019로 공유 패키지 `exception..`·`web..` 추가 허용 (두 패키지는 `commandservice`에 의존 금지) |
+| 기준 패키지 아래 클래스는 기준 패키지 바로 아래(진입점) 또는 `commandservice..`에만 | reviewer R-2 반영 (12/15). 뼈대 밖에 둔 클래스가 위 규칙을 빠져나가지 못하게 함. 12/16 ADR-019로 공유 패키지 `exception..`·`web..` 추가 허용 (두 패키지는 `commandservice`에 의존 금지). 12/25 `base..`·`utils..`도 같은 조건으로 추가 허용 (ADR-019) |
 | 기준 패키지 바로 아래 클래스는 `@SpringBootApplication`만 | reviewer 2회차 N-1, 사용자 결정 (c) (12/15). 루트에 둔 컨트롤러·필터가 계층 규칙을 빠져나가지 못하게 함. 자체 테스트는 위반 사례만 둠 (준수 고정 클래스에 `@SpringBootApplication`을 붙이면 `@SpringBootTest` 컴포넌트 스캔에 빈으로 잡힘, 12/15 확인됨(실행)) → 준수는 실제 진입점이 본 테스트를 통과하는 것으로 확인 |
 | `com.tradegene..` 중 이 모듈 밖 의존 금지 | starter 미사용 (ADR-004) |
 | 서블릿 의존 금지 | `jakarta.servlet..`·`javax.servlet..`·`org.apache.catalina..`·`org.springframework.web.servlet..`·`org.springframework.boot.web.servlet..` |

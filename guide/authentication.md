@@ -2,16 +2,16 @@
 
 - 게이트웨이가 하위 서비스로 넘기는 요청을 어떻게 인증하고 신원 헤더를 어떻게 바꾸는지 적습니다.
 - 설계 배경 = [architecture.md](architecture.md), 키 설정 = [configuration.md](configuration.md) 2-3절, 오류 코드 = [api.md](api.md).
-- 상태: common, auth, 게이트웨이 토큰 검증, SDK 로그인, 화면의 웹 세션 쿠키 확인 구현됨 (P3-1, P3-2, P3-6, P3-7). auth 토큰의 사번 조회는 미구현 (P3-3) → 그 전까지 auth 토큰은 검증을 통과해도 401. 관리 API(`/admin`·`/api`) 인가는 별도 작업 (ADR-010).
+- 상태: common, auth, 게이트웨이 토큰 검증, SDK 로그인, 화면의 웹 세션 쿠키 확인 구현됨 (P3-1, P3-2, P3-6, P3-7). auth 토큰의 로그인 아이디 조회는 미구현 (P3-3) → 그 전까지 auth 토큰은 검증을 통과해도 401. 관리 API(`/admin`·`/api`) 인가는 별도 작업 (ADR-010).
 
 ## 1. 발급처
 
 | 발급처 | 전달 방법 | 서명 | 클레임 | 상태 |
 |---|---|---|---|---|
-| common | `Authorization: Bearer <토큰>` 또는 쿠키 `test_token` | HS512 | `sub`(사번)·`userId`(사용자 ID 문자열)·`roles`·`iat`·`exp`, `iss` 없음 | 구현됨 |
-| auth | `Authorization: Bearer <토큰>` 또는 쿠키 `jwt_token` | HS256 | `sub`(= common `userId`)·`iss`·`iat`·`exp`, 사번·역할 없음 | 토큰 검증 구현됨. 사번 조회(P3-3) 전에는 검증을 통과해도 401 |
-| 게이트웨이 | `Authorization: Bearer <토큰>`만. 쿠키로는 받지 않음 | HS384 | `iss`(`api-gateway`), `sub`(사번), `userId`(사용자 ID 문자열), `jti`, `iat`, `exp`(발급 10시간 뒤) | 구현됨 (ADR-033) |
-| 화면 (NextAuth) | 쿠키 `next-auth.session-token`(HTTPS면 앞에 `__Secure-`)만. 크면 `.0`, `.1`로 나뉘어 옴 | 서명이 아니라 암호화 (JWE, `dir` + `A256GCM`) | `user_id`(숫자), `username`(사번), `iat`, `exp` | 구현됨 (ADR-035) |
+| common | `Authorization: Bearer <토큰>` 또는 쿠키 `test_token` | HS512 | `sub`(로그인 아이디)·`userId`(사용자 ID 문자열)·`roles`·`iat`·`exp`, `iss` 없음 | 구현됨 |
+| auth | `Authorization: Bearer <토큰>` 또는 쿠키 `jwt_token` | HS256 | `sub`(= common `userId`)·`iss`·`iat`·`exp`, 로그인 아이디·역할 없음 | 토큰 검증 구현됨. 로그인 아이디 조회(P3-3) 전에는 검증을 통과해도 401 |
+| 게이트웨이 | `Authorization: Bearer <토큰>`만. 쿠키로는 받지 않음 | HS384 | `iss`(`api-gateway`), `sub`(로그인 아이디), `userId`(사용자 ID 문자열), `jti`, `iat`, `exp`(발급 10시간 뒤) | 구현됨 (ADR-033) |
+| 화면 (NextAuth) | 쿠키 `next-auth.session-token`(HTTPS면 앞에 `__Secure-`)만. 크면 `.0`, `.1`로 나뉘어 옴 | 서명이 아니라 암호화 (JWE, `dir` + `A256GCM`) | `user_id`(숫자), `username`(로그인 아이디), `iat`, `exp` | 구현됨 (ADR-035) |
 
 - common과 auth의 토큰 헤더 `kid`가 같아 kid로 발급처를 구분할 수 없습니다. 게이트웨이는 쿠키 이름·서명 알고리즘·`iss` 유무로 구분합니다.
 - 개발·테스트·운영 설정 파일에서 common과 auth의 서명 키가 같습니다. 그래서 두 가지로 서로 오인하지 않게 합니다: 알고리즘 고정(common = HS512만, auth = HS256만), `iss` 규칙 반대(common은 `iss`가 있으면 거절, auth는 `iss`가 꼭 기대값이어야 함). 실제 운영 값이 같은지는 모르므로 설정 키를 발급처별로 나눕니다.
@@ -37,7 +37,7 @@
    | 웹 세션 쿠키가 중복, 조각이 빠짐, 한 덩어리와 조각이 함께 옴, 두 이름이 함께 옴, 조각 6개 이상 | 401 |
    | `Authorization` 없음, `test_token` 쿠키 1개 | 그 토큰으로 검증 (값이 따옴표로 감싸져 있으면 따옴표를 뺀 값) |
    | `Authorization` 없음, `test_token`과 `jwt_token`이 함께 | 401 |
-   | `Authorization` 없음, `jwt_token` 쿠키 1개 | 그 토큰으로 auth 규칙 검증 (사번 조회 전이라 통과해도 401) |
+   | `Authorization` 없음, `jwt_token` 쿠키 1개 | 그 토큰으로 auth 규칙 검증 (로그인 아이디 조회 전이라 통과해도 401) |
    | 같은 이름 쿠키(`test_token` 또는 `jwt_token`)가 2개 이상 | 401 |
    | 두 쿠키 없이 다른 이름 쿠키만 | 401 |
    | 아무것도 없음 | 401 |
@@ -64,7 +64,7 @@
    | `exp` 있음, 지나지 않음 (시각 오차 허용 0) | 401 |
    | `iss` 있음, `jwt.auth.issuer`와 같음 | 401 |
    | `sub` = 숫자만 든 문자열, long 범위, 0보다 큼 → `user_id` (JSON 숫자 `sub`는 거절) | 401 |
-   | 사번 있음 (P3-3 전에는 auth 토큰에 사번이 없어 항상 거절) | 401 |
+   | 로그인 아이디 있음 (P3-3 전에는 auth 토큰에 로그인 아이디가 없어 항상 거절) | 401 |
 
    토큰 검증 (게이트웨이)
 
@@ -124,16 +124,16 @@
   | `SIGNATURE_INVALID` | 서명 불일치. 세션 쿠키를 풀지 못함 (다른 키, 변조, 마지막 조각이 빠짐) |
   | `TOKEN_EXPIRED` | 만료 |
   | `ISSUER_INVALID` | 발급자(`iss`)가 규칙과 다름 |
-  | `CLAIM_INVALID` | 만료 시각, 사번, 사용자 ID가 없거나 모양이 다름. 아직 유효하지 않은 토큰(`nbf`)도 포함 |
-  | `EMPLOYEE_NUMBER_MISSING` | 검증은 통과했으나 사번을 알 수 없음 (auth 토큰) |
+  | `CLAIM_INVALID` | 만료 시각, 로그인 아이디, 사용자 ID가 없거나 모양이 다름. 아직 유효하지 않은 토큰(`nbf`)도 포함 |
+  | `EMPLOYEE_NUMBER_MISSING` | 검증은 통과했으나 로그인 아이디를 알 수 없음 (auth 토큰) |
   | `ORIGIN_MISSING` | 세션 쿠키로 온 POST나 웹소켓에 `Origin`이 없음 (403 `1002`) |
   | `VERIFICATION_ERROR` | 그 밖의 검증 실패 |
 
-- 로그인 거절(401)은 common이 사유를 구분해 주지 않아 `reason`이 `-`입니다. 입력한 사번도 남기지 않습니다.
+- 로그인 거절(401)은 common이 사유를 구분해 주지 않아 `reason`이 `-`입니다. 입력한 로그인 아이디도 남기지 않습니다.
 
 ## 5. SDK 로그인과 게이트웨이 토큰
 
-1. SDK가 `POST /api/user/login`으로 사번과 비밀번호를 보냅니다 (요청과 응답 = [api.md](api.md)).
+1. SDK가 `POST /api/user/login`으로 로그인 아이디와 비밀번호를 보냅니다 (요청과 응답 = [api.md](api.md)).
 2. 게이트웨이가 common의 `/api/user/login`을 한 번 부릅니다. 연결 1초, 전체 5초까지만 기다립니다.
 3. common이 준 `test_token`을 위 3절의 common 규칙으로 확인합니다. 확인되지 않으면 게이트웨이 토큰을 발행하지 않습니다.
 4. 그 토큰의 `sub`와 `userId`로 게이트웨이 토큰을 새로 만들어 응답 본문에 담습니다. common 토큰은 버리고 SDK에 주지 않습니다.
@@ -158,7 +158,7 @@
 | 게이트웨이 토큰 발행과 검증 | 로컬 테스트로 확인 (`UserLoginTest`, `GatewayTokenDomainServiceTest`, `GatewayJwtAuthenticationTest`, `ServiceRouteTest`). 개발 서버에서 실제 common으로 로그인해 조회와 주문 1건이 전달됨 (2026-12-24) |
 | 로그인 이력의 IP | 개발 서버에서 저장됨. 실제 PC의 IP와는 다름 (노드 주소로 추정) |
 | 웹 세션 쿠키 확인, 화면 주소 확인, 웹소켓 | 로컬 테스트로 확인 (`SessionCookieAuthenticationTest`, `CorsTest`, `WebSocketRouteTest`). NextAuth 4.24.14가 만든 쿠키도 해독함 (`JwtConfigTest`). 개발 서버의 실제 쿠키와 브라우저는 서버 미확인 |
-| 실제 auth(SSO) 토큰 검증 | 서버 미확인 (사번 조회 P3-3 뒤 확인) |
+| 실제 auth(SSO) 토큰 검증 | 서버 미확인 (로그인 아이디 조회 P3-3 뒤 확인) |
 | 운영 키·클레임이 개발과 같은지 | 모름 |
 
 ## 8. 관련 코드

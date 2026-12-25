@@ -43,7 +43,10 @@
   - `DomainException(ErrorInfo, "칸")` → `오류 문구 - 칸`
   - 프레임워크 거절 `1003`·`1009`도 `DomainException(ErrorInfo)`와 같게 오류 문구 (프레임워크 사유 문구는 넣지 않음)
 - `9999`(그 밖 예외)는 이 ADR에서 바꾸지 않음 → 같은 날 ADR-020에서 starter와 같게 예외 원문으로 정함
-- 강제 (ArchUnit): 두 공유 패키지는 `commandservice`에 의존하지 않음 / 예외(Throwable 하위)는 `exception` 패키지에만 / `DomainException` 모양 = starter / `ErrorInfo` 모양 규칙 대상 패키지 = `exception`
+- `BaseEntity`와 `CommonUtil`도 같은 이유로 starter와 같은 배치에 둠 (2026-12-25 사용자 결정): `com.tradegene.api_gateway.base` = `BaseEntity`, `com.tradegene.api_gateway.utils` = `CommonUtil`
+  - `BaseEntity`는 칸 이름과 역할이 starter와 같고, 채우는 방식만 다름 (ADR-002)
+  - `CommonUtil`은 쓰는 메서드만 둠 (지금은 `isNullOrBlank` 1개, 본문은 starter와 같음)
+- 강제 (ArchUnit): 네 공유 패키지(`exception`, `web`, `base`, `utils`)는 `commandservice`에 의존하지 않음 / 예외(Throwable 하위)는 `exception` 패키지에만 / `DomainException` 모양 = starter / `ErrorInfo` 모양 규칙 대상 패키지 = `exception`
 - ADR-014 4절 "`0001`·`0003`의 `extraMessage`에는 칸 이름만"과 ADR-017 4절 "`1009`의 `extraMessage` = null"은 이 ADR로 대체됨
 
 ## 5. 결과 (Consequences)
