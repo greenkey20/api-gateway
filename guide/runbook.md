@@ -221,6 +221,7 @@
 | 기동 실패, 로그에 `jwt.gateway.secret` | 프로필 설정 파일에 게이트웨이 키가 없거나 48바이트 미만 | 새 무작위 값을 넣고 다시 커밋 ([configuration.md](configuration.md) 2-3절) |
 | 기동 실패, 로그에 `jwt.web-session.secret` | 프로필 설정 파일에 웹 세션 키가 비어 있음 | 화면의 같은 환경 `NEXTAUTH_SECRET` 값을 넣고 다시 커밋 ([configuration.md](configuration.md) 2-3절) |
 | 기동 실패, 로그에 `gateway.cors.allowed-origins` | 줄이 없거나 주소 모양이 아님 (`*`, 끝의 `/`, 경로) | `http://호스트:포트` 모양으로 고침 |
+| 기동 실패, 로그에 `gateway.database.url`, `gateway.database.username`, `gateway.database.password` | 파드에 `DB_URL`, `DB_USER`, `DB_PASSWORD` 중 하나가 없거나 `DB_URL` 모양이 다름 (`?` 뒤 파라미터가 있으면 거절) | 다른 서비스와 같은 값이 들어 있는지 인프라에 확인 ([configuration.md](configuration.md) 2-1절) |
 | 화면 요청이 모두 403, 접근 로그의 `errorCode=-` | 화면 주소가 `gateway.cors.allowed-origins`에 없음 | 브라우저의 `Origin` 값과 프로토콜, 포트까지 같은지 비교 |
 | 화면 요청이 모두 401, `reason=SIGNATURE_INVALID` | 웹 세션 키가 화면과 다름 (한쪽만 바꿈) | 두 값을 맞춤 |
 | 웹소켓이 연결되자마자 끊김 | 하위 `websocket` 서비스가 꺼져 있음 | 하위 서비스 상태 확인 |
@@ -293,5 +294,6 @@ sum by (route) (rate(api_gateway_requests_seconds_sum{application="api-gateway",
 
 - 게이트웨이 장애: 전환 전이면 기존 서비스에 영향이 없습니다. 전환한 뒤면 4-3절대로 우회합니다.
 - 하위 서비스 연결 실패와 시간 초과: 5절 표의 503, 504 줄
-- Redis·DB 장애 때의 동작과 대응: 작성 예정 (P4).
+- DB 장애: 로그인, 조회, 주문 전달, 웹소켓에 영향이 없습니다. 지금은 DB를 쓰는 요청이 없고, 준비 상태와 생존 검사에도 DB를 넣지 않습니다. DB가 멈춘 상태에서 재시작해도 기동합니다. 라우트를 DB에서 읽는 기능을 넣으면 이 줄을 고칩니다.
+- Redis 장애 때의 동작과 대응: 작성 예정 (P4).
 - API 정책을 바꾸는 방법: 작성 예정 (P4).

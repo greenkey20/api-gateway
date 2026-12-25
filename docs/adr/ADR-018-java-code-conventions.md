@@ -85,8 +85,7 @@
 
 ### 감수할 것 (Negative)
 - 이름 규칙은 새 보조 클래스가 생길 때마다 규칙 수정 요청이 생길 수 있음 (규칙 변경 = 승인 사항)
-- 대상 클래스가 아직 없는 패키지 규칙은 `allowEmptyShould`로 신호가 없음 → P4-1에서 걷음 (ADR-015)
-- ADR-015 결과 절의 "`allowEmptyShould` 계층·뼈대 규칙 5개" 중 domain 규칙 2개와 뼈대 규칙 1개는 대상 클래스가 생겨 걷음 → 남은 것은 application·inbound adapter 규칙 2개 (+ 이 ADR의 R3·R5·R10 snake_case)
+- `allowEmptyShould`는 `ArchitectureTest`에 남아 있지 않음 (ADR-015)
 - 서비스·어댑터 필드 final 규칙(R3)은 Spring Cloud Gateway 필터의 설정용 중첩 `Config` 클래스(setter 방식)와 부딪칠 수 있음 → P3 필터 설계 때 위치·예외를 정함
 
 ### 남은 위험 (Risks)

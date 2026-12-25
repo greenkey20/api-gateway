@@ -26,6 +26,13 @@
 |---|---|---|---|
 | `SPRING_PROFILES_ACTIVE` | 설정 파일 선택 (`dev`·`test`·`prod`) | `application.properties`만 씀 | Spring Boot 기본 동작 |
 | `LOG_LEVEL` | 루트 로그 레벨 | `INFO` | `logback-spring.xml` `root level="${LOG_LEVEL:-INFO}"` |
+| `DB_URL` | PostgreSQL 주소. `jdbc:postgresql://<호스트>:<포트>/<DB>` 모양만 받음 | 기동 실패 | `application.properties` `gateway.database.url` |
+| `DB_USER` | PostgreSQL 사용자 | 기동 실패 | `gateway.database.username` |
+| `DB_PASSWORD` | PostgreSQL 비밀번호 | 기동 실패 | `gateway.database.password` |
+
+- DB 값 세 개는 기존 서비스와 같은 이름이고, 모든 프로필과 로컬 실행에서 필요합니다. 다른 값으로 대신하지 않습니다 (ADR-002).
+- `DB_URL`에 `?` 뒤 파라미터, `%` 문자, 사용자 정보, 여러 호스트가 있거나 포트가 빠지면 기동하지 않습니다. 로그에는 설정 이름만 남고 값은 남지 않습니다.
+- DB 서버가 멈춰 있는 것은 기동에 영향이 없습니다. 연결은 처음 쓸 때 맺습니다. 지금은 DB를 쓰는 요청이 없습니다.
 
 - 기존 MSA의 배포 템플릿은 `LOG_LEVEL=ERROR`를 넣습니다. 개발 서버의 게이트웨이는 WARN과 INFO도 남깁니다 (2026-12-24 Loki에서 확인함). 게이트웨이의 배포 템플릿은 저장소에 없어, `LOG_LEVEL`이 빠졌는지 다른 값인지는 미확인입니다.
 - 4xx 거절은 접근 로그로 봅니다. 접근 로그는 `LOG_LEVEL`과 상관없이 나옵니다 (`logback-spring.xml`의 `access-log`를 INFO로 고정).
@@ -36,7 +43,6 @@
 
 | 이름 | 쓰게 될 곳 |
 |---|---|
-| `DB_URL`·`DB_USER`·`DB_PASSWORD` | API 목록·권한·정책 저장 (R2DBC, 작성 예정) |
 | `REDIS_HOST`·`REDIS_PORT` | 정책 변경 신호·사용량 제한 (작성 예정) |
 | `KAFKA_SERVERS` | 쓰지 않음 (게이트웨이는 Kafka 미사용) |
 | `SQL_LOG_LEVEL`·`KAFKA_LOG_LEVEL`·`IO_LOG_LEVEL` | 쓰지 않음 |
@@ -89,6 +95,20 @@
 | 외부 `X-Forwarded-*` 헤더 | 믿지 않음 (`none`). 쿠버네티스에서는 기본값이 믿는 쪽이라 직접 끔 | `server.forward-headers-strategy` |
 | 하위 요청 자동 재전송 | 끔 | 코드 `HttpClientConfig` (설정 파일 아님, ADR-032) |
 | CORS 허용 값 | GET·POST·모든 헤더·credentials, 응답 헤더 `trace_id` 노출. 허용 화면 주소는 5절 | 코드 `CorsConfig` (설정 파일 아님) |
+
+### 3-1. DB 연결
+
+| 설정 | 값 | 뜻 |
+|---|---|---|
+| `gateway.database.pool.max-size` | `5` | 게이트웨이 1대가 맺는 최대 연결 수. 개발 DB를 다른 서비스와 함께 쓰므로 작게 둠 |
+| `gateway.database.pool.max-acquire-time` | `3s` | 풀에서 연결을 얻을 때까지의 제한 시간. 두 번까지 시도하고 한 번에 절반(1.5초)씩 기다림 |
+| `gateway.database.connect-timeout` | `3s` | DB에 접속하고 로그인하는 제한 시간 |
+| `gateway.database.statement-timeout` | `5s` | SQL 한 문장의 실행 제한 시간 (DB가 중단함) |
+| `management.health.r2dbc.enabled` | `false` | 헬스 상태에 DB를 넣지 않음. DB가 멈춰도 전달과 로그인은 됨 |
+| `spring.sql.init.mode` | `never` | 기동할 때 SQL 파일을 실행하지 않음 |
+
+- DB가 다시 시작되면 쉬고 있던 연결이 끊깁니다. 끊긴 연결이 1개면 바로 복구되고, 여러 개면 처음 한두 번의 호출이 실패한 뒤 복구됩니다.
+- 연결 수와 시간은 1 이상(시간은 1ms 이상)이어야 하고, 아니면 기동하지 않습니다.
 
 ## 4. 정책 설정 값
 

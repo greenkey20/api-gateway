@@ -56,16 +56,16 @@
 | Netty | 이벤트 기반 비동기 네트워크 프레임워크 | WebFlux 게이트웨이의 서버 (Tomcat 대신) | P0 | — | — |
 | Event Loop (이벤트 루프) | 적은 수의 스레드가 여러 요청의 입출력 이벤트를 번갈아 처리하는 구조 | 스레드 수가 CPU 코어 수 수준 → 한 곳의 블로킹이 전체 지연으로 번짐 | P0 | — | — |
 | Blocking (블로킹) | 결과가 올 때까지 스레드가 멈춰 기다리는 호출 | 요청 경로에서 금지 (JDBC·`block()`·동기 I/O) | P0 | — | — |
-| BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 테스트에 설치 → 검출 시 테스트 실패, 블로킹 재현 검증 (P2-3, 허용 목록 없음) | P0 | `docs/learning/blockhound.md` | reactor/BlockHound |
+| BlockHound | 논블로킹 스레드에서 블로킹 호출이 일어나면 검출하는 도구 | 테스트에 설치 → 검출 시 테스트 실패, 블로킹 재현 검증 (P2-3, 예외는 리눅스의 난수 읽기 1개, ADR-002) | P0 | `docs/learning/blockhound.md` | reactor/BlockHound |
 | `BlockingOperationError` | BlockHound가 논블로킹 스레드에서 블로킹 호출을 발견하면 던지는 오류 | `BlockHoundDetectionTest`가 이 오류로 검출을 확인 | P1 | `docs/learning/blockhound.md` | reactor/BlockHound |
 | Backpressure | 받는 쪽이 처리할 수 있는 만큼만 요청해 생산·소비 속도를 맞추는 것 | Reactor 기본 동작. 게이트웨이에서 직접 다루는 곳은 아직 없음 | P1 | — | Reactive Streams 명세 |
 | `ErrorWebExceptionHandler` (전역 예외 처리) | WebFlux에서 처리되지 않은 예외를 받아 응답을 만드는 전역 처리기. `@Order`가 작을수록 먼저 동작 (Spring Boot 기본 처리기는 -1) | `@Order(-2)` 처리기가 모든 예외를 공통 응답 형식(`ApiResponse`)으로 바꿈 (P2-2, ADR-017) | P1 | — | Spring Boot 문서 "Error Handling — WebFlux" |
 | 공통 응답 형식 (`ApiResponse`) | 기존 MSA가 모든 응답을 감싸는 JSON 모양 `{"status":"success"\|"error","content":…}` | 게이트웨이가 직접 만드는 응답(거절·관리 API)에만 씀. 하위 서비스 응답은 감싸지 않음 (PAT-001) | P0 | — | 기존 starter 소스 (확인됨(소스)) |
-| R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | — | R2DBC 명세 |
-| Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | — | Spring Data R2DBC 문서 |
+| R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | `docs/learning/r2dbc.md` | R2DBC 명세 |
+| Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | `docs/learning/r2dbc.md` | Spring Data R2DBC 문서 |
 | Reactive Transaction (`TransactionalOperator`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (ADR-002, PAT-014) | P1 | — | Spring Framework 문서 |
 | `Schedulers.boundedElastic()` | 블로킹 작업을 이벤트 루프 밖에서 돌리기 위한, 상한이 있는 Reactor 스레드 풀 | 불가피한 블로킹의 격리 수단 (모듈 `CLAUDE.md` 7절). DB에는 쓰지 않기로 함 (ADR-002 대안 B) | P1 | — | Project Reactor 문서 |
-| Connection Pool (HikariCP·r2dbc-pool) | DB 연결을 미리 만들어 두고 빌려 쓰는 저장소. 크기·대기 시간이 장애 동작을 정함 | r2dbc-pool `maxSize`·`maxAcquireTime`을 명시 (값 미결, ADR-002 U9) | P1 | — | 각 라이브러리 문서 |
+| Connection Pool (HikariCP·r2dbc-pool) | DB 연결을 미리 만들어 두고 빌려 쓰는 저장소. 크기·대기 시간이 장애 동작을 정함 | r2dbc-pool `maxSize`·`maxAcquireTime`을 설정에 명시 (5개, 3초, `DatabaseConfig`) | P1 | `docs/learning/r2dbc.md` | 각 라이브러리 문서 |
 
 ### 트래픽 제어·장애 격리
 
@@ -131,7 +131,7 @@
 | Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 첫 정책 적재 전 DOWN 후보 (ADR-002 U4) | P1 | — | Kubernetes 문서 |
 | Liveness Probe | 컨테이너가 살아 있는지 쿠버네티스가 확인하는 검사. 실패가 이어지면 컨테이너를 재시작 | `/metrics/health/liveness`. DB·정책 상태는 넣지 않음 [제안] (재시작 반복 방지) | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
 | Startup Probe | 컨테이너 기동이 끝날 때까지 다른 검사를 미루고, 정한 횟수 안에 성공하지 못하면 재시작시키는 검사 | 기존 배포 템플릿은 readiness 경로를 씀 (확인됨(소스)). 게이트웨이 설정은 인프라 소관이라 모름 → U4와 관련 | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |
-| Testcontainers | 테스트 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 로컬 PostgreSQL 테스트 후보 (Docker 가능 여부 미결, ADR-002 U7) | P2 | — | Testcontainers 문서 |
+| Testcontainers | 테스트 중 Docker로 실제 DB 등을 띄우는 라이브러리 | 개발 DB와 같은 버전의 PostgreSQL을 띄워 저장소를 테스트함 (`support/PostgresTestContainer`). Docker가 있는 WSL에서만 돎 (ADR-002 U7) | P2 | `docs/learning/r2dbc.md` | Testcontainers 문서 |
 | Thymeleaf | 서버가 HTML을 만들어 보내는 템플릿 엔진 | 1/8까지 내장 관리 화면 | P2 | — | — |
 
 ### 빌드·테스트

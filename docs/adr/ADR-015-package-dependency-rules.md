@@ -66,7 +66,7 @@
 
 - 아직 클래스가 없는 계층(domain·application·adapter)은 규칙 대상이 0건 → ArchUnit 기본값(`failOnEmptyShould`)으로 실패함. 처음엔 빈 패키지를 `package-info.java`로 두었으나 팀 관례에 없어 지움 (12/15) → 지금은 `commandservice` 폴더 자체가 없음
 - 그래서 본 테스트(`ArchitectureTest`)의 계층·뼈대 규칙 5개에만 `allowEmptyShould(true)`를 둠. 진입점·실제 클래스가 있는 규칙 4개(위치 제한·루트 진입점·모듈 밖 의존·서블릿 의존)에는 두지 않음
-- 걷는 시점: P4-1(API 목록 엔티티·저장소) 완료 조건에 넣음 (2026-12-15 사용자 결정). domain·application·adapter(database)에 첫 실제 클래스가 함께 생기는 작업이라서임. 그때도 비어 있는 패키지의 규칙은 사유를 적고 남김
+- 지금은 `ArchitectureTest`에 `allowEmptyShould(true)`가 하나도 없음 (P3에서 domain·application·adapter에 클래스가 생기며 모두 걷음, 2026-12-25 확인)
 
 ## 5. 결과 (Consequences)
 
@@ -76,10 +76,8 @@
 
 ### 감수할 것 (Negative)
 - domain이 `application.dto`를 아는 구조를 허용함
-- 빈 패키지 단계에서는 계층 규칙 5개가 실제 소스에서 검사할 대상이 없음 (자체 테스트로만 보증)
 
 ### 남은 위험 (Risks)
-- `allowEmptyShould(true)`를 걷지 않고 두면, 나중에 패키지 이름 오타 등으로 대상이 0건이 돼도 신호가 없음 → P4-1에서 걷음
 - 강제하지 않는 범위의 의존은 리뷰로만 걸러짐
 
 ## 6. 검증 (Verification)

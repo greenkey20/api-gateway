@@ -46,7 +46,7 @@
 - 전체 테스트 통과 = 게이트웨이 전달 경로의 외부 연결 0건
 
 ### 감수할 것 (Negative)
-- 감시 범위 = 게이트웨이 전달 HttpClient뿐 → P3 사용자 조회 WebClient, P4 Redis·R2DBC를 만들 때 같은 감시를 붙임
+- 감시 범위 = 게이트웨이 전달과 common 호출의 HttpClient, R2DBC 접속 주소 (`support/LoopbackOnlyConnectionFactoryConfiguration`, 2026-12-25 추가). Redis는 만들 때 같은 감시를 붙임
 
 ### 남은 위험 (Risks)
 - 2차 차단 경로는 1차가 늘 먼저 막아 실행으로 확인하지 못함 (미확인)

@@ -85,7 +85,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 8 | 로그 한 줄 | `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` (starter `logback-spring.xml`과 같게) |
 | 9 | 지표·헬스 | `/metrics/prometheus`, `/metrics/health/readiness`·`liveness`, 태그 `application` |
 | 10 | 서비스 주소 | `http://<서비스명>:8000` |
-| 11 | 환경 변수 | `SPRING_PROFILES_ACTIVE`, `DB_URL`·`DB_USER`, `REDIS_HOST`·`REDIS_PORT`, `LOG_LEVEL` 계열 |
+| 11 | 환경 변수 | `SPRING_PROFILES_ACTIVE`, `DB_URL`·`DB_USER`·`DB_PASSWORD`, `REDIS_HOST`·`REDIS_PORT`, `LOG_LEVEL` 계열 |
 | 12 | 관리 API | `POST /api/<자원>/register·modify·cancel`, `GET /api/<자원>/scroll` (keyset: `last_<키>` 요청·`has_next` 응답, PAT-011) |
 | 13 | 감사 칸 | `created_by`·`created_at`·`last_modified_by`·`last_modified_at` |
 
@@ -253,7 +253,7 @@ cd api_gateway
 ```
 
 - `tradegene-starter` jar 선행 빌드 불필요 (starter 미사용)
-- WSL에는 Gradle 오프라인 캐시가 없음 → Windows에서 `gradlew.bat --offline` (WSL에서는 `cmd.exe /c "gradlew.bat --offline build"`). 테스트 JVM은 UTC (`build.gradle`, 컨테이너와 같은 시간대에서 로그 KST 확인)
+- 커밋 전 전체 테스트는 WSL에서 JDK 17로 `./gradlew --offline build` (DB 테스트에 Docker가 필요하고 서버도 리눅스임). Windows(`cmd.exe /c "gradlew.bat --offline build"`)는 보조이고, 건너뛴 테스트는 통과로 세지 않음. 테스트 JVM은 UTC (`build.gradle`, 컨테이너와 같은 시간대에서 로그 KST 확인)
 - Jenkins는 `build -x test` → 커밋 전 로컬 테스트 결과가 유일한 검증
 - 밖으로 나가는 통신 없음: 하위 서비스·사용자 조회는 가짜 서버, `RANDOM_PORT`, Redis·DB는 로컬 대체
 - 형태: `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `@AutoConfigureWebTestClient` + `@DynamicPropertySource`

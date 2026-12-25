@@ -138,7 +138,7 @@ class BlockHoundDetectionTest {
     }
 
     @Test
-    @DisplayName("게이트웨이 필터가 서버 이벤트 루프(webflux-http-nio-…)에서 Thread.sleep을 부르면 검출되고 요청은 5xx")
+    @DisplayName("게이트웨이 필터가 서버 이벤트 루프(webflux-http-nio-… 또는 -epoll-…)에서 Thread.sleep을 부르면 검출되고 요청은 5xx")
     void 이벤트_루프_필터_sleep_검출() {
         WebTestClient webTestClient = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
 
@@ -147,9 +147,9 @@ class BlockHoundDetectionTest {
                 .expectStatus().is5xxServerError();
 
         assertThat(blockingProbeFilter.threadNames).hasSize(1);
-        // 게이트웨이 서버의 이벤트 루프 스레드 이름 = webflux-http-nio-N (Spring Boot 내장 Netty 서버).
-        // 하위 호출 클라이언트(HttpClient)의 이벤트 루프는 reactor-http-nio-N
-        assertThat(blockingProbeFilter.threadNames.peek()).startsWith("webflux-http-nio-");
+        // 게이트웨이 서버의 이벤트 루프 스레드 이름 = webflux-http-nio-N, 리눅스에서 epoll을 쓰면 webflux-http-epoll-N (Spring Boot 내장 Netty 서버).
+        // 하위 호출 클라이언트(HttpClient)의 이벤트 루프는 이름이 reactor-http-로 시작함
+        assertThat(blockingProbeFilter.threadNames.peek()).matches("webflux-http-(nio|epoll)-\\d+");
         assertThat(blockingProbeFilter.detected).hasSize(1);
         assertThat(blockingProbeFilter.detected.peek()).isInstanceOf(BlockingOperationError.class)
                 .hasMessageContaining("java.lang.Thread.sleep");
