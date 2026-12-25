@@ -10,6 +10,7 @@ import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.crypto.DirectDecrypter;
 import com.nimbusds.jose.crypto.DirectEncrypter;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
+import com.tradegene.api_gateway.utils.CommonUtil;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.CompressionException;
 import io.jsonwebtoken.JwsHeader;
@@ -81,7 +82,7 @@ public class JwtConfig {
 
     @Bean
     public JwtParser commonJwtParser(Environment environment) {
-        Key key = _hmacKey(COMMON_SECRET_PROPERTY, environment.getProperty(COMMON_SECRET_PROPERTY),
+        Key key = _hmacKey(COMMON_SECRET_PROPERTY, _required(environment, COMMON_SECRET_PROPERTY),
                 SignatureAlgorithm.HS512, HS512_MIN_KEY_BYTES);
 
         return _prepare(_parserBuilder(SignatureAlgorithm.HS512, key)
@@ -90,9 +91,9 @@ public class JwtConfig {
 
     @Bean
     public JwtParser authJwtParser(Environment environment) {
-        Key key = _hmacKey(AUTH_SECRET_PROPERTY, environment.getProperty(AUTH_SECRET_PROPERTY),
+        Key key = _hmacKey(AUTH_SECRET_PROPERTY, _required(environment, AUTH_SECRET_PROPERTY),
                 SignatureAlgorithm.HS256, HS256_MIN_KEY_BYTES);
-        String issuer = _issuer(environment.getProperty(AUTH_ISSUER_PROPERTY));
+        String issuer = _required(environment, AUTH_ISSUER_PROPERTY);
 
         return _prepare(_parserBuilder(SignatureAlgorithm.HS256, key)
                 .requireIssuer(issuer)
@@ -102,7 +103,7 @@ public class JwtConfig {
     /** 게이트웨이 토큰 서명 키 (발급·확인 공용). */
     @Bean
     public Key gatewayJwtKey(Environment environment) {
-        return _hmacKey(GATEWAY_SECRET_PROPERTY, environment.getProperty(GATEWAY_SECRET_PROPERTY),
+        return _hmacKey(GATEWAY_SECRET_PROPERTY, _required(environment, GATEWAY_SECRET_PROPERTY),
                 SignatureAlgorithm.HS384, HS384_MIN_KEY_BYTES);
     }
 
@@ -116,11 +117,7 @@ public class JwtConfig {
     /** 웹 세션 쿠키 해독기 (여러 스레드가 같이 써도 됨). 암호 방식(dir·A256GCM)과 내용은 AuthenticationDomainService가 확인함. */
     @Bean
     public JWEDecrypter webSessionDecrypter(Environment environment) {
-        String secret = environment.getProperty(WEB_SESSION_SECRET_PROPERTY);
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException(WEB_SESSION_SECRET_PROPERTY + " 설정이 없거나 비어 있음");
-        }
-        byte[] key = _webSessionKey(secret);
+        byte[] key = _webSessionKey(_required(environment, WEB_SESSION_SECRET_PROPERTY));
         try {
             JWEDecrypter decrypter = new DirectDecrypter(key);
             _prepare(decrypter, key);
@@ -175,25 +172,28 @@ public class JwtConfig {
                 .setAllowedClockSkewSeconds(0);
     }
 
-    // 대체값 없이 거절 (CLAUDE.md 2절): 값이 없으면 기동 실패
-    private Key _hmacKey(String property, String secret, SignatureAlgorithm algorithm, int minKeyBytes) {
-        if (secret == null || secret.isBlank()) {
+    // 대체값 없이 거절 (CLAUDE.md 2절): 값이 없으면 기동 실패. 값은 다듬지 않고 그대로 돌려줌.
+    // 값 안의 ${이름}을 풀지 못한 예외의 문구에는 키 값이 들어 있어 원인으로 붙이지 않음
+    private String _required(Environment environment, String property) {
+        String value;
+        try {
+            value = environment.getProperty(property);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(property + " 설정 값 안의 ${…}를 읽지 못함");
+        }
+        if (CommonUtil.isNullOrBlank(value)) {
             throw new IllegalStateException(property + " 설정이 없거나 비어 있음");
         }
+        return value;
+    }
+
+    private Key _hmacKey(String property, String secret, SignatureAlgorithm algorithm, int minKeyBytes) {
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < minKeyBytes) {
             throw new IllegalStateException(property + " 길이가 " + algorithm.getValue() + " 최소 길이("
                     + minKeyBytes + "바이트)보다 짧음");
         }
         return Keys.hmacShaKeyFor(keyBytes);
-    }
-
-    // 대체값 없이 거절 (CLAUDE.md 2절): 값이 없으면 기동 실패. 값은 다듬지 않고 그대로 비교함
-    private String _issuer(String issuer) {
-        if (issuer == null || issuer.isBlank()) {
-            throw new IllegalStateException(AUTH_ISSUER_PROPERTY + " 설정이 없거나 비어 있음");
-        }
-        return issuer;
     }
 
     /** 헤더 alg가 정한 알고리즘일 때만 키를 내줌. 아니면 UnsupportedJwtException (문구에 헤더 값을 넣지 않음). */
