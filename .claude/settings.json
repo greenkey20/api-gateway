@@ -10,6 +10,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "^(Write|Edit|Bash|mcp__.*[Nn]otion.*__notion-(create|update)-.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/check-terms.py\"; [ ! -f \"$f\" ] || python3 -I \"$f\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -18,6 +28,17 @@
           {
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/issue-start-reminder.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/check-terms.py\"; [ ! -f \"$f\" ] || python3 -I \"$f\"",
             "timeout": 10
           }
         ]
