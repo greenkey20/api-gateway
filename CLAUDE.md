@@ -85,7 +85,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 8 | 로그 한 줄 | `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` (starter `logback-spring.xml`과 같게) |
 | 9 | 지표·헬스 | `/metrics/prometheus`, `/metrics/health/readiness`·`liveness`, 태그 `application` |
 | 10 | 서비스 주소 | `http://<서비스명>:8000` |
-| 11 | 환경 변수 | `SPRING_PROFILES_ACTIVE`, `DB_URL`·`DB_USER`, `REDIS_HOST`·`REDIS_PORT`, `LOG_LEVEL` 계열 |
+| 11 | 환경 변수 | `SPRING_PROFILES_ACTIVE`, `DB_URL`·`DB_USER`·`DB_PASSWORD`, `REDIS_HOST`·`REDIS_PORT`, `LOG_LEVEL` 계열 |
 | 12 | 관리 API | `POST /api/<자원>/register·modify·cancel`, `GET /api/<자원>/scroll` (keyset: `last_<키>` 요청·`has_next` 응답, PAT-011) |
 | 13 | 감사 칸 | `created_by`·`created_at`·`last_modified_by`·`last_modified_at` |
 

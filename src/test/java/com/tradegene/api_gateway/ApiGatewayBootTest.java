@@ -2,6 +2,8 @@ package com.tradegene.api_gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,8 +14,11 @@ import org.springframework.boot.web.embedded.netty.NettyWebServer;
 import org.springframework.boot.web.reactive.context.ReactiveWebServerApplicationContext;
 import org.springframework.util.ClassUtils;
 
+import io.r2dbc.spi.ConnectionFactory;
+
 /**
  * 기동 테스트: Netty(WebFlux)로 뜨고 서블릿·Tomcat·tradegene-starter가 클래스패스에 없음을 확인함.
+ * spring-jdbc는 spring-data-r2dbc가 가져오므로, JDBC 드라이버·HikariCP와 DataSource 빈이 없는 것으로 블로킹 DB 접속이 없음을 확인함.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ApiGatewayBootTest {
@@ -28,15 +33,24 @@ class ApiGatewayBootTest {
     }
 
     @ParameterizedTest(name = "{0} 클래스가 없음")
-    @DisplayName("서블릿·Tomcat·Spring MVC·tradegene-starter 클래스가 클래스패스에 없음")
+    @DisplayName("서블릿·Tomcat·Spring MVC·tradegene-starter·JDBC 드라이버·HikariCP 클래스가 클래스패스에 없음")
     @ValueSource(strings = {
             "jakarta.servlet.Servlet",
             "org.apache.catalina.startup.Tomcat",
             "org.springframework.web.servlet.DispatcherServlet",
             "com.tradegene.autoconfigure.ExceptionAutoConfiguration",
-            "com.tradegene.utils.CommonUtil"
+            "com.tradegene.utils.CommonUtil",
+            "org.postgresql.Driver",
+            "com.zaxxer.hikari.HikariDataSource"
     })
     void 금지_클래스_부재(String className) {
         assertThat(ClassUtils.isPresent(className, getClass().getClassLoader())).isFalse();
+    }
+
+    @Test
+    @DisplayName("JDBC DataSource 빈이 없음 (DB는 R2DBC로만 접속함)")
+    void DataSource_빈_부재() {
+        assertThat(context.getBeanNamesForType(DataSource.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(ConnectionFactory.class)).containsExactly("connectionPool");
     }
 }

@@ -1,1 +1,2 @@
 com.tradegene.api_gateway.support.LoopbackOnlyHttpClientConfiguration
+com.tradegene.api_gateway.support.LoopbackOnlyConnectionFactoryConfiguration

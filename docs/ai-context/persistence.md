@@ -39,7 +39,7 @@
 | 항목 | 판정 | 이유 |
 |---|---|---|
 | 표 이름 snake_case 복수형(예외 있음), 감사 칸 4개, `cancel_yn` | REUSE | 기존 표와 같은 모양 |
-| JPA `BaseEntity` 상속 | ADAPT | WebFlux에서는 ThreadLocal이 없음 → 감사 칸을 채우는 방식을 새로 정함 [제안] |
+| JPA `BaseEntity` 상속 | ADAPT | WebFlux에서는 ThreadLocal이 없음 → 저장할 때 사번을 인자로 받아 `ApiStoreImpl`이 감사 칸을 채움. 사번이 없으면 거절 |
 | JPA 자체 | AVOID | 요청 경로 블로킹 금지 → R2DBC (ADR-002 채택 2026-12-14) |
 | 트랜잭션 안에서 외부 호출·메시지 발행 | AVOID [제안] | 게이트웨이는 커밋 뒤 Redis 신호 발행 (ADR-002) |
 | 동시 수정 보호 없음 | ADAPT | P1-2에서 마지막 저장 우선 결정, `version` 칼럼 없음 (2026-12-14); 뒤 저장이 앞 저장을 덮어쓸 수 있음 |

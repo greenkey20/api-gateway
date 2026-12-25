@@ -39,9 +39,10 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 언어·빌드 | Java 17 (Gradle toolchain), Gradle 8.14 (wrapper) |
 | 프레임워크 | Spring Boot 3.5.16, Spring Cloud 2025.0.3 (`spring-cloud-starter-gateway-server-webflux`) |
 | 웹 서버 | Reactor Netty (서블릿·Tomcat 없음) |
+| DB 접근 | Spring Data R2DBC, `r2dbc-postgresql` (JPA·JDBC 드라이버 없음, ADR-002) |
 | 관측 | Spring Boot Actuator, Micrometer Prometheus |
 | 코드 생성 | Lombok (기존 MSA와 같게 `compileOnly`·`annotationProcessor`, 버전은 Spring Boot 관리) |
-| 테스트 | JUnit 5, Spring Boot Test, Reactor Test, ArchUnit, BlockHound |
+| 테스트 | JUnit 5, Spring Boot Test, Reactor Test, ArchUnit, BlockHound, Testcontainers (PostgreSQL) |
 | 공통 라이브러리 | `tradegene-starter` 사용 안 함 (MVC 전용) |
 
 ## 실행
@@ -52,6 +53,7 @@ cd api_gateway
 ```
 
 - JWT 서명 키가 없으면 기동하지 않음 → 먼저 `application-local.properties`를 만듦 (`guide/configuration.md` 2-3절)
+- 환경 변수 `DB_URL`, `DB_USER`, `DB_PASSWORD`가 없어도 기동하지 않음 (`guide/configuration.md` 2-1절). 그 주소의 DB가 떠 있을 필요는 없음
 
 - 포트: 8000 (`src/main/resources/application.properties`)
 - 지표·헬스 경로 (Actuator 기준 경로 = `/metrics`)
@@ -81,18 +83,30 @@ cd api_gateway
 ./gradlew test --tests '*ApiGatewayBootTest*'    # 하나만
 ```
 
-- 업무 PC(WSL)에서는 WSL 쪽 Gradle 캐시가 비어 있어 `--offline` 실행이 안 됨 → 캐시가 있는 Windows Gradle로 실행함
+- 커밋 전 전체 테스트는 WSL(리눅스)에서 JDK 17로 돌림. DB 테스트(`ApiStoreTest`)가 Docker로 PostgreSQL을 띄우는데, 업무 PC의 Docker는 WSL에만 있음. 서버도 리눅스임
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+./gradlew --offline test    # 라이브러리를 새로 받아야 하는 첫 1회만 --offline을 뺌
+```
+
+- Windows Gradle로도 돌릴 수 있지만 Docker가 없으면 DB 테스트를 건너뜀 → 건너뛴 것은 통과로 세지 않음
 
 ```bash
 cmd.exe /c "gradlew.bat --offline test"
 cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 ```
 
+- 같은 폴더에서 WSL과 Windows Gradle을 동시에 돌리지 않음 (`build/`를 함께 씀)
+
 - 테스트 JVM 시간대는 컨테이너와 같은 UTC로 고정함 (`build.gradle`) → 로그가 한국 시각으로 찍히는지 UTC에서 확인
 
 | 테스트 | 확인 내용 |
 |---|---|
-| `ApiGatewayBootTest` | Netty로 기동, 서블릿·Tomcat·Spring MVC·`tradegene-starter` 클래스 없음 |
+| `ApiGatewayBootTest` | Netty로 기동, 서블릿·Tomcat·Spring MVC·`tradegene-starter`·JDBC 드라이버 클래스 없음, `DataSource` 빈 없음 |
+| `DatabaseConfigTest` | DB 접속 설정 확인: 값이 없거나 `DB_URL` 모양이 틀리면 기동 실패, 오류 문구에 값 없음 |
+| `ApiStoreTest` | API 목록 저장소를 실제 PostgreSQL로 확인: 등록, 수정, 취소, 감사 칸, 중복 거절, 제한 시간 (Docker가 없으면 건너뜀) |
+| `DatabaseUnavailableTest` | DB가 없어도 기동, 헬스, 로그인, 라우트 전달이 됨 |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
 | `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (DTO·model record 금지, 필드 주입 금지, 서비스·어댑터 필드 final, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 예외·응답 클래스 위치 (예외는 `exception`에만, `exception`·`web` → `commandservice` 금지) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
@@ -124,8 +138,8 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
   ```
 
 - 테스트는 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동, 하위 서비스는 테스트 안에서 띄운 목 서버 `support/MockDownstreamServer`)
-  - 테스트 전용 외부 연결 차단기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이의 라우트와 common 호출 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). Redis와 DB 클라이언트는 아직 감시 대상이 아님
-- BlockHound가 모든 테스트에서 자동으로 켜짐 (`blockhound-junit-platform`, 테스트 JVM 옵션 `-XX:+AllowRedefinitionToAddDeleteMethods`) → 이벤트 루프에서 블로킹 호출이 있으면 테스트가 실패함. 허용 목록 없음
+  - 테스트 전용 외부 연결 차단기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이의 라우트와 common 호출 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). DB 접속 주소가 `127.0.0.1`이 아니면 테스트가 뜨지 않음 (`support/LoopbackOnlyConnectionFactoryConfiguration`). Redis 클라이언트는 아직 감시 대상이 아님
+- BlockHound가 모든 테스트에서 자동으로 켜짐 (`blockhound-junit-platform`, 테스트 JVM 옵션 `-XX:+AllowRedefinitionToAddDeleteMethods`) → 이벤트 루프에서 블로킹 호출이 있으면 테스트가 실패함. 예외는 리눅스의 난수 읽기 메서드 1개 (`support/SecureRandomBlockHoundIntegration`, ADR-002)
 
 ## 패키지 구조
 

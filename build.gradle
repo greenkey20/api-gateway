@@ -52,6 +52,10 @@ dependencies {
     // bcprov 1.84 = 기존 모듈과 같은 취약점 조치 버전. 전이 의존으로 들어오는 것도 이 버전으로 맞춰짐
     implementation 'org.bouncycastle:bcprov-jdk18on:1.84'
 
+    // PostgreSQL (R2DBC, ADR-002). JPA·JDBC starter와 JDBC 드라이버는 쓰지 않음
+    implementation 'org.springframework.boot:spring-boot-starter-data-r2dbc'
+    implementation 'org.postgresql:r2dbc-postgresql'
+
     // 지표
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 
@@ -66,6 +70,8 @@ dependencies {
     // 이벤트 루프 블로킹 검출. junit-platform 모듈이 테스트 시작 때 BlockHound를 자동 설치함
     testImplementation "io.projectreactor.tools:blockhound:${blockhoundVersion}"
     testImplementation "io.projectreactor.tools:blockhound-junit-platform:${blockhoundVersion}"
+    // 테스트 중 Docker로 실제 PostgreSQL을 띄움
+    testImplementation 'org.testcontainers:postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
