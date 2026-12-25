@@ -28,6 +28,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | SDK 로그인과 게이트웨이 토큰, 서비스 라우트 | 구현됨 (개발 서버 설정에서만 켬). 개발 서버에서 로그인과 서비스 연결을 확인함 (확인한 범위 = `guide/runbook.md` 3절) |
 | 하위 요청 전체 시간 제한 130초, 연결 실패와 시간 초과 구분 | 구현됨 |
 | 화면의 웹 세션 쿠키 확인, 허용한 화면 주소만 받기, 웹소켓 | 구현됨 (화면은 아직 연결 전) |
+| DB의 API 목록(`tagw.apis`)으로 라우트 만들기 | 구현됨 (기본은 꺼짐, 켜는 순서 = `guide/runbook.md` 2-2절) |
 | API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
 | 사용량 제한·API별 타임아웃·서킷 브레이커 | 미구현 |
 | 추적 ID·접근 로그 | 구현됨 |
@@ -83,7 +84,7 @@ cd api_gateway
 ./gradlew test --tests '*ApiGatewayBootTest*'    # 하나만
 ```
 
-- 커밋 전 전체 테스트는 WSL(리눅스)에서 JDK 17로 돌림. DB 테스트(`ApiStoreTest`)가 Docker로 PostgreSQL을 띄우는데, 업무 PC의 Docker는 WSL에만 있음. 서버도 리눅스임
+- 커밋 전 전체 테스트는 WSL(리눅스)에서 JDK 17로 돌림. DB 테스트(`ApiStoreTest`, `RouteFromDatabaseTest`)가 Docker로 PostgreSQL을 띄우는데, 업무 PC의 Docker는 WSL에만 있음. 서버도 리눅스임
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
@@ -107,6 +108,9 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `DatabaseConfigTest` | DB 접속 설정 확인: 값이 없거나 `DB_URL` 모양이 틀리면 기동 실패, 오류 문구에 값 없음 |
 | `ApiStoreTest` | API 목록 저장소를 실제 PostgreSQL로 확인: 등록, 수정, 취소, 감사 칸, 중복 거절, 제한 시간 (Docker가 없으면 건너뜀) |
 | `DatabaseUnavailableTest` | DB가 없어도 기동, 헬스, 로그인, 라우트 전달이 됨 |
+| `RouteDomainServiceTest`, `RouteConfigTest`, `RouteStoreImplTest` | API 목록의 검증 규칙과 라우트 순서, 라우트 원천 설정 값, 설정 파일과 비교하는 기준, 갱신 실패 때의 복구 |
+| `DatabaseRouteTest`, `RouteFirstLoadTest`, `RouteCompareTest` | DB 목록으로 만든 라우트의 전달과 404, 재시작 없는 반영, 적재 실패와 동시 적재, 첫 적재 전의 503과 readiness, 설정 파일과의 비교 (DB 조회는 가짜) |
+| `RouteFromDatabaseTest` | 실제 PostgreSQL의 행을 저장, 취소하고 다시 적재하면 반영됨, 응답 없는 DB에서도 연결이 새지 않음 (Docker가 없으면 건너뜀) |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
 | `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (DTO·model record 금지, 필드 주입 금지, 서비스·어댑터 필드 final, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 예외·응답 클래스 위치 (예외는 `exception`에만, `exception`·`web` → `commandservice` 금지) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
@@ -126,7 +130,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `SessionCookieAuthenticationTest` | 웹 세션 쿠키의 통과와 거절, 조각 잇기, 인증 순서, `Origin` 없는 요청 거절, 하위로 쿠키를 보내지 않음 |
 | `WebSocketRouteTest` | 웹소켓 연결의 인증과 화면 주소 확인, 메시지 전달과 크기, 시간 제한 뒤 유지 |
 | `UserLoginTest`, `UserLoginConnectFailureTest`, `UserLoginDisabledTest` | SDK 로그인의 성공 응답, 실패 상황별 상태와 코드, common 호출 건수, 로그에 비밀번호와 토큰 없음, 끄면 404 |
-| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 목록 (dev 설정 파일이 없으면 건너뜀) |
+| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 목록, DB 30행으로 만든 라우트와 같은지 (dev 설정 파일이 없으면 건너뜀) |
 | `ForwardedHeaderTest` | 외부에서 꾸민 `X-Forwarded-*`가 접속 IP와 경로 판정을 바꾸지 않음 |
 | `RouteDeadlineTest`, `RouteDeadlineRealTimeTest` | 전체 시간 제한과 하위 연결 정리. 뒤의 것은 실제 130초를 재며 평소에는 건너뜀 |
 | `HttpClientRetryTest` | 연결이 끊겨도 게이트웨이가 요청을 다시 보내지 않음 |

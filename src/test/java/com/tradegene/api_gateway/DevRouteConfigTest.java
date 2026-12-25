@@ -1,6 +1,7 @@
 package com.tradegene.api_gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -9,9 +10,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.cloud.gateway.config.GatewayProperties;
+
+import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceInput;
+import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.service.RouteDomainService;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteStoreImpl;
+import com.tradegene.api_gateway.support.FakeApiReader;
 
 /**
  * application-dev.properties의 라우트 설정 확인: 서비스 30개가 빠짐·중복 없이 /app/<서비스>/** → http://<서비스>:8000 (앞 두 칸 제거).
@@ -42,15 +54,20 @@ class DevRouteConfigTest {
         }
     }
 
-    @Test
-    @DisplayName("dev 라우트는 서비스 30개이고 id·경로가 겹치지 않으며 주소·StripPrefix=2가 정한 모양과 같음")
-    void dev_라우트_30개() throws IOException {
+    private Properties devRoutes() throws IOException {
         InputStream in = getClass().getResourceAsStream("/application-dev.properties");
         assumeTrue(in != null, "application-dev.properties 없음 (Git 사본)");
         Properties routes = new RouteOnlyProperties();
         try (in) {
             routes.load(in);
         }
+        return routes;
+    }
+
+    @Test
+    @DisplayName("dev 라우트는 서비스 30개이고 id·경로가 겹치지 않으며 주소·StripPrefix=2가 정한 모양과 같음")
+    void dev_라우트_30개() throws IOException {
+        Properties routes = devRoutes();
 
         Map<String, String> expected = new TreeMap<>();
         Map<String, String> actual = new TreeMap<>();
@@ -71,5 +88,19 @@ class DevRouteConfigTest {
 
         assertThat(SERVICES).hasSize(30).doesNotHaveDuplicates();
         assertThat(actual).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("DB에 서비스 단위 30행을 넣으면 dev 설정 파일과 같은 라우트가 만들어짐")
+    void DB_30행과_같음() throws IOException {
+        GatewayProperties gatewayProperties = new Binder(new MapConfigurationPropertySource(devRoutes()))
+                .bind(GatewayProperties.PREFIX, GatewayProperties.class).get();
+        RouteBuildDomainServiceInput input = new RouteBuildDomainServiceInput();
+        input.setGrid(IntStream.range(0, SERVICES.size()).mapToObj(i -> FakeApiReader.serviceRow(i + 1, SERVICES.get(i))).toList());
+        List<RouteBuildDomainServiceOutput.Row> routes = new RouteDomainService().build(input).getGrid();
+        RouteStoreImpl routeStore = new RouteStoreImpl(event -> { }, gatewayProperties, RouteSourceCode.COMPARE);
+
+        assertThat(gatewayProperties.getRoutes()).hasSize(30);
+        assertThatCode(() -> routeStore.compare(routes)).doesNotThrowAnyException();
     }
 }

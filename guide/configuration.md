@@ -88,6 +88,7 @@
 | 포트 | 8000 | `server.port` |
 | 지표·헬스 기준 경로 | `/metrics` (노출 = `prometheus`·`health`만) | `management.endpoints.web.*` |
 | 라우트별 하위 서비스 지표 | 켬 (`spring.cloud.gateway.requests`) | `spring.cloud.gateway.server.webflux.metrics.enabled` |
+| DB 저장소 호출 지표 | 끔. 첫 호출이 겹치면 이벤트 루프에서 잠금을 기다림 | `management.metrics.data.repository.autotime.enabled=false` |
 | 지연 구간 | 0.1, 0.3, 1, 3, 10, 30, 130초. 두 지표가 같음. 마지막 값은 라우트 전체 시간 제한에 맞춤 → 제한을 바꾸면 같이 바꿈 | `management.metrics.distribution.slo.*` |
 | 지표의 HTTP 메서드 이름 | 표준 메서드만 그대로 남기고 나머지는 `UNKNOWN` (이름마다 시계열이 늘지 않게 함. 묶기 전 이름은 게이트웨이 메모리에 조금씩 남음) | 코드 `MetricsConfig` (설정 파일 아님) |
 | 검사 경로 | `/metrics/health/readiness`·`/metrics/health/liveness` | `management.endpoint.health.probes.enabled=true` |
@@ -119,6 +120,9 @@
 
 | 설정 | 기본값 | 뜻 |
 |---|---|---|
+| `gateway.route.source` | `properties` | 라우트 목록을 어디서 가져올지 (ADR-039, 아래 표). 다른 값이면 기동 실패 |
+| `gateway.route.load-timeout` | `10s` | DB 목록을 한 번 읽는 제한 시간. 3-1절의 연결 얻기 3초와 SQL 5초를 더한 값보다 길게 둠 |
+| `gateway.route.load-retry-interval` | `5s` | 기동한 뒤 첫 적재가 실패했을 때 다시 하기까지의 간격. 성공할 때까지 되풀이함 |
 | `gateway.route.timeout` | `130s` | 라우트 요청 전체 시간: 인증 시작부터 응답 본문을 다 보낼 때까지 (ADR-034) |
 | `spring.cloud.gateway.server.webflux.httpclient.connect-timeout` | `10000` (밀리초) | 하위 서비스와 연결을 맺는 시간 |
 | `gateway.cors.allowed-origins` | 없음 (프로필 설정마다 적음) | 게이트웨이를 부를 수 있는 화면 주소. 쉼표 목록, 프로토콜과 포트까지 정확히 일치. 줄이 없거나 `*`, 경로가 든 값이면 기동 실패. 비워 두면 허용할 화면 없음 (ADR-038) |
@@ -129,7 +133,15 @@
 | `gateway.common.connect-timeout` | `1s` | common과 연결을 맺는 시간 |
 | `gateway.common.timeout` | `5s` | common 로그인 응답을 본문까지 다 받는 시간 |
 
-- 서비스 라우트는 `application-dev.properties`에만 있습니다. `test`, `prod`에는 라우트가 없고 로그인도 꺼져 있습니다.
+- `gateway.route.source`의 값. 두 원천을 합쳐 쓰지 않습니다.
+
+  | 값 | 요청을 처리하는 라우트 | DB의 `tagw.apis` | 준비 상태(readiness) |
+  |---|---|---|---|
+  | `properties` | 설정 파일 | 읽지 않음 | 기동하면 UP |
+  | `compare` | 설정 파일 | 기동한 뒤 읽어서 비교만 하고 결과를 로그에 남김 | 기동하면 UP |
+  | `database` | `tagw.apis`의 활성 행. 설정 파일의 라우트는 쓰지 않음 | 기동한 뒤 읽음 | 첫 적재가 끝나야 UP |
+
+- 설정 파일의 서비스 라우트는 `application-dev.properties`에만 있습니다. `test`, `prod`에는 라우트가 없고 로그인도 꺼져 있습니다.
 - 서비스 하나에 4줄이고, 번호(`[0]`)는 0부터 빠짐없이 이어야 합니다.
 
   ```properties
@@ -140,4 +152,4 @@
   ```
 
 - 연결된 서비스 30개: `bond-order`, `bond-market-making-order`, `bond-execution-result-query`, `bond-algorithm`, `bond-algorithm-query`, `batch-scheduler`, `algorithm-simulator`, `common`, `common-query`, `data-management`, `data-management-query`, `market-indicator-management`, `market-indicator-management-query`, `risk-management`, `risk-management-query`, `portfolio`, `portfolio-query`, `rule`, `rule-query`, `kill-switch-order`, `kill-switch-order-query`, `krx-bond-interface`, `krx-bond-interface-query`, `fix-engine-interface`, `fix-engine-interface-query`, `legacy-interface`, `derivative-order`, `derivative-execution-result-query`, `websocket`, `krx-bond-market-data-socket`
-- 서비스를 더하거나 빼면 `DevRouteConfigTest`의 목록과 이 목록도 고칩니다.
+- 서비스를 더하거나 빼면 `DevRouteConfigTest`의 목록과 이 목록도 고칩니다. DB에 라우트를 넣은 뒤에는 `tagw.apis`에도 같은 서비스를 넣습니다 ([runbook.md](runbook.md) 2-2절).

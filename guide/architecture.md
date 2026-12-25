@@ -21,7 +21,7 @@
 | 4 | 전체 시간 제한 시작 (130초) | 구현됨 (ADR-034, `RouteDeadlineFilter`). 아래 5~7을 모두 포함해 잼 |
 | 5 | JWT 검증 → 신원 헤더 교체 | common, auth, 게이트웨이 토큰과 화면의 웹 세션 쿠키 검증 구현됨 (ADR-028, ADR-030, ADR-033, ADR-035, [authentication.md](authentication.md)). auth 토큰은 사번 조회가 없어 아직 401 |
 | 6 | API 권한·정책 확인 | 미구현 (P4) |
-| 7 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 구현됨. 개발 서버 설정에 서비스 라우트가 있음 (ADR-032, 목록 = [configuration.md](configuration.md) 5절, 개발 서버에서 연결을 확인한 범위 = [runbook.md](runbook.md) 3절) |
+| 7 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 구현됨. 라우트는 설정 파일이나 DB에서 가져오고(ADR-039) 지금은 개발 서버 설정 파일의 서비스 라우트를 씀 (ADR-032, 목록 = [configuration.md](configuration.md) 5절, 개발 서버에서 연결을 확인한 범위 = [runbook.md](runbook.md) 3절) |
 | 8 | 접근 로그 1줄, 요청 전체 시간 지표 | 구현됨 (3-4절) |
 
 - SDK 로그인(`POST /api/user/login`)은 라우트가 아니라 게이트웨이의 컨트롤러가 처리합니다 → 3~7을 거치지 않습니다. 게이트웨이가 common에 로그인을 대신 요청하고, common 토큰을 확인한 뒤 자기 토큰을 발행합니다 ([authentication.md](authentication.md) 5절).
@@ -119,8 +119,9 @@
 | 요청 기록·오류 처리 위치 | 요청 기록 = 접근 로그 필터 1개, 오류 응답·오류 로그 = 전역 예외 처리기 1곳 (하위로 넘기는 요청·관리 API·외부 연동 공통). 기존 MSA의 컨트롤러 AOP·`@RestControllerAdvice`는 두지 않음 (게이트웨이 요청은 컨트롤러를 거치지 않음) |
 | JWT 서명 키 위치 | 기존 common·auth처럼 환경별 설정 파일에 값 (ADR-029). 발급처별 설정 키 3개(common, auth, 게이트웨이), 키가 없으면 기동 실패 (자세히 = [configuration.md](configuration.md) 2-3절) |
 | 연결 범위 | 조회와 주문을 구분하지 않고 서비스 단위로 연결(`/app/<서비스>/**`). 화면의 웹소켓도 포함. 게이트웨이는 하위 요청을 스스로 다시 보내지 않음 (ADR-032). 웹소켓은 3-6절 |
-| DB 접근 | R2DBC로 `tagw` 스키마를 읽고 씀. 연결은 처음 쓸 때 맺고 헬스 상태에는 DB를 넣지 않음 (ADR-002, 설정 = [configuration.md](configuration.md) 3-1절). 저장소까지만 있고 이것을 쓰는 API는 아직 없음 |
-| 라우트 등록 단위 | 라우트를 DB로 옮길 때 서비스 단위로 시작하고, 권한을 나눠야 하는 서비스만 API 단위로 바꿈. 한 서비스에는 한 방식만 둠 (ADR-036, [api.md](api.md) DB 표). 미구현 (P4) |
+| DB 접근 | R2DBC로 `tagw` 스키마를 읽고 씀. 연결은 처음 쓸 때 맺고 헬스 상태에는 DB를 넣지 않음 (ADR-002, 설정 = [configuration.md](configuration.md) 3-1절). 라우트 적재가 읽고, 쓰는 API(관리 API)는 아직 없음 |
+| 라우트 등록 단위 | 라우트를 DB로 옮길 때 서비스 단위로 시작하고, 권한을 나눠야 하는 서비스만 API 단위로 바꿈. 한 서비스에는 한 방식만 둠 (ADR-036, [api.md](api.md) DB 표). 적재할 때의 확인은 구현됨, 등록 API는 미구현 (P4) |
+| 라우트 목록의 원천 | 설정 파일과 DB 중 한 곳만 씀 (`gateway.route.source`). DB 목록은 기동한 뒤 메모리에 올리고 요청 처리 중에는 DB를 읽지 않음. 첫 적재 전에는 503 `1008`과 readiness DOWN, 적재한 뒤의 실패는 이전 목록 유지. 개발 서버는 아직 설정 파일 (ADR-039) |
 | 하위 요청 시간 제한 | 인증부터 응답 본문 끝까지 전체 130초. 연결 실패 503 `1005`, 시간 초과 504 `1006` (ADR-034) |
 | 게이트웨이 토큰 | Python SDK가 로그인하면 게이트웨이가 10시간 토큰을 발행. HS384, 전용 키 (ADR-033) |
 | 외부 연동 인증 | Python SDK와 Excel Add-in은 게이트웨이 로그인과 10시간 토큰을 씀. API 키와 mTLS는 쓰지 않음. Excel Add-in은 아직 연결 전 (ADR-037) |

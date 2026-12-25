@@ -84,5 +84,5 @@
 |---|---|---|---|
 | REG-002 | 관리 API 필수 칸 없음 | 400, `errorCode` = `0001`, `extraMessage` = `오류 문구 - 칸 이름` (ADR-019) | 미확인 (#16) |
 | REG-003 | 같은 `http_method`·`request_path` 활성 행이 이미 있음 | 409, `errorCode` = `1007` | 미확인 (#16) |
-| ADR2-002 | 정책 첫 적재 전 게이트웨이 경로 요청 | 503, `errorCode` = `1008` | 미확인 (P2-1·P4-6) |
+| ADR2-002 | 정책 첫 적재 전 게이트웨이 경로 요청 | 503, `errorCode` = `1008` | 확인됨(실행) (`RouteFirstLoadTest`, 2026-12-25 WSL) |
 | ERR-500 | 게이트웨이 내부 예외 | 500, `errorCode` = `9999`, ~~`extraMessage`에 예외 문구 없음~~ (ADR-020으로 예외 문구) | 통과 (`GatewayErrorResponseTest`, 로컬 12/16) |
