@@ -1,6 +1,6 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.config;
 
-import com.tradegene.api_gateway.commandservice.application.ports.out.RouteStore;
+import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
@@ -44,8 +44,8 @@ public class RouteConfig {
 
     /** 맞는 라우트가 없는 /app/** 요청: 아직 적재하지 못했으면 503·1008, 적재했으면 등록하지 않은 경로이므로 404·1003. */
     @Bean
-    public SimpleUrlHandlerMapping unmatchedRouteHandlerMapping(RouteStore routeStore) {
-        WebHandler handler = exchange -> Mono.error(routeStore.isLoaded()
+    public SimpleUrlHandlerMapping unmatchedRouteHandlerMapping(RouteCacheStore routeCacheStore) {
+        WebHandler handler = exchange -> Mono.error(routeCacheStore.isLoaded()
                 ? new ResponseStatusException(HttpStatus.NOT_FOUND)
                 : new DomainException(ErrorInfo.ERROR_1008));
         return new SimpleUrlHandlerMapping(Map.of("/app/**", handler), AFTER_ROUTES);

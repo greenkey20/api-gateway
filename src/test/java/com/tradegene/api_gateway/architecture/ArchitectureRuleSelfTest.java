@@ -1,5 +1,6 @@
 package com.tradegene.api_gateway.architecture;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -51,11 +53,15 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::commandServiceClassesMustResideInSkeleton),
                 violation("commandservice 바로 아래 클래스", "csroot",
                         ArchitectureRules::commandServiceClassesMustResideInSkeleton),
-                violation("commandservice·exception·web 밖 패키지", "outside",
+                violation("commandservice와 공통 패키지 밖", "outside",
                         ArchitectureRules::classesMustResideInRootSharedOrCommandService),
                 violation("exception → commandservice 의존", "sharedcs",
                         ArchitectureRules::sharedPackagesMustNotDependOnCommandService),
                 violation("web → commandservice 의존", "sharedwebcs",
+                        ArchitectureRules::sharedPackagesMustNotDependOnCommandService),
+                violation("base → commandservice 의존", "sharedbasecs",
+                        ArchitectureRules::sharedPackagesMustNotDependOnCommandService),
+                violation("utils → commandservice 의존", "sharedutilscs",
                         ArchitectureRules::sharedPackagesMustNotDependOnCommandService),
                 violation("domain.model에 둔 예외", "throwablemodel",
                         ArchitectureRules::throwablesMustResideInExceptionPackage),
@@ -112,7 +118,75 @@ class ArchitectureRuleSelfTest {
                 violation("System.out 사용", "stdout",
                         ArchitectureRules::noStandardStreamsOrJavaUtilLogging),
                 violation("java.util.logging 사용", "jul",
-                        ArchitectureRules::noStandardStreamsOrJavaUtilLogging));
+                        ArchitectureRules::noStandardStreamsOrJavaUtilLogging),
+                violation("엔티티가 BaseEntity를 상속하지 않음", "entitynobase",
+                        ArchitectureRules::entitiesMustExtendBaseEntity),
+                violation("domain.model 밖에 둔 @Table 클래스", "tableoutside",
+                        ArchitectureRules::tablesMustResideInDomainModel),
+                violation("save의 인자가 2개", "storesaveargs",
+                        ArchitectureRules::storeSaveMustTakeOnlyEntity),
+                violation("save의 인자가 엔티티가 아님", "storesavetype",
+                        ArchitectureRules::storeSaveMustTakeOnlyEntity),
+                violation("StoreImpl의 _set 메서드", "storeimplset",
+                        ArchitectureRules::databaseStoreImplMustOnlySave),
+                violation("StoreImpl의 _check 메서드", "storeimplcheck",
+                        ArchitectureRules::databaseStoreImplMustOnlySave),
+                violation("StoreImpl의 _valid 메서드", "storeimplvalid",
+                        ArchitectureRules::databaseStoreImplMustOnlySave),
+                violation("StoreImpl의 save 안 setter 호출", "storeimplsetter",
+                        ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
+                violation("StoreImpl의 람다 안 setter 호출", "storeimplsetterlambda",
+                        ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
+                violation("StoreImpl의 setter 메서드 참조", "storeimplsetterreference",
+                        ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
+                violation("StoreImpl의 상속한 setter 호출", "storeimplsetterinherited",
+                        ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
+                violation("StoreImpl의 BaseEntity setter 호출", "storeimplsetterbase",
+                        ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
+                violation("StoreImpl의 DomainException", "storeimplexception",
+                        ArchitectureRules::databaseStoreImplMustNotUseDomainException),
+                violation("StoreImpl의 람다 안 DomainException", "storeimplexceptionlambda",
+                        ArchitectureRules::databaseStoreImplMustNotUseDomainException),
+                violation("StoreImpl의 private 보조 메서드", "storeimplhelper",
+                        ArchitectureRules::databaseStoreImplMustOnlyHavePortMethods),
+                violation("StoreImpl의 포트에 없는 public 메서드", "storeimplextramethod",
+                        ArchitectureRules::databaseStoreImplMustOnlyHavePortMethods),
+                violation("ErrorInfo 위치", "misplacederrorinfo",
+                        ArchitectureRules::wellKnownClassesMustResideInTheirPackage),
+                violation("DomainException 위치", "misplaceddomainexception",
+                        ArchitectureRules::wellKnownClassesMustResideInTheirPackage),
+                violation("ErrorDto 위치", "misplacederrordto",
+                        ArchitectureRules::wellKnownClassesMustResideInTheirPackage),
+                violation("ApiResponse 위치", "misplacedapiresponse",
+                        ArchitectureRules::wellKnownClassesMustResideInTheirPackage),
+                violation("BaseEntity 위치", "misplacedbaseentity",
+                        ArchitectureRules::wellKnownClassesMustResideInTheirPackage),
+                violation("Code 위치", "misplacedcode",
+                        ArchitectureRules::wellKnownClassesMustResideInTheirPackage),
+                violation("중첩 Row에 @JsonNaming 없음", "snakecasenested",
+                        ArchitectureRules::requestResponseMustUseSnakeCase),
+                violation("Code의 public이 아닌 상수", "codeprivatefield",
+                        ArchitectureRules::codeClassesMustOnlyHoldConstants),
+                violation("Code의 static이 아닌 필드", "codeinstancefield",
+                        ArchitectureRules::codeClassesMustOnlyHoldConstants),
+                violation("Code의 final이 아닌 필드", "codenonfinalfield",
+                        ArchitectureRules::codeClassesMustOnlyHoldConstants),
+                violation("Code의 메서드", "codemethod",
+                        ArchitectureRules::codeClassesMustOnlyHoldConstants),
+                violation("승인하지 않은 enum", "codeenum",
+                        ArchitectureRules::codeClassesMustOnlyHoldConstants),
+                violation("UseCase를 구현하지 않는 서비스", "servicenousecase",
+                        ArchitectureRules::applicationServicesMustImplementInboundPort),
+                violation("application.service에 @Component", "servicecomponent",
+                        ArchitectureRules::applicationServicesMustBeAnnotatedWithService),
+                violation("domain.service에 @Service", "domainserviceservice",
+                        ArchitectureRules::domainServicesMustBeAnnotatedWithComponent),
+                violation("Mono를 돌려주지 않는 웹 어댑터", "webnotmono",
+                        ArchitectureRules::webHandlersMustReturnMono),
+                violation("정한 곳 밖의 jjwt", "jwtlibrary",
+                        ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig),
+                violation("정한 곳 밖의 nimbus-jose-jwt", "joselibrary",
+                        ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
 
     @ParameterizedTest(name = "{0} 위반을 규칙이 잡음")
@@ -141,9 +215,9 @@ class ArchitectureRuleSelfTest {
                         (Function<String, ArchRule>) ArchitectureRules::inboundAdaptersMustNotDependOnApplicationService),
                 Named.of("뼈대 패키지만",
                         (Function<String, ArchRule>) ArchitectureRules::commandServiceClassesMustResideInSkeleton),
-                Named.of("기준 패키지 바로 아래·exception·web·commandservice만",
+                Named.of("기준 패키지 바로 아래, 공통 패키지, commandservice만",
                         (Function<String, ArchRule>) ArchitectureRules::classesMustResideInRootSharedOrCommandService),
-                Named.of("exception·web → commandservice 금지",
+                Named.of("공통 패키지 → commandservice 금지",
                         (Function<String, ArchRule>) ArchitectureRules::sharedPackagesMustNotDependOnCommandService),
                 Named.of("예외는 exception에만",
                         (Function<String, ArchRule>) ArchitectureRules::throwablesMustResideInExceptionPackage),
@@ -170,7 +244,35 @@ class ArchitectureRuleSelfTest {
                 Named.of("ErrorDto @JsonNaming 금지",
                         (Function<String, ArchRule>) ArchitectureRules::errorDtoMustNotUseJsonNaming),
                 Named.of("표준 출력·java.util.logging 금지",
-                        (Function<String, ArchRule>) ArchitectureRules::noStandardStreamsOrJavaUtilLogging));
+                        (Function<String, ArchRule>) ArchitectureRules::noStandardStreamsOrJavaUtilLogging),
+                Named.of("엔티티는 BaseEntity 상속",
+                        (Function<String, ArchRule>) ArchitectureRules::entitiesMustExtendBaseEntity),
+                Named.of("@Table은 domain.model에만",
+                        (Function<String, ArchRule>) ArchitectureRules::tablesMustResideInDomainModel),
+                Named.of("Store의 save는 엔티티 하나",
+                        (Function<String, ArchRule>) ArchitectureRules::storeSaveMustTakeOnlyEntity),
+                Named.of("StoreImpl은 저장만",
+                        (Function<String, ArchRule>) ArchitectureRules::databaseStoreImplMustOnlySave),
+                Named.of("StoreImpl은 엔티티 값을 바꾸지 않음",
+                        (Function<String, ArchRule>) ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
+                Named.of("StoreImpl은 DomainException을 쓰지 않음",
+                        (Function<String, ArchRule>) ArchitectureRules::databaseStoreImplMustNotUseDomainException),
+                Named.of("StoreImpl에는 포트 메서드만",
+                        (Function<String, ArchRule>) ArchitectureRules::databaseStoreImplMustOnlyHavePortMethods),
+                Named.of("공통 클래스의 위치",
+                        (Function<String, ArchRule>) ArchitectureRules::wellKnownClassesMustResideInTheirPackage),
+                Named.of("domain.code는 상수만",
+                        (Function<String, ArchRule>) ArchitectureRules::codeClassesMustOnlyHoldConstants),
+                Named.of("서비스는 UseCase 구현",
+                        (Function<String, ArchRule>) ArchitectureRules::applicationServicesMustImplementInboundPort),
+                Named.of("application.service는 @Service",
+                        (Function<String, ArchRule>) ArchitectureRules::applicationServicesMustBeAnnotatedWithService),
+                Named.of("domain.service는 @Component",
+                        (Function<String, ArchRule>) ArchitectureRules::domainServicesMustBeAnnotatedWithComponent),
+                Named.of("웹 어댑터 반환 Mono",
+                        (Function<String, ArchRule>) ArchitectureRules::webHandlersMustReturnMono),
+                Named.of("JWT 라이브러리 위치",
+                        (Function<String, ArchRule>) ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
 
     @ParameterizedTest(name = "{0} 규칙은 허용 의존을 위반으로 보지 않음")
@@ -181,5 +283,27 @@ class ArchitectureRuleSelfTest {
         JavaClasses classes = importFixture(base);
 
         assertThatCode(() -> rule.apply(base).check(classes)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Code.java 소스 검사는 직접 쓴 생성자를 모두 찾음")
+    @ValueSource(strings = {
+            "public class Code { public Code() { } }",
+            "public class Code { private Code() { } }",
+            "public class Code { Code () { } }",
+            "public class Code { public static final String URL = \"http://a\"; private Code() { } }"})
+    void Code_생성자를_찾음(String source) {
+        assertThat(ArchitectureRules.declaresCodeConstructor(source)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("Code.java 소스 검사는 주석과 문자열 안의 생성자 모양을 생성자로 보지 않음")
+    @ValueSource(strings = {
+            "public class Code { public static final String YES = \"Y\"; }",
+            "public class Code { // private Code() { }\n }",
+            "public class Code { /* private Code() {\n } */ }",
+            "public class Code { public static final String TEXT = \"private Code() { }\"; }"})
+    void Code_생성자가_없으면_통과(String source) {
+        assertThat(ArchitectureRules.declaresCodeConstructor(source)).isFalse();
     }
 }

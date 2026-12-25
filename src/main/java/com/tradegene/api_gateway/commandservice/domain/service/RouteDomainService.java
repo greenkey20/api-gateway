@@ -1,5 +1,6 @@
 package com.tradegene.api_gateway.commandservice.domain.service;
 
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
@@ -31,8 +32,6 @@ import java.util.stream.Collectors;
  */
 @Component
 public class RouteDomainService {
-
-    private static final String ALL_METHODS = "ALL";
 
     private static final Set<String> STANDARD_METHODS = Arrays.stream(HttpMethod.values())
             .map(HttpMethod::name).collect(Collectors.toUnmodifiableSet());
@@ -139,7 +138,7 @@ public class RouteDomainService {
     }
 
     private boolean _isServiceUnit(Api api) {
-        return ALL_METHODS.equals(api.getHttpMethod());
+        return Code.HTTP_METHOD_ALL.equals(api.getHttpMethod());
     }
 
     // 게이트웨이는 순서대로 처음 맞는 라우트를 씀 → 구체적인 경로를 앞에 둠 (/scroll이 /{id}보다 먼저).

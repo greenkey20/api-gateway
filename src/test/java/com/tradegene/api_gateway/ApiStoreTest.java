@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -36,6 +37,7 @@ import com.tradegene.api_gateway.commandservice.infrastructure.config.DatabaseCo
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.support.PostgresTestContainer;
+import com.tradegene.api_gateway.web.RequestAttributes;
 
 import io.r2dbc.pool.ConnectionPool;
 import io.r2dbc.spi.Connection;
@@ -59,8 +61,6 @@ class ApiStoreTest {
     private static final String REGISTRANT = "E10001";
 
     private static final String MODIFIER = "E20002";
-
-    private static final LocalDateTime OLD_TIME = LocalDateTime.of(2001, 2, 3, 4, 5, 6);
 
     @Autowired
     private ApiStore apiStore;
@@ -96,15 +96,22 @@ class ApiStoreTest {
         api.setHttpMethod(httpMethod);
         api.setRequestPath(requestPath);
         api.setServiceName("bond-order");
+        api.setCancelYn("N");
         return api;
     }
 
+    /** 로그인 아이디를 Context에 넣어 저장함. null이면 넣지 않음. */
+    private Mono<Api> save(Api api, String employeeNumber) {
+        return apiStore.save(api).contextWrite(
+                context -> employeeNumber == null ? context : context.put(RequestAttributes.EMPLOYEE_NUMBER, employeeNumber));
+    }
+
     private Api register(Api api) {
-        return apiStore.save(api, REGISTRANT).block(LIMIT);
+        return save(api, REGISTRANT).block(LIMIT);
     }
 
     private Api modify(Api api) {
-        return apiStore.save(api, MODIFIER).block(LIMIT);
+        return save(api, MODIFIER).block(LIMIT);
     }
 
     private Api find(Long apiId) {
@@ -123,15 +130,21 @@ class ApiStoreTest {
         return Integer.parseInt(sql("SELECT count(*) FROM tagw.apis;"));
     }
 
-    /** DB에 저장된 시각 (드라이버를 거치지 않은 값). */
+    /** DB에 저장된 글자 그대로의 시각 (드라이버를 거치지 않은 값). */
     private static LocalDateTime storedTime(String column, Long apiId) {
-        return LocalDateTime.parse(sql("SELECT to_char(" + column + ", 'YYYY-MM-DD\"T\"HH24:MI:SS.US') FROM tagw.apis WHERE id = "
-                + apiId + ";"));
+        return LocalDateTime.parse(sql("SELECT " + column + "::text FROM tagw.apis WHERE id = " + apiId + ";").replace(' ', 'T'));
     }
 
-    private static void assertDomainException(Throwable error, ErrorInfo errorInfo, String field) {
-        assertThat(error).isInstanceOf(DomainException.class).hasMessage(errorInfo.getMessage() + " - " + field);
-        assertThat(((DomainException) error).getErrorInfo()).isEqualTo(errorInfo);
+    /** 한국 시각 (UTC+9). JVM 시간대와 관계없음. */
+    private static LocalDateTime nowInKorea() {
+        return LocalDateTime.ofInstant(Instant.now(), ZoneOffset.ofHours(9)).truncatedTo(ChronoUnit.MICROS);
+    }
+
+    // 다른 예외로 감싸이지 않고 그대로 나와야 전역 예외 처리가 0001로 응답함
+    private static void assertRequired(Throwable error) {
+        assertThat(error).isExactlyInstanceOf(DomainException.class)
+                .hasMessage(ErrorInfo.ERROR_0001.getMessage() + " - 아이디");
+        assertThat(((DomainException) error).getErrorInfo()).isEqualTo(ErrorInfo.ERROR_0001);
     }
 
     /* ===== 표 ===== */
@@ -151,54 +164,53 @@ class ApiStoreTest {
     /* ===== 등록 ===== */
 
     @Test
-    @DisplayName("등록: 모든 칸이 저장되고 cancel_yn=N, 감사 칸 4개는 넘긴 값이 아니라 사번과 저장 시각. 넘긴 객체는 그대로임")
+    @DisplayName("등록: 모든 칸이 저장되고, 등록자와 수정자는 로그인 아이디, 두 시각은 같은 저장 시각(한국 시각)임. 번호와 기록 칸은 넘긴 객체에 채워짐")
     void 등록() {
         Api input = api("POST", "/app/bond-order/**");
-        input.setCancelYn("Y");
-        input.setCreatedBy("someone");
-        input.setCreatedAt(OLD_TIME);
-        input.setLastModifiedBy("someone");
-        input.setLastModifiedAt(OLD_TIME);
 
-        LocalDateTime before = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+        LocalDateTime before = nowInKorea();
         Api saved = register(input);
-        LocalDateTime after = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime after = nowInKorea();
 
+        assertThat(saved).isSameAs(input);
         assertThat(saved.getApiId()).isNotNull();
         assertThat(sql("SELECT api_identification, api_name, http_method, request_path, service_name, cancel_yn, created_by,"
                 + " last_modified_by FROM tagw.apis WHERE id = " + saved.getApiId() + ";"))
                 .isEqualTo("API0000001|채권 주문|POST|/app/bond-order/**|bond-order|N|" + REGISTRANT + "|" + REGISTRANT);
-        assertThat(storedTime("created_at", saved.getApiId())).isBetween(before, after);
-        assertThat(storedTime("last_modified_at", saved.getApiId())).isEqualTo(storedTime("created_at", saved.getApiId()));
-
-        assertThat(input.getApiId()).isNull();
-        assertThat(input.getCancelYn()).isEqualTo("Y");
-        assertThat(input.getCreatedBy()).isEqualTo("someone");
-        assertThat(input.getLastModifiedAt()).isEqualTo(OLD_TIME);
+        assertThat(storedTime("created_at", saved.getApiId())).isBetween(before, after).isEqualTo(saved.getCreatedAt());
+        assertThat(storedTime("last_modified_at", saved.getApiId())).isEqualTo(saved.getCreatedAt())
+                .isEqualTo(saved.getLastModifiedAt());
     }
 
+    // equals는 BaseEntity의 칸을 보지 않으므로 칸마다 비교함
     @Test
-    @DisplayName("조회: 돌려준 객체와 다시 조회한 객체가 같고(시각은 마이크로초까지), 없는 번호는 빈 결과임")
+    @DisplayName("조회: 저장한 객체와 다시 조회한 객체는 기록 칸까지 모두 같고(시각은 마이크로초까지), 없는 번호는 빈 결과임")
     void 조회() {
         Api saved = register(api("GET", "/app/a/**"));
 
-        assertThat(find(saved.getApiId())).isEqualTo(saved);
+        assertThat(find(saved.getApiId())).usingRecursiveComparison().isEqualTo(saved);
         assertThat(find(saved.getApiId() + 1)).isNull();
     }
 
-    @Test
-    @DisplayName("JVM 시간대가 한국이어도 시각은 UTC로 저장됨")
-    void 시각은_UTC() {
+    @ParameterizedTest(name = "JVM 시간대 {0}")
+    @DisplayName("JVM 시간대와 관계없이 등록과 수정 시각은 DB에 한국 시각으로 저장됨")
+    @ValueSource(strings = {"UTC", "America/New_York"})
+    void 시각은_한국_시각(String jvmTimeZone) {
         TimeZone original = TimeZone.getDefault();
-        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));
+        TimeZone.setDefault(TimeZone.getTimeZone(jvmTimeZone));
         try {
-            LocalDateTime before = LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+            LocalDateTime before = nowInKorea();
             Api saved = register(api("GET", "/app/a/**"));
-            LocalDateTime after = LocalDateTime.now(ZoneOffset.UTC);
+            LocalDateTime registered = nowInKorea();
 
-            assertThat(storedTime("created_at", saved.getApiId())).isBetween(before, after);
-            assertThat(storedTime("last_modified_at", saved.getApiId())).isBetween(before, after);
-            assertThat(find(saved.getApiId())).isEqualTo(saved);
+            assertThat(storedTime("created_at", saved.getApiId())).isBetween(before, registered);
+            assertThat(storedTime("last_modified_at", saved.getApiId())).isBetween(before, registered);
+            assertThat(find(saved.getApiId())).usingRecursiveComparison().isEqualTo(saved);
+
+            modify(saved);
+
+            assertThat(storedTime("created_at", saved.getApiId())).isBetween(before, registered);
+            assertThat(storedTime("last_modified_at", saved.getApiId())).isBetween(registered, nowInKorea());
         } finally {
             TimeZone.setDefault(original);
         }
@@ -209,7 +221,7 @@ class ApiStoreTest {
     void 이벤트_루프에서_실행() {
         AtomicReference<Thread> thread = new AtomicReference<>();
 
-        apiStore.save(api("GET", "/app/a/**"), REGISTRANT)
+        save(api("GET", "/app/a/**"), REGISTRANT)
                 .doOnNext(saved -> thread.set(Thread.currentThread()))
                 .block(LIMIT);
 
@@ -219,23 +231,36 @@ class ApiStoreTest {
     /* ===== 수정·취소 ===== */
 
     @Test
-    @DisplayName("수정: 넘긴 칸과 last_modified_*만 바뀌고, created_*는 다른 값을 넘겨도 DB 값이 남음. 넘긴 객체는 그대로임")
+    @DisplayName("수정: 넘긴 칸과 최종 수정자, 최종 수정 시각만 바뀌고, 등록자와 등록 시각은 비워서 넘겨도 DB 값이 남음")
     void 수정() {
         Long apiId = register(api("GET", "/app/a/**")).getApiId();
         LocalDateTime createdAt = storedTime("created_at", apiId);
-        Api input = find(apiId);
+        Api input = api("GET", "/app/a/**");
+        input.setApiId(apiId);
         input.setApiName("새 이름");
-        input.setCreatedBy("someone");
-        input.setCreatedAt(OLD_TIME);
+        assertThat(input.getCreatedBy()).isNull();
 
+        LocalDateTime before = nowInKorea();
         Api modified = modify(input);
+        LocalDateTime after = nowInKorea();
 
         assertThat(modified.getApiId()).isEqualTo(apiId);
         assertThat(sql("SELECT api_name, request_path, cancel_yn, created_by, last_modified_by FROM tagw.apis;"))
                 .isEqualTo("새 이름|/app/a/**|N|" + REGISTRANT + "|" + MODIFIER);
         assertThat(storedTime("created_at", apiId)).isEqualTo(createdAt);
-        assertThat(storedTime("last_modified_at", apiId)).isAfter(createdAt).isEqualTo(modified.getLastModifiedAt());
-        assertThat(input.getLastModifiedBy()).isEqualTo(REGISTRANT);
+        assertThat(storedTime("last_modified_at", apiId)).isBetween(before, after).isAfter(createdAt)
+                .isEqualTo(modified.getLastModifiedAt());
+    }
+
+    @Test
+    @DisplayName("관찰: 바뀐 값이 없어도 저장하면 최종 수정자와 최종 수정 시각이 바뀜")
+    void 바뀐_값이_없는_수정() {
+        Long apiId = register(api("GET", "/app/a/**")).getApiId();
+
+        modify(find(apiId));
+
+        assertThat(sql("SELECT created_by, last_modified_by FROM tagw.apis;")).isEqualTo(REGISTRANT + "|" + MODIFIER);
+        assertThat(storedTime("last_modified_at", apiId)).isAfter(storedTime("created_at", apiId));
     }
 
     @Test
@@ -243,7 +268,6 @@ class ApiStoreTest {
     void 없는_번호_수정() {
         Api input = api("GET", "/app/a/**");
         input.setApiId(999_999_999L);
-        input.setCancelYn("N");
 
         assertThat(modify(input).getApiId()).isEqualTo(999_999_999L);
         assertThat(rowCount()).isZero();
@@ -265,35 +289,21 @@ class ApiStoreTest {
 
     /* ===== 거절 ===== */
 
-    @ParameterizedTest(name = "사번 \"{0}\"")
-    @DisplayName("사번이 비면 등록·수정 모두 구독할 때 0001 오류이고 DB는 바뀌지 않음")
+    @ParameterizedTest(name = "로그인 아이디 \"{0}\"")
+    @DisplayName("로그인 아이디가 없거나 비거나 공백이면 등록과 수정 모두 구독할 때 0001 오류이고 DB는 바뀌지 않음")
     @NullSource
     @ValueSource(strings = {"", "   "})
-    void 사번_없음_거절(String employeeNumber) {
+    void 로그인_아이디_없음_거절(String employeeNumber) {
         Api saved = register(api("GET", "/app/a/**"));
         saved.setApiName("새 이름");
 
         // 구독 전에는 예외가 나지 않음
-        Mono<Api> registering = apiStore.save(api("GET", "/app/b/**"), employeeNumber);
-        Mono<Api> modifying = apiStore.save(saved, employeeNumber);
+        Mono<Api> registering = save(api("GET", "/app/b/**"), employeeNumber);
+        Mono<Api> modifying = save(saved, employeeNumber);
 
-        assertDomainException(catchThrowable(() -> registering.block(LIMIT)), ErrorInfo.ERROR_0001, "사번");
-        assertDomainException(catchThrowable(() -> modifying.block(LIMIT)), ErrorInfo.ERROR_0001, "사번");
+        assertRequired(catchThrowable(() -> registering.block(LIMIT)));
+        assertRequired(catchThrowable(() -> modifying.block(LIMIT)));
         assertThat(sql("SELECT api_name, last_modified_by FROM tagw.apis;")).isEqualTo("채권 주문|" + REGISTRANT);
-    }
-
-    @ParameterizedTest(name = "취소 여부 \"{0}\"")
-    @DisplayName("수정할 때 취소 여부가 Y·N이 아니면 구독할 때 0003 오류이고 DB는 바뀌지 않음")
-    @NullSource
-    @ValueSource(strings = {"", "y", "X"})
-    void 취소_여부_거절(String cancelYn) {
-        Api saved = register(api("GET", "/app/a/**"));
-        saved.setCancelYn(cancelYn);
-
-        Mono<Api> modifying = apiStore.save(saved, MODIFIER);
-
-        assertDomainException(catchThrowable(() -> modifying.block(LIMIT)), ErrorInfo.ERROR_0003, "취소 여부");
-        assertThat(sql("SELECT cancel_yn, last_modified_by FROM tagw.apis;")).isEqualTo("N|" + REGISTRANT);
     }
 
     @Test

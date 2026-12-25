@@ -3,24 +3,34 @@ package com.tradegene.api_gateway.architecture;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.AccessTarget;
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaEnumConstant;
@@ -32,6 +42,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.GeneralCodingRules;
+
+import reactor.core.publisher.Mono;
 
 /**
  * 패키지 의존·코드 모양 규칙 모음.
@@ -53,6 +65,14 @@ public final class ArchitectureRules {
 
     private static String web(String base) {
         return base + ".web";
+    }
+
+    private static String entityBase(String base) {
+        return base + ".base";
+    }
+
+    private static String utils(String base) {
+        return base + ".utils";
     }
 
     /** domain → infrastructure 금지. */
@@ -112,21 +132,22 @@ public final class ArchitectureRules {
     }
 
     /**
-     * 기준 패키지 아래 클래스는 기준 패키지 바로 아래(진입점), 공통 예외·응답 패키지(exception·web),
+     * 기준 패키지 아래 클래스는 기준 패키지 바로 아래(진입점), 공통 패키지(exception, web, base, utils),
      * commandservice 아래에만 둠. 그 밖에 둔 클래스가 계층 규칙을 빠져나가지 못하게 함.
      */
     public static ArchRule classesMustResideInRootSharedOrCommandService(String base) {
         return classes().that().resideInAPackage(base + "..")
-                .should().resideInAnyPackage(base, ex(base) + "..", web(base) + "..", cs(base) + "..")
+                .should().resideInAnyPackage(base, ex(base) + "..", web(base) + "..", entityBase(base) + "..",
+                        utils(base) + "..", cs(base) + "..")
                 .because("계층 규칙은 commandservice 아래에만 걸리므로 그 밖에는 진입점과 "
-                        + "starter와 같은 배치의 공통 예외(exception)·응답(web) 클래스만 둠");
+                        + "starter와 같은 배치의 공통 클래스(exception, web, base, utils)만 둠");
     }
 
-    /** 공통 예외·응답 패키지(exception·web) → commandservice 의존 금지. */
+    /** 공통 패키지(exception, web, base, utils) → commandservice 의존 금지. */
     public static ArchRule sharedPackagesMustNotDependOnCommandService(String base) {
-        return noClasses().that().resideInAnyPackage(ex(base) + "..", web(base) + "..")
+        return noClasses().that().resideInAnyPackage(ex(base) + "..", web(base) + "..", entityBase(base) + "..", utils(base) + "..")
                 .should().dependOnClassesThat().resideInAPackage(cs(base) + "..")
-                .because("공통 예외·응답 클래스는 모든 계층이 쓰므로 계층 쪽에 의존하지 않음 (starter와 같은 방향)");
+                .because("공통 클래스는 모든 계층이 쓰므로 계층 쪽에 의존하지 않음 (starter와 같은 방향)");
     }
 
     /** 예외(Throwable 하위) 클래스는 exception 패키지에만 둠. */
@@ -381,9 +402,23 @@ public final class ArchitectureRules {
         }
     }
 
-    /** adapter.dto·application.dto의 *Request·*Response 최상위 클래스는 @JsonNaming(SnakeCaseStrategy). */
+    /**
+     * adapter.dto와 application.dto의 *Request, *Response 클래스는 @JsonNaming(SnakeCaseStrategy).
+     * 그 안에 둔 중첩 클래스(목록의 Row 등)에도 따로 붙임: 바깥 클래스의 @JsonNaming은 중첩 클래스에 적용되지 않음. enum은 칸이 없어 제외함.
+     */
     public static ArchRule requestResponseMustUseSnakeCase(String base) {
         String c = cs(base);
+        DescribedPredicate<JavaClass> requestOrResponse = new DescribedPredicate<>("*Request, *Response와 그 안의 중첩 클래스") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                JavaClass outermost = javaClass;
+                while (outermost.getEnclosingClass().isPresent()) {
+                    outermost = outermost.getEnclosingClass().get();
+                }
+                String name = outermost.getSimpleName();
+                return !javaClass.isEnum() && (name.endsWith("Request") || name.endsWith("Response"));
+            }
+        };
         ArchCondition<JavaClass> condition = new ArchCondition<>("@JsonNaming(SnakeCaseStrategy)가 붙음") {
             @Override
             public void check(JavaClass javaClass, ConditionEvents events) {
@@ -397,8 +432,7 @@ public final class ArchitectureRules {
             }
         };
         return classes().that().resideInAnyPackage(c + ".infrastructure.adapter.dto..", c + ".application.dto..")
-                .and().areTopLevelClasses()
-                .and(simpleNameEndingWith("Request").or(simpleNameEndingWith("Response")))
+                .and(requestOrResponse)
                 .should(condition)
                 .because("성공 본문 칸은 snake_case (기존 MSA 약속)");
     }
@@ -417,5 +451,236 @@ public final class ArchitectureRules {
                 .should(GeneralCodingRules.ACCESS_STANDARD_STREAMS)
                 .orShould(GeneralCodingRules.USE_JAVA_UTIL_LOGGING)
                 .because("로그 한 줄 형식을 지키려고 SLF4J(@Slf4j)만 씀");
+    }
+
+    /** domain.model의 최상위 클래스(엔티티)는 base.BaseEntity를 상속함. */
+    public static ArchRule entitiesMustExtendBaseEntity(String base) {
+        return classes().that().resideInAPackage(cs(base) + ".domain.model..")
+                .and().areTopLevelClasses()
+                .should().beAssignableTo(entityBase(base) + ".BaseEntity")
+                .because("등록/수정 기록 칸은 BaseEntity에 한 번만 둠 (기존 서비스의 엔티티와 같은 모양)");
+    }
+
+    /** DB 표에 대응하는 클래스(@Table)는 domain.model에만 둠. 다른 곳에 둔 엔티티가 상속 규칙을 빠져나가지 못하게 함. */
+    public static ArchRule tablesMustResideInDomainModel(String base) {
+        return classes().that().resideInAPackage(base + "..")
+                .and().areAnnotatedWith(Table.class)
+                .should().resideInAPackage(cs(base) + ".domain.model..")
+                .because("엔티티는 domain.model에만 둠");
+    }
+
+    /** ports.out의 Store에서 save는 엔티티 하나만 받음. */
+    public static ArchRule storeSaveMustTakeOnlyEntity(String base) {
+        String c = cs(base);
+        ArchCondition<JavaMethod> condition = new ArchCondition<>("인자가 domain.model의 클래스 1개임") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                List<JavaClass> params = method.getRawParameterTypes();
+                boolean ok = params.size() == 1
+                        && resideInAPackage(c + ".domain.model..").test(params.get(0));
+                events.add(new SimpleConditionEvent(method, ok, method.getFullName() + " 의 인자가 엔티티 1개가 아님"));
+            }
+        };
+        return methods().that().areDeclaredInClassesThat().resideInAPackage(c + ".application.ports.out..")
+                .and().areDeclaredInClassesThat().haveSimpleNameEndingWith("Store")
+                .and().haveName("save")
+                .should(condition)
+                .because("Store는 save(entity)로 저장함 (기존 서비스와 같은 모양). 로그인 아이디 등은 인자로 받지 않음");
+    }
+
+    /** adapter.database의 StoreImpl은 저장만 함: 값을 채우거나 검사하는 보조 메서드(_set, _check, _valid로 시작)를 두지 않음. */
+    public static ArchRule databaseStoreImplMustOnlySave(String base) {
+        return noMethods().that().areDeclaredInClassesThat().resideInAPackage(cs(base) + ".infrastructure.adapter.database..")
+                .and().areDeclaredInClassesThat().haveSimpleNameEndingWith("StoreImpl")
+                .should().haveNameMatching("_(set|check|valid).*")
+                .because("값 설정과 검사는 도메인 서비스가 하고 StoreImpl은 저장만 함 (기존 서비스와 같은 역할)");
+    }
+
+    /**
+     * adapter.database의 StoreImpl은 엔티티의 값을 바꾸지 않음: domain.model이나 BaseEntity의 set으로 시작하는 메서드를 쓰지 않음.
+     * 보조 메서드의 이름과 관계없이 save나 람다 안에서 부르는 것과 메서드 참조(api::setName)도 봄.
+     */
+    public static ArchRule databaseStoreImplMustNotCallEntitySetters(String base) {
+        DescribedPredicate<JavaAccess<?>> entitySetter = new DescribedPredicate<>("엔티티의 set 메서드") {
+            @Override
+            public boolean test(JavaAccess<?> access) {
+                return resideInAnyPackage(cs(base) + ".domain.model..", entityBase(base) + "..").test(access.getTargetOwner())
+                        && access.getTarget() instanceof AccessTarget.CodeUnitAccessTarget
+                        && access.getName().startsWith("set");
+            }
+        };
+        return noClasses().that().resideInAPackage(cs(base) + ".infrastructure.adapter.database..")
+                .and().haveSimpleNameEndingWith("StoreImpl")
+                .should().accessTargetWhere(entitySetter)
+                .because("값 설정은 도메인 서비스가 하고 StoreImpl은 저장만 함 (기존 서비스와 같은 역할)");
+    }
+
+    /** adapter.database의 StoreImpl은 업무 검사를 하지 않음: DomainException을 쓰지 않음. */
+    public static ArchRule databaseStoreImplMustNotUseDomainException(String base) {
+        return noClasses().that().resideInAPackage(cs(base) + ".infrastructure.adapter.database..")
+                .and().haveSimpleNameEndingWith("StoreImpl")
+                .should().dependOnClassesThat().haveFullyQualifiedName(ex(base) + ".DomainException")
+                .because("검사는 도메인 서비스가 하고 StoreImpl은 저장만 함 (기존 서비스와 같은 역할)");
+    }
+
+    /**
+     * adapter.database의 StoreImpl에는 포트(application.ports.out 인터페이스)에 있는 메서드만 둠: 이름과 인자가 모두 같아야 함.
+     * 보조 메서드를 어떤 이름으로 두어도 잡음. 컴파일러가 만든 메서드(람다, bridge)는 보지 않음.
+     */
+    public static ArchRule databaseStoreImplMustOnlyHavePortMethods(String base) {
+        String c = cs(base);
+        DescribedPredicate<JavaMethod> writtenInSource = new DescribedPredicate<>("소스에 직접 쓴 메서드") {
+            @Override
+            public boolean test(JavaMethod method) {
+                return !method.getModifiers().contains(JavaModifier.SYNTHETIC)
+                        && !method.getModifiers().contains(JavaModifier.BRIDGE);
+            }
+        };
+        ArchCondition<JavaMethod> condition = new ArchCondition<>("구현하는 포트에 같은 이름과 인자로 있음") {
+            @Override
+            public void check(JavaMethod method, ConditionEvents events) {
+                boolean ok = method.getOwner().getAllRawInterfaces().stream()
+                        .filter(resideInAPackage(c + ".application.ports.out.."))
+                        .flatMap(port -> port.getMethods().stream())
+                        .anyMatch(portMethod -> portMethod.getName().equals(method.getName())
+                                && portMethod.getRawParameterTypes().equals(method.getRawParameterTypes()));
+                events.add(new SimpleConditionEvent(method, ok, method.getFullName() + " 가 포트에 없음"));
+            }
+        };
+        return methods().that().areDeclaredInClassesThat().resideInAPackage(c + ".infrastructure.adapter.database..")
+                .and().areDeclaredInClassesThat().haveSimpleNameEndingWith("StoreImpl")
+                .and(writtenInSource)
+                .should(condition)
+                .because("값을 만들거나 검사하는 보조 메서드는 도메인 서비스에 둠 (참고 모듈 bond_market_making_order, risk_management와 같은 모양)");
+    }
+
+    // 문자열이나 문자 값, 또는 주석. 문자열 안의 //를 주석으로 보지 않게 함께 찾음
+    private static final Pattern LITERAL_OR_COMMENT = Pattern.compile(
+            "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')|/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
+
+    /**
+     * Code.java 소스에 직접 쓴 생성자가 있는지.
+     * 빈 public 생성자는 컴파일하면 자동 생성자와 같아 ArchUnit으로 구분할 수 없으므로 소스를 봄. 주석과 문자열 안은 보지 않음.
+     */
+    public static boolean declaresCodeConstructor(String source) {
+        String code = LITERAL_OR_COMMENT.matcher(source)
+                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) == null ? " " : "\"\""));
+        return Pattern.compile("(?<![\\w$.])(?<!\\bnew\\s{1,100})Code\\s*\\(").matcher(code).find();
+    }
+
+    /**
+     * 모양 규칙이 패키지로 대상을 찾는 클래스는 정한 패키지에만 둠.
+     * 같은 이름을 다른 패키지에 두면 모양 규칙이 보지 못함.
+     */
+    public static ArchRule wellKnownClassesMustResideInTheirPackage(String base) {
+        Map<String, String> packages = Map.of(
+                "ErrorInfo", ex(base),
+                "DomainException", ex(base),
+                "ErrorDto", ex(base),
+                "ApiResponse", web(base),
+                "BaseEntity", entityBase(base),
+                "Code", cs(base) + ".domain.code");
+        DescribedPredicate<JavaClass> wellKnown = new DescribedPredicate<>("이름이 " + new TreeSet<>(packages.keySet()) + " 중 하나") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                return packages.containsKey(javaClass.getSimpleName());
+            }
+        };
+        ArchCondition<JavaClass> condition = new ArchCondition<>("정한 패키지에 있음") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                String expected = packages.get(javaClass.getSimpleName());
+                events.add(new SimpleConditionEvent(javaClass, javaClass.getPackageName().equals(expected),
+                        javaClass.getName() + " 가 " + expected + " 에 있지 않음"));
+            }
+        };
+        return classes().that().resideInAPackage(base + "..")
+                .and(wellKnown)
+                .should(condition)
+                .because("공통 클래스는 한 곳에만 두고 모양 규칙이 늘 보게 함");
+    }
+
+    /**
+     * domain.code에는 상수 클래스만 둠: public static final 필드만 있고 메서드가 없음.
+     * enum은 승인된 3개만 예외. 예외를 더하려면 승인이 필요함.
+     */
+    public static ArchRule codeClassesMustOnlyHoldConstants(String base) {
+        String code = cs(base) + ".domain.code";
+        Set<String> approvedEnums = Set.of(
+                code + ".TokenSourceCode", code + ".AuthenticationFailureCode", code + ".RouteSourceCode");
+        DescribedPredicate<JavaClass> approvedEnum = new DescribedPredicate<>("승인된 enum") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                return javaClass.isEnum() && approvedEnums.contains(javaClass.getName());
+            }
+        };
+        ArchCondition<JavaClass> condition = new ArchCondition<>("public static final 상수만 있음") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                String name = javaClass.getName();
+                if (javaClass.isEnum()) {
+                    events.add(SimpleConditionEvent.violated(javaClass, name + " 는 승인된 enum이 아님"));
+                    return;
+                }
+                List<String> fields = javaClass.getFields().stream()
+                        .filter(field -> !field.getModifiers().containsAll(
+                                List.of(JavaModifier.PUBLIC, JavaModifier.STATIC, JavaModifier.FINAL)))
+                        .map(JavaField::getName)
+                        .toList();
+                if (!fields.isEmpty()) {
+                    events.add(SimpleConditionEvent.violated(javaClass, name + " 에 public static final이 아닌 필드가 있음: " + fields));
+                }
+                List<String> methods = javaClass.getMethods().stream().map(JavaMethod::getName).toList();
+                if (!methods.isEmpty()) {
+                    events.add(SimpleConditionEvent.violated(javaClass, name + " 에 메서드가 있음: " + methods));
+                }
+            }
+        };
+        return classes().that().resideInAPackage(code + "..")
+                .and(not(approvedEnum))
+                .should(condition)
+                .because("코드 값은 기존 서비스의 Code처럼 상수로만 둠");
+    }
+
+    /** application.service의 최상위 클래스는 application.ports.in의 UseCase를 구현함. */
+    public static ArchRule applicationServicesMustImplementInboundPort(String base) {
+        String c = cs(base);
+        return classes().that().resideInAPackage(c + ".application.service..")
+                .and().areTopLevelClasses()
+                .should().implement(resideInAPackage(c + ".application.ports.in.."))
+                .because("들어오는 어댑터는 UseCase로만 서비스를 부름");
+    }
+
+    /** application.service의 최상위 클래스는 @Service. */
+    public static ArchRule applicationServicesMustBeAnnotatedWithService(String base) {
+        return classes().that().resideInAPackage(cs(base) + ".application.service..")
+                .and().areTopLevelClasses()
+                .should().beAnnotatedWith(Service.class)
+                .because("UseCase 구현체는 @Service로 등록함 (팀 규칙)");
+    }
+
+    /** domain.service의 최상위 클래스는 @Component (@Service를 쓰지 않음). */
+    public static ArchRule domainServicesMustBeAnnotatedWithComponent(String base) {
+        return classes().that().resideInAPackage(cs(base) + ".domain.service..")
+                .and().areTopLevelClasses()
+                .should().beAnnotatedWith(Component.class)
+                .because("도메인 서비스는 @Component로 등록함 (팀 규칙)");
+    }
+
+    /** 웹 어댑터에서 요청을 받는 메서드(@GetMapping, @PostMapping 등)는 Mono를 돌려줌. */
+    public static ArchRule webHandlersMustReturnMono(String base) {
+        return methods().that().areDeclaredInClassesThat().resideInAPackage(cs(base) + ".infrastructure.adapter.web..")
+                .and().areMetaAnnotatedWith(RequestMapping.class)
+                .should().haveRawReturnType(Mono.class)
+                .because("결과를 기다리느라 이벤트 루프를 붙잡지 않게 함");
+    }
+
+    /** JWT 라이브러리(jjwt, nimbus-jose-jwt)는 domain.service와 infrastructure.config에서만 씀. */
+    public static ArchRule jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig(String base) {
+        String c = cs(base);
+        return noClasses().that().resideInAPackage(base + "..")
+                .and().resideOutsideOfPackages(c + ".domain.service..", c + ".infrastructure.config..")
+                .should().dependOnClassesThat().resideInAnyPackage("io.jsonwebtoken..", "com.nimbusds..")
+                .because("토큰 검증과 발급을 한 곳에 모아 검증을 건너뛰는 코드가 생기지 않게 함");
     }
 }

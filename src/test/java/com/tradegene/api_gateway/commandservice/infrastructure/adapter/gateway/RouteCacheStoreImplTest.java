@@ -28,7 +28,7 @@ import com.tradegene.api_gateway.exception.DomainException;
 import reactor.core.publisher.Flux;
 
 /** 설정 파일의 라우트와 비교하는 기준, 게이트웨이가 새 목록으로 바꾸지 못했을 때의 복구. */
-class RouteStoreImplTest {
+class RouteCacheStoreImplTest {
 
     private static List<RouteBuildDomainServiceOutput.Row> rows(String serviceName) {
         RouteBuildDomainServiceOutput.Row row = new RouteBuildDomainServiceOutput.Row();
@@ -59,12 +59,12 @@ class RouteStoreImplTest {
         fromFile.setFilters(List.of(new FilterDefinition("StripPrefix=2")));
         GatewayProperties properties = new GatewayProperties();
         properties.setRoutes(List.of(fromFile));
-        RouteStoreImpl routeStore = new RouteStoreImpl(event -> { }, properties, RouteSourceCode.COMPARE);
-        routeStore.compare(rows("rule"));
+        RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, properties, RouteSourceCode.COMPARE);
+        routeCacheStore.compare(rows("rule"));
 
         change.accept(fromFile);
 
-        assertThatThrownBy(() -> routeStore.compare(rows("rule"))).isInstanceOf(DomainException.class)
+        assertThatThrownBy(() -> routeCacheStore.compare(rows("rule"))).isInstanceOf(DomainException.class)
                 .hasMessageContaining("다름 1건: rule(" + field + " 다름)");
     }
 
@@ -72,13 +72,13 @@ class RouteStoreImplTest {
     @DisplayName("갱신이 실패하거나 결과가 없거나 예외가 나면 이전 목록으로 되돌리고, 첫 적재 전이면 적재하지 않은 상태 그대로임")
     void 갱신_실패는_이전_목록() {
         CachingRouteLocator source = new CachingRouteLocator(Flux::empty);
-        AtomicReference<RouteStoreImpl> store = new AtomicReference<>();
+        AtomicReference<RouteCacheStoreImpl> store = new AtomicReference<>();
         AtomicReference<Runnable> refresh = new AtomicReference<>();
-        store.set(new RouteStoreImpl(event -> refresh.get().run(), new GatewayProperties(), RouteSourceCode.DATABASE));
-        RouteStoreImpl routeStore = store.get();
-        Runnable succeed = () -> routeStore.onApplicationEvent(new RefreshRoutesResultEvent(source));
+        store.set(new RouteCacheStoreImpl(event -> refresh.get().run(), new GatewayProperties(), RouteSourceCode.DATABASE));
+        RouteCacheStoreImpl routeCacheStore = store.get();
+        Runnable succeed = () -> routeCacheStore.onApplicationEvent(new RefreshRoutesResultEvent(source));
         List<Runnable> failures = List.of(
-                () -> routeStore.onApplicationEvent(new RefreshRoutesResultEvent(source, new IllegalStateException("test"))),
+                () -> routeCacheStore.onApplicationEvent(new RefreshRoutesResultEvent(source, new IllegalStateException("test"))),
                 () -> { },
                 () -> {
                     throw new IllegalArgumentException("test");
@@ -86,22 +86,22 @@ class RouteStoreImplTest {
 
         for (Runnable failure : failures) {
             refresh.set(failure);
-            assertThatThrownBy(() -> routeStore.replace(rows("rule"))).isInstanceOf(RuntimeException.class);
-            assertThat(routeStore.isLoaded()).isFalse();
-            assertThat(ids(routeStore)).isEmpty();
+            assertThatThrownBy(() -> routeCacheStore.replace(rows("rule"))).isInstanceOf(RuntimeException.class);
+            assertThat(routeCacheStore.isLoaded()).isFalse();
+            assertThat(ids(routeCacheStore)).isEmpty();
         }
 
         refresh.set(succeed);
-        routeStore.replace(rows("common"));
+        routeCacheStore.replace(rows("common"));
         for (Runnable failure : failures) {
             refresh.set(failure);
-            assertThatThrownBy(() -> routeStore.replace(rows("rule"))).isInstanceOf(RuntimeException.class);
-            assertThat(routeStore.isLoaded()).isTrue();
-            assertThat(ids(routeStore)).containsExactly("common");
+            assertThatThrownBy(() -> routeCacheStore.replace(rows("rule"))).isInstanceOf(RuntimeException.class);
+            assertThat(routeCacheStore.isLoaded()).isTrue();
+            assertThat(ids(routeCacheStore)).containsExactly("common");
         }
     }
 
-    private static List<String> ids(RouteStoreImpl routeStore) {
-        return routeStore.getRouteDefinitions().map(RouteDefinition::getId).collectList().block();
+    private static List<String> ids(RouteCacheStoreImpl routeCacheStore) {
+        return routeCacheStore.getRouteDefinitions().map(RouteDefinition::getId).collectList().block();
     }
 }

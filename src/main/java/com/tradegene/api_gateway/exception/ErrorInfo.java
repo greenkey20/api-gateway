@@ -1,5 +1,6 @@
 package com.tradegene.api_gateway.exception;
 
+import com.tradegene.api_gateway.utils.CommonUtil;
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
@@ -47,10 +48,10 @@ public enum ErrorInfo {
                     .collect(Collectors.toMap(ErrorInfo::getCode, Function.identity()))
             );
 
-    /** 코드 문자열로 찾음. null·공백이거나 없는 코드면 null (starter CommonUtil 대신 직접 검사). */
+    /** 코드 문자열로 찾음. null·공백이거나 없는 코드면 null. */
     public static ErrorInfo valueOfCode(String code) {
 
-        if (code == null || code.isBlank()) {
+        if (CommonUtil.isNullOrBlank(code)) {
             return null;
         }
 

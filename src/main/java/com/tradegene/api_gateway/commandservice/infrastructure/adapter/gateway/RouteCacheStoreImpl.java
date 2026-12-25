@@ -1,6 +1,7 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 
-import com.tradegene.api_gateway.commandservice.application.ports.out.RouteStore;
+import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
@@ -31,16 +32,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * DB에서 만든 라우트를 메모리에 두고 Spring Cloud Gateway에 넘김.
+ * DB에서 만든 라우트를 게이트웨이 메모리에 두고 Spring Cloud Gateway에 넘김. 기존 서비스의 CacheStore와 달리 Redis가 아님.
  * - 게이트웨이는 기동 스레드에서 이 목록을 기다리므로(WeightCalculatorWebFilter) 여기서 DB를 읽지 않음 → DB가 멈춰 있어도 기동함
  * - Route가 아니라 RouteDefinition을 넘겨야 default-filters(CORS 헤더 중복 제거)가 붙음
  * - 필터는 앞 두 칸(/app/<서비스>)을 떼는 StripPrefix뿐임 → 라우트 필터가 인증 뒤에 신원 헤더를 다시 넣을 수 없음
  */
 @Component
 @RequiredArgsConstructor
-public class RouteStoreImpl implements RouteStore, RouteDefinitionLocator, ApplicationListener<RefreshRoutesResultEvent> {
-
-    private static final String ALL_METHODS = "ALL";
+public class RouteCacheStoreImpl implements RouteCacheStore, RouteDefinitionLocator, ApplicationListener<RefreshRoutesResultEvent> {
 
     private static final String SERVICE_PORT = ":8000";
 
@@ -127,7 +126,7 @@ public class RouteStoreImpl implements RouteStore, RouteDefinitionLocator, Appli
     private RouteDefinition _toDefinition(RouteBuildDomainServiceOutput.Row route) {
         List<PredicateDefinition> predicates = new ArrayList<>();
         predicates.add(new PredicateDefinition("Path=" + route.getRequestPath()));
-        if (!ALL_METHODS.equals(route.getHttpMethod())) {
+        if (!Code.HTTP_METHOD_ALL.equals(route.getHttpMethod())) {
             predicates.add(new PredicateDefinition("Method=" + route.getHttpMethod()));
         }
 

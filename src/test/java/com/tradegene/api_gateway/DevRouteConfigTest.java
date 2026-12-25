@@ -22,7 +22,7 @@ import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.service.RouteDomainService;
-import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteStoreImpl;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteCacheStoreImpl;
 import com.tradegene.api_gateway.support.FakeApiReader;
 
 /**
@@ -98,9 +98,9 @@ class DevRouteConfigTest {
         RouteBuildDomainServiceInput input = new RouteBuildDomainServiceInput();
         input.setGrid(IntStream.range(0, SERVICES.size()).mapToObj(i -> FakeApiReader.serviceRow(i + 1, SERVICES.get(i))).toList());
         List<RouteBuildDomainServiceOutput.Row> routes = new RouteDomainService().build(input).getGrid();
-        RouteStoreImpl routeStore = new RouteStoreImpl(event -> { }, gatewayProperties, RouteSourceCode.COMPARE);
+        RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, gatewayProperties, RouteSourceCode.COMPARE);
 
         assertThat(gatewayProperties.getRoutes()).hasSize(30);
-        assertThatCode(() -> routeStore.compare(routes)).doesNotThrowAnyException();
+        assertThatCode(() -> routeCacheStore.compare(routes)).doesNotThrowAnyException();
     }
 }

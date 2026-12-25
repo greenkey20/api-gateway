@@ -8,6 +8,7 @@ import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.exception.FailureReasonException;
+import com.tradegene.api_gateway.utils.CommonUtil;
 import com.tradegene.api_gateway.web.RequestAttributes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -34,7 +35,7 @@ import java.util.Set;
  *    하나만, 그것도 1개만 있을 때 그 발급처 토큰으로 씀.
  *    test_token·jwt_token 함께, 같은 이름 쿠키·Authorization 중복, 이름 모를 쿠키만, 아무것도 없음 → 거절
  * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256·게이트웨이 HS384·웹 세션 JWE)
- * 3. 사번 없이 통과한 신원(auth 토큰)은 거절 (사번 조회 전, 아래 _validIdentity)
+ * 3. 로그인 아이디 없이 통과한 신원(auth 토큰)은 거절 (로그인 아이디 조회 전, 아래 _validIdentity)
  * 4. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
  *    Authorization과 test_token·jwt_token·웹 세션 쿠키(조각 포함)를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
  * 5. 세션 쿠키로 온 변경 요청(POST)과 웹소켓은 Origin이 있어야 함. 없으면 403·1002 (ADR-038)
@@ -132,7 +133,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             return;
         }
         String origin = request.getHeaders().getOrigin();
-        if (origin == null || origin.isBlank()) {
+        if (CommonUtil.isNullOrBlank(origin)) {
             DomainException exception = new DomainException(ErrorInfo.ERROR_1002);
             exception.initCause(new FailureReasonException(AuthenticationFailureCode.ORIGIN_MISSING.name()));
             throw exception;
@@ -146,8 +147,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return input;
     }
 
-    // 사번이 없는 신원(검증을 통과한 auth 토큰)은 하위로 보내지 않음 (employee_number를 비우거나 대체값으로 채우지 않음).
-    // P3-3에서 이 자리를 사번 조회(common-query detail-all)로 사번을 채우는 단계로 바꿈
+    // 로그인 아이디가 없는 신원(검증을 통과한 auth 토큰)은 하위로 보내지 않음 (employee_number를 비우거나 대체값으로 채우지 않음).
+    // P3-3에서 이 자리를 로그인 아이디 조회(common-query detail-all)로 로그인 아이디를 채우는 단계로 바꿈
     private void _validIdentity(AuthenticationVerifyUseCaseOutput output) {
         if (output.getEmployeeNumber() == null) {
             throw _authenticationFailed(AuthenticationFailureCode.EMPLOYEE_NUMBER_MISSING);

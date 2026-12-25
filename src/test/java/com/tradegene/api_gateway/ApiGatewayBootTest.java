@@ -2,22 +2,31 @@ package com.tradegene.api_gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.web.embedded.netty.NettyWebServer;
 import org.springframework.boot.web.reactive.context.ReactiveWebServerApplicationContext;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.util.ClassUtils;
+
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.JwtAuthenticationFilter;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.ReservedPathFilter;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteDeadlineFilter;
 
 import io.r2dbc.spi.ConnectionFactory;
 
 /**
  * 기동 테스트: Netty(WebFlux)로 뜨고 서블릿·Tomcat·tradegene-starter가 클래스패스에 없음을 확인함.
+ * 전역 필터의 실행 순서도 확인함.
  * spring-jdbc는 spring-data-r2dbc가 가져오므로, JDBC 드라이버·HikariCP와 DataSource 빈이 없는 것으로 블로킹 DB 접속이 없음을 확인함.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -52,5 +61,16 @@ class ApiGatewayBootTest {
     void DataSource_빈_부재() {
         assertThat(context.getBeanNamesForType(DataSource.class)).isEmpty();
         assertThat(context.getBeanNamesForType(ConnectionFactory.class)).containsExactly("connectionPool");
+    }
+
+    @Test
+    @DisplayName("게이트웨이가 만든 전역 필터는 예약 경로, 라우트 제한 시간, 인증 순서로 실행됨")
+    void 전역_필터_순서() {
+        List<Class<?>> filters = context.getBeanProvider(GlobalFilter.class).orderedStream()
+                .<Class<?>>map(AopUtils::getTargetClass)
+                .filter(type -> type.getPackageName().startsWith("com.tradegene.api_gateway"))
+                .toList();
+
+        assertThat(filters).containsExactly(ReservedPathFilter.class, RouteDeadlineFilter.class, JwtAuthenticationFilter.class);
     }
 }

@@ -1,6 +1,6 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 
-import com.tradegene.api_gateway.commandservice.application.ports.out.RouteStore;
+import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.ReactiveHealthIndicator;
@@ -15,10 +15,10 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public class RouteLoadHealthIndicator implements ReactiveHealthIndicator {
 
-    private final RouteStore routeStore;
+    private final RouteCacheStore routeCacheStore;
 
     @Override
     public Mono<Health> health() {
-        return Mono.fromSupplier(() -> (routeStore.isLoaded() ? Health.up() : Health.down()).build());
+        return Mono.fromSupplier(() -> (routeCacheStore.isLoaded() ? Health.up() : Health.down()).build());
     }
 }

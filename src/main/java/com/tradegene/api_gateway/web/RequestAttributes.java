@@ -12,6 +12,10 @@ public final class RequestAttributes {
     // 인증을 통과했거나 로그인에 성공한 사용자 ID (Long)
     public static final String USER_ID = RequestAttributes.class.getName() + ".userId";
 
+    // 로그인 아이디 (String). Reactor Context에만 넣음 → 요청 속성이 아니므로 접근 로그에 나가지 않음.
+    // 엔티티를 저장할 때 등록자와 수정자로 적음 (AuditConfig). 아직 넣는 코드가 없고, 관리 API가 저장하기 전에 넣음
+    public static final String EMPLOYEE_NUMBER = RequestAttributes.class.getName() + ".employeeNumber";
+
     // 게이트웨이가 만든 오류 응답의 코드 (String)
     public static final String ERROR_CODE = RequestAttributes.class.getName() + ".errorCode";
 

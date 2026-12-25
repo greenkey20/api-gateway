@@ -1,5 +1,13 @@
 package com.tradegene.api_gateway.architecture;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -46,12 +54,12 @@ class ArchitectureTest {
 
     // 진입점(ApiGatewayApplication)이 늘 있어 대상이 0건이 되지 않으므로 allowEmptyShould를 쓰지 않음
     @ArchTest
-    static final ArchRule 기준_패키지_바로_아래_exception_web_commandservice_아래에만 =
+    static final ArchRule 기준_패키지_바로_아래_공통_패키지_commandservice_아래에만 =
             ArchitectureRules.classesMustResideInRootSharedOrCommandService(BASE);
 
-    // exception에 클래스가 있어 대상이 0건이 아님
+    // exception과 web에 클래스가 있어 대상이 0건이 아님
     @ArchTest
-    static final ArchRule exception과_web은_commandservice에_의존하지_않음 =
+    static final ArchRule 공통_패키지는_commandservice에_의존하지_않음 =
             ArchitectureRules.sharedPackagesMustNotDependOnCommandService(BASE);
 
     // DomainException이 반드시 있어야 하므로 0건을 허용하지 않음
@@ -120,4 +128,79 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule 표준_출력과_java_util_logging을_쓰지_않음 =
             ArchitectureRules.noStandardStreamsOrJavaUtilLogging(BASE);
+
+    // API 목록의 엔티티 Api가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule 엔티티는_BaseEntity를_상속함 =
+            ArchitectureRules.entitiesMustExtendBaseEntity(BASE);
+
+    // Api에 @Table이 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule 표에_대응하는_클래스는_domain_model에만 =
+            ArchitectureRules.tablesMustResideInDomainModel(BASE);
+
+    // ApiStore에 save가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule Store의_save는_엔티티_하나만_받음 =
+            ArchitectureRules.storeSaveMustTakeOnlyEntity(BASE);
+
+    // ApiStoreImpl에 메서드가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule DB용_StoreImpl은_저장만_함 =
+            ArchitectureRules.databaseStoreImplMustOnlySave(BASE);
+
+    @ArchTest
+    static final ArchRule DB용_StoreImpl은_엔티티_값을_바꾸지_않음 =
+            ArchitectureRules.databaseStoreImplMustNotCallEntitySetters(BASE);
+
+    @ArchTest
+    static final ArchRule DB용_StoreImpl은_DomainException을_쓰지_않음 =
+            ArchitectureRules.databaseStoreImplMustNotUseDomainException(BASE);
+
+    // ApiStoreImpl에 save가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule DB용_StoreImpl에는_포트_메서드만 =
+            ArchitectureRules.databaseStoreImplMustOnlyHavePortMethods(BASE);
+
+    // 규칙이 아니라 소스를 봄 (이유는 declaresCodeConstructor 주석). 파일이 없으면 읽기 예외로 실패함
+    @ArchTest
+    static void Code에_직접_쓴_생성자가_없음(JavaClasses classes) throws IOException {
+        Path source = Path.of("src/main/java", BASE.split("\\.")).resolve("commandservice/domain/code/Code.java");
+
+        assertThat(ArchitectureRules.declaresCodeConstructor(Files.readString(source, StandardCharsets.UTF_8)))
+                .as("Code.java에 직접 쓴 생성자가 있음 (기존 서비스의 Code에는 없음)").isFalse();
+    }
+
+    // ErrorInfo 등이 늘 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule 공통_클래스는_정한_패키지에만 =
+            ArchitectureRules.wellKnownClassesMustResideInTheirPackage(BASE);
+
+    // Code가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule domain_code는_상수만 =
+            ArchitectureRules.codeClassesMustOnlyHoldConstants(BASE);
+
+    // application.service에 클래스가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule 서비스는_ports_in을_구현함 =
+            ArchitectureRules.applicationServicesMustImplementInboundPort(BASE);
+
+    @ArchTest
+    static final ArchRule application_service는_Service_애너테이션 =
+            ArchitectureRules.applicationServicesMustBeAnnotatedWithService(BASE);
+
+    // domain.service에 클래스가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule domain_service는_Component_애너테이션 =
+            ArchitectureRules.domainServicesMustBeAnnotatedWithComponent(BASE);
+
+    // UserController에 요청을 받는 메서드가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule 웹_어댑터는_Mono를_돌려줌 =
+            ArchitectureRules.webHandlersMustReturnMono(BASE);
+
+    @ArchTest
+    static final ArchRule JWT_라이브러리는_domain_service와_config에서만 =
+            ArchitectureRules.jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig(BASE);
 }

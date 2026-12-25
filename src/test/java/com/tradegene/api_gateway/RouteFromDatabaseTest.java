@@ -34,6 +34,7 @@ import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
 import com.tradegene.api_gateway.support.MockServiceAddressFilter;
 import com.tradegene.api_gateway.support.PostgresTestContainer;
 import com.tradegene.api_gateway.support.TestJwtTokens;
+import com.tradegene.api_gateway.web.RequestAttributes;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -93,7 +94,13 @@ class RouteFromDatabaseTest {
         api.setHttpMethod("ALL");
         api.setRequestPath("/app/" + serviceName + "/**");
         api.setServiceName(serviceName);
-        return apiStore.save(api, "E10001").block(LIMIT);
+        api.setCancelYn("N");
+        return save(api);
+    }
+
+    private Api save(Api api) {
+        return apiStore.save(api)
+                .contextWrite(context -> context.put(RequestAttributes.EMPLOYEE_NUMBER, "E10001")).block(LIMIT);
     }
 
     private int status(String path) {
@@ -116,7 +123,7 @@ class RouteFromDatabaseTest {
 
         Api cancelled = apiReader.findByApiId(rule.getApiId()).block(LIMIT);
         cancelled.setCancelYn("Y");
-        apiStore.save(cancelled, "E10001").block(LIMIT);
+        save(cancelled);
         routeUseCase.reload().block(LIMIT);
         assertThat(status("/app/rule/api/x")).isEqualTo(404);
         assertThat(status("/app/bond-order/api/x")).isEqualTo(200);
