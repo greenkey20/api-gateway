@@ -42,6 +42,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 공용 업무 서비스 대상 부하 테스트 (부하 테스트는 목 서버만)
   - 기존 경로를 없애는 것 → 기존 경로가 그대로 되돌림 경로
   - 배포 명령(kubectl 상태 변경·helm 설치/변경·Jenkins 빌드)은 `.claude/settings.json`의 PreToolUse Hook이 차단(deny)하고, `git commit`·`git push`·`svn commit`은 확인창(ask)을 띄움 → 규칙의 원천은 이 절과 10-2절, Hook은 강제 장치
+  - 쓰지 않기로 한 말은 `.claude/hooks/check-terms.py`가 노션 쓰기, 파일 쓰기, 커밋 메시지에서 막음. 목록 = `blocked-terms.json`, 사용자가 용어를 지적하면 그 자리에서 `python3 -I .claude/hooks/check-terms.py --add "말" "바꿀 말"`로 추가함
 - 공통 규칙 (상위 `tradegene_woori/CLAUDE.md` 1·2·6절 중 이 모듈에 적용되는 것, 2026-12-14 옮김)
   - 커밋 = 회사 개발 서버 자동 배포 (Jenkins 잡 생성 뒤). 모듈 폴더 안 문서 커밋도 재배포 → 9·10절
   - DDL·DML은 사용자가 만들고 실행. AI는 참고 초안만 쓰고, 개발·운영 DB에 DDL·DML을 실행하지 않음 (쓰기 계정 안 씀)
