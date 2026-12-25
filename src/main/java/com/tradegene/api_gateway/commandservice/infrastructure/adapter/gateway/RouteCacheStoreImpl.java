@@ -3,7 +3,7 @@ package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
-import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import lombok.RequiredArgsConstructor;
@@ -68,7 +68,7 @@ public class RouteCacheStoreImpl implements RouteCacheStore, RouteDefinitionLoca
     // 게이트웨이(CachingRouteLocator)는 새 라우트를 모두 만든 뒤 한 번에 바꾸고, 실패하면 이전 라우트를 그대로 둠.
     // 이벤트는 이 스레드에서 처리되므로 publishEvent가 끝나면 결과가 나와 있음
     @Override
-    public synchronized void replace(List<RouteBuildDomainServiceOutput.Row> routes) {
+    public synchronized void replace(List<RouteLoadDomainServiceOutput.Row> routes) {
         List<RouteDefinition> previous = definitions.getAndSet(_toDefinitions(routes));
         refreshResult.set(null);
         boolean replaced = false;
@@ -88,7 +88,7 @@ public class RouteCacheStoreImpl implements RouteCacheStore, RouteDefinitionLoca
     }
 
     @Override
-    public void compare(List<RouteBuildDomainServiceOutput.Row> routes) {
+    public void compare(List<RouteLoadDomainServiceOutput.Row> routes) {
         Map<String, RouteDefinition> database = _byId(_toDefinitions(routes));
         Map<String, RouteDefinition> properties = _byId(gatewayProperties.getRoutes());
 
@@ -118,12 +118,12 @@ public class RouteCacheStoreImpl implements RouteCacheStore, RouteDefinitionLoca
         return routeSource != RouteSourceCode.DATABASE || loaded.get();
     }
 
-    private List<RouteDefinition> _toDefinitions(List<RouteBuildDomainServiceOutput.Row> routes) {
+    private List<RouteDefinition> _toDefinitions(List<RouteLoadDomainServiceOutput.Row> routes) {
         return routes.stream().map(this::_toDefinition).toList();
     }
 
     // 설정 파일의 라우트와 같은 모양
-    private RouteDefinition _toDefinition(RouteBuildDomainServiceOutput.Row route) {
+    private RouteDefinition _toDefinition(RouteLoadDomainServiceOutput.Row route) {
         List<PredicateDefinition> predicates = new ArrayList<>();
         predicates.add(new PredicateDefinition("Path=" + route.getRequestPath()));
         if (!Code.HTTP_METHOD_ALL.equals(route.getHttpMethod())) {

@@ -9,7 +9,7 @@ import com.nimbusds.jose.JWEObject;
 import com.nimbusds.jose.Payload;
 import com.nimbusds.jose.crypto.DirectDecrypter;
 import com.nimbusds.jose.crypto.DirectEncrypter;
-import com.tradegene.api_gateway.commandservice.domain.service.GatewayTokenDomainService;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.CompressionException;
 import io.jsonwebtoken.JwsHeader;
@@ -109,7 +109,7 @@ public class JwtConfig {
     @Bean
     public JwtParser gatewayJwtParser(Key gatewayJwtKey) {
         return _prepare(_parserBuilder(SignatureAlgorithm.HS384, gatewayJwtKey)
-                .requireIssuer(GatewayTokenDomainService.ISSUER)
+                .requireIssuer(Code.GATEWAY_TOKEN_ISSUER)
                 .build());
     }
 

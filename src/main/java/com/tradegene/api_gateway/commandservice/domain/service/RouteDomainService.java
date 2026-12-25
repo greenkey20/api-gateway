@@ -1,17 +1,23 @@
 package com.tradegene.api_gateway.commandservice.domain.service;
 
+import com.tradegene.api_gateway.commandservice.application.ports.out.ApiReader;
+import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
-import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceInput;
-import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 import org.springframework.web.util.pattern.PatternParseException;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -24,7 +30,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * API 목록(tagw.apis의 활성 행)을 검증하고 라우트로 바꿈. 하나라도 틀리면 전체를 거절함 (ADR-036).
+ * API 목록(tagw.apis의 활성 행)을 읽어 검증하고 라우트로 바꿔 메모리 목록에 반영함. 하나라도 틀리면 전체를 거절함 (ADR-036).
  * 행의 모양은 두 가지뿐이고 한 서비스에는 한 가지만 둠
  * - 서비스 단위: 메서드 ALL, 경로 /app/<서비스>/**
  * - API 단위: 표준 메서드 1개, 경로 /app/<서비스>/ 아래의 경로 1개. 칸은 글자 또는 {변수}
@@ -53,16 +59,59 @@ public class RouteDomainService {
     // 오류 문구가 끝없이 길어지지 않게 앞의 몇 건만 적음
     private static final int MAX_REPORTED = 20;
 
-    public RouteBuildDomainServiceOutput build(RouteBuildDomainServiceInput input) {
+    private final ApiReader apiReader;
+
+    private final RouteCacheStore routeCacheStore;
+
+    private final RouteSourceCode routeSource;
+
+    private final Duration loadTimeout;
+
+    public RouteDomainService(ApiReader apiReader, RouteCacheStore routeCacheStore, RouteSourceCode routeSource,
+            @Value("${gateway.route.load-timeout}") Duration loadTimeout) {
+        this.apiReader = apiReader;
+        this.routeCacheStore = routeCacheStore;
+        this.routeSource = routeSource;
+        this.loadTimeout = loadTimeout;
+    }
+
+    /**
+     * 메모리 목록을 바꾸거나(database) 설정 파일의 라우트와 비교하고(compare), DB에서 만든 라우트를 돌려줌.
+     * - 실패하면 오류 신호로 끝나고 메모리 목록은 이전 그대로임
+     * - RouteService만 부름: 겹쳐 부르는 것과 원천이 properties인 경우는 거기서 막음
+     */
+    public Mono<RouteLoadDomainServiceOutput> load() {
+        /* =================================================================
+         * 2. 선조회
+         * ================================================================= */
+        // 제한 시간은 조회에만 걸어 교체 도중에 끊기지 않게 함. 교체는 스레드를 막을 수 있어 이벤트 루프 밖에서 함
+        return apiReader.findByCancelYn(Code.NO)
+                .collectList()
+                .timeout(loadTimeout)
+                .publishOn(Schedulers.boundedElastic())
+                .map(this::_apply);
+    }
+
+    private RouteLoadDomainServiceOutput _apply(List<Api> apis) {
         /* =================================================================
          * 3. 거래정합성 검증
          * ================================================================= */
-        _validRows(input.getGrid());
+        _validRows(apis);
+
+        /* =================================================================
+         * 4. 컴포넌트 호출
+         * ================================================================= */
+        List<RouteLoadDomainServiceOutput.Row> routes = _setRoutes(apis);
+        if (routeSource == RouteSourceCode.COMPARE) {
+            routeCacheStore.compare(routes);
+        } else {
+            routeCacheStore.replace(routes);
+        }
 
         /* =================================================================
          * 5. 출력값 조립
          * ================================================================= */
-        return _setBuildDomainServiceOutput(input.getGrid());
+        return _setLoadDomainServiceOutput(routes);
     }
 
     // 문구에는 행 번호만 적음: 틀린 칸의 값에는 줄바꿈 등 로그를 깨뜨리는 글자가 있을 수 있음
@@ -143,7 +192,7 @@ public class RouteDomainService {
 
     // 게이트웨이는 순서대로 처음 맞는 라우트를 씀 → 구체적인 경로를 앞에 둠 (/scroll이 /{id}보다 먼저).
     // 구체적인 정도가 같으면 경로 글자, 메서드 순 → DB가 돌려준 순서와 관계없이 늘 같은 라우트가 골라짐
-    private RouteBuildDomainServiceOutput _setBuildDomainServiceOutput(List<Api> apis) {
+    private List<RouteLoadDomainServiceOutput.Row> _setRoutes(List<Api> apis) {
         Map<Api, PathPattern> patterns = new IdentityHashMap<>();
         apis.forEach(api -> patterns.put(api, PathPatternParser.defaultInstance.parse(api.getRequestPath())));
         List<Api> sorted = apis.stream()
@@ -152,9 +201,9 @@ public class RouteDomainService {
                         .thenComparing(Api::getHttpMethod))
                 .toList();
 
-        List<RouteBuildDomainServiceOutput.Row> grid = new ArrayList<>();
+        List<RouteLoadDomainServiceOutput.Row> grid = new ArrayList<>();
         for (Api api : sorted) {
-            RouteBuildDomainServiceOutput.Row row = new RouteBuildDomainServiceOutput.Row();
+            RouteLoadDomainServiceOutput.Row row = new RouteLoadDomainServiceOutput.Row();
             row.setRouteId(_isServiceUnit(api) ? api.getServiceName() : api.getServiceName() + "." + api.getApiIdentification());
             row.setHttpMethod(api.getHttpMethod());
             row.setRequestPath(api.getRequestPath());
@@ -162,9 +211,12 @@ public class RouteDomainService {
             row.setOrder(grid.size());
             grid.add(row);
         }
+        return grid;
+    }
 
-        RouteBuildDomainServiceOutput output = new RouteBuildDomainServiceOutput();
-        output.setGrid(grid);
+    private RouteLoadDomainServiceOutput _setLoadDomainServiceOutput(List<RouteLoadDomainServiceOutput.Row> routes) {
+        RouteLoadDomainServiceOutput output = new RouteLoadDomainServiceOutput();
+        output.setGrid(routes);
         return output;
     }
 }

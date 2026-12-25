@@ -3,6 +3,7 @@ package com.tradegene.api_gateway.architecture;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -96,6 +97,22 @@ public final class ArchitectureRules {
         return noClasses().that().resideInAPackage(cs(base) + ".application..")
                 .should().dependOnClassesThat().resideInAPackage(cs(base) + ".infrastructure..")
                 .because("application은 포트로만 바깥과 연결함");
+    }
+
+    /** application.service → ports.out의 Reader·Store 금지. */
+    public static ArchRule applicationServicesMustNotUseReaderOrStore(String base) {
+        return noClasses().that().resideInAPackage(cs(base) + ".application.service..")
+                .should().dependOnClassesThat(resideInAPackage(cs(base) + ".application.ports.out..")
+                        .and(simpleNameEndingWith("Reader").or(simpleNameEndingWith("Store"))))
+                .because("조회와 저장은 도메인 서비스가 하고 application service는 도메인 서비스를 부름 (기존 서비스와 같은 역할)");
+    }
+
+    /** domain.dto·application.dto → domain.model 금지. 목록의 제네릭 인자(List<엔티티>)로 담은 것도 봄. */
+    public static ArchRule dtosMustNotDependOnDomainModel(String base) {
+        String c = cs(base);
+        return noClasses().that().resideInAnyPackage(c + ".domain.dto..", c + ".application.dto..")
+                .should().dependOnClassesThat().resideInAPackage(c + ".domain.model..")
+                .because("엔티티를 DTO에 담지 않고 필요한 칸만 옮김 (기존 서비스와 같은 모양)");
     }
 
     /** 들어오는 어댑터(web·gateway) → application.service 직접 의존 금지. */

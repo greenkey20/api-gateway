@@ -42,6 +42,16 @@ class ArchitectureTest {
     static final ArchRule application은_infrastructure에_의존하지_않음 =
             ArchitectureRules.applicationMustNotDependOnInfrastructure(BASE);
 
+    // application.service에 클래스가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule application_service는_Reader와_Store를_쓰지_않음 =
+            ArchitectureRules.applicationServicesMustNotUseReaderOrStore(BASE);
+
+    // domain.dto·application.dto에 클래스가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule DTO는_domain_model에_의존하지_않음 =
+            ArchitectureRules.dtosMustNotDependOnDomainModel(BASE);
+
     // adapter.gateway에 필터 클래스가 있어 대상이 0건이 아님
     @ArchTest
     static final ArchRule web_gateway_어댑터는_application_service에_직접_의존하지_않음 =
