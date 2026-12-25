@@ -7,6 +7,6 @@ public final class Code {
     public static final String YES = "Y";
     public static final String NO = "N";
 
-    private Code() {
-    }
+    // HTTP 메서드 (http_method). 표준 메서드 이름 말고 따로 정한 값
+    public static final String HTTP_METHOD_ALL = "ALL"; // 모든 메서드 (서비스 단위 라우트)
 }

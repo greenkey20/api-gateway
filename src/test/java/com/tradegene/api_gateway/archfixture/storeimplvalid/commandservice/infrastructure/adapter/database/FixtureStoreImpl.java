@@ -1,0 +1,8 @@
+package com.tradegene.api_gateway.archfixture.storeimplvalid.commandservice.infrastructure.adapter.database;
+
+/** 규칙 자체 테스트용 위반 고정 클래스: 정합성을 검사하는 보조 메서드가 있는 StoreImpl. */
+public class FixtureStoreImpl {
+
+    private void _validModel() {
+    }
+}

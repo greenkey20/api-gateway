@@ -1,5 +1,6 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.config;
 
+import com.tradegene.api_gateway.utils.CommonUtil;
 import io.r2dbc.pool.ConnectionPool;
 import io.r2dbc.pool.ConnectionPoolConfiguration;
 import io.r2dbc.postgresql.PostgresqlConnectionConfiguration;
@@ -90,7 +91,7 @@ public class DatabaseConfig {
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException(property + " 설정의 환경 변수를 읽지 못함");
         }
-        if (value == null || value.isBlank()) {
+        if (CommonUtil.isNullOrBlank(value)) {
             throw new IllegalStateException(property + " 설정이 없거나 비어 있음");
         }
         return value;

@@ -15,7 +15,8 @@
 | Reverse Proxy | 클라이언트를 대신해 뒤쪽 서버로 요청을 전달하고 응답을 돌려주는 서버 | 게이트웨이의 기본 통신 구조. 하위 서비스 응답 본문은 바꾸지 않고 전달 | P0 | — | — |
 | Spring Cloud Gateway | 경로(route)·조건(predicate)·필터로 요청을 검사·전달하는 스프링 게이트웨이 라이브러리. Server WebFlux와 Server MVC가 있음 | Server WebFlux 사용 (ADR-001) | P0 | — | Spring Cloud Gateway 공식 문서 |
 | JWT | 서명된 JSON 클레임 묶음 (헤더·본문·서명). 서버는 서명·만료로 위조 여부를 확인 | 발급처 2곳의 토큰을 게이트웨이가 검증 (알고리즘·클레임 구조가 다름). common 검증 구현 (P3-1) | P0 | `docs/learning/jwt.md` | RFC 7519 |
-| 클레임 (Claim) | JWT 본문의 이름-값 항목 (`sub`·`exp`·`iss` 등) | common `sub`(사번)·`userId`로 신원 헤더를 채움, `exp` 필수·`iss` 있으면 거절 (P3-1) | P0 | `docs/learning/jwt.md` | RFC 7519 4절 |
+| 로그인 아이디 (`employeeNumber`, `employee_number`) | 사용자가 로그인 화면에 넣는 아이디. `users.user_defined_field` 값. 고객사에 따라 사번, 행번이라고 부름 | 신원 헤더 `employee_number`와 등록자, 수정자에 들어가는 값. 사용자 ID(`userId`, `users.id`, 숫자)와 다름 | P0 | `docs/learning/r2dbc.md` | 기존 common 소스 (확인됨(소스)) |
+| 클레임 (Claim) | JWT 본문의 이름-값 항목 (`sub`·`exp`·`iss` 등) | common `sub`(로그인 아이디)·`userId`로 신원 헤더를 채움, `exp` 필수·`iss` 있으면 거절 (P3-1) | P0 | `docs/learning/jwt.md` | RFC 7519 4절 |
 | Bearer 토큰 | 가진 사람이 곧 권한자로 취급되는 토큰. `Authorization: Bearer <토큰>`으로 보냄 | 쿠키보다 먼저 봄, 형식이 틀리면 쿠키로 내려가지 않고 거절 (ADR-011) | P0 | `docs/learning/jwt.md` | RFC 6750 |
 | HMAC (HS256·HS512) | 같은 비밀 키로 서명하고 검증하는 방식. 숫자는 해시 길이(비트), HS512 키는 64바이트 이상 | common = HS512, auth = HS256. 키가 64바이트 미만이면 기동 실패 (ADR-023) | P0 | `docs/learning/jwt.md` | RFC 7518 3.2 |
 | 알고리즘 고정 (alg pinning) | 토큰 헤더의 `alg`를 믿지 않고 서버가 허용할 알고리즘 하나만 정하는 것. 안 하면 `alg none`·다른 알고리즘으로 바꾼 토큰을 받아 주는 알고리즘 혼동(alg confusion)이 생길 수 있음 | common은 HS512만, auth는 HS256만 허용 → 같은 키로 다른 알고리즘 서명한 토큰을 서로 거절 (ADR-027, P3-2) | P0 | `docs/learning/jwt.md` | RFC 8725 3.1 |
@@ -51,8 +52,8 @@
 
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
-| WebFlux | 스프링의 논블로킹 웹 프레임워크 (Reactor 기반) | 게이트웨이 실행 방식 (ADR-001) | P0 | — | Spring Framework 문서 |
-| Reactor (Mono·Flux) | 리액티브 스트림 구현. Mono = 0~1개, Flux = 0~N개 결과를 나중에 받는 타입 | 모든 요청 처리·하위 호출·Redis 호출의 반환형 | P0 | — | Project Reactor 문서 |
+| WebFlux | 스프링의 논블로킹 웹 프레임워크 (Reactor 기반) | 게이트웨이 실행 방식 (ADR-001) | P0 | `docs/learning/webflux.md` | Spring Framework 문서 |
+| Reactor (Mono·Flux) | 리액티브 스트림 구현. Mono = 0~1개, Flux = 0~N개 결과를 나중에 받는 타입 | 모든 요청 처리·하위 호출·Redis 호출의 반환형 | P0 | `docs/learning/webflux.md` | Project Reactor 문서 |
 | Netty | 이벤트 기반 비동기 네트워크 프레임워크 | WebFlux 게이트웨이의 서버 (Tomcat 대신) | P0 | — | — |
 | Event Loop (이벤트 루프) | 적은 수의 스레드가 여러 요청의 입출력 이벤트를 번갈아 처리하는 구조 | 스레드 수가 CPU 코어 수 수준 → 한 곳의 블로킹이 전체 지연으로 번짐 | P0 | — | — |
 | Blocking (블로킹) | 결과가 올 때까지 스레드가 멈춰 기다리는 호출 | 요청 경로에서 금지 (JDBC·`block()`·동기 I/O) | P0 | — | — |
@@ -63,6 +64,7 @@
 | 공통 응답 형식 (`ApiResponse`) | 기존 MSA가 모든 응답을 감싸는 JSON 모양 `{"status":"success"\|"error","content":…}` | 게이트웨이가 직접 만드는 응답(거절·관리 API)에만 씀. 하위 서비스 응답은 감싸지 않음 (PAT-001) | P0 | — | 기존 starter 소스 (확인됨(소스)) |
 | R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | `docs/learning/r2dbc.md` | R2DBC 명세 |
 | Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | `docs/learning/r2dbc.md` | Spring Data R2DBC 문서 |
+| Auditing (`@CreatedBy`, `ReactiveAuditorAware`) | 엔티티를 저장할 때 누가 언제 등록하고 고쳤는지 자동으로 적는 Spring Data 기능 | `BaseEntity`의 등록/수정 기록 칸 4개를 채움. 로그인 아이디가 없으면 저장을 거절 (`AuditConfig`, ADR-002) | P1 | `docs/learning/r2dbc.md` | Spring Data R2DBC 문서 "Auditing" |
 | Reactive Transaction (`TransactionalOperator`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (ADR-002, PAT-014) | P1 | — | Spring Framework 문서 |
 | `Schedulers.boundedElastic()` | 블로킹 작업을 이벤트 루프 밖에서 돌리기 위한, 상한이 있는 Reactor 스레드 풀 | 불가피한 블로킹의 격리 수단 (모듈 `CLAUDE.md` 7절). DB에는 쓰지 않기로 함 (ADR-002 대안 B) | P1 | — | Project Reactor 문서 |
 | Connection Pool (HikariCP·r2dbc-pool) | DB 연결을 미리 만들어 두고 빌려 쓰는 저장소. 크기·대기 시간이 장애 동작을 정함 | r2dbc-pool `maxSize`·`maxAcquireTime`을 설정에 명시 (5개, 3초, `DatabaseConfig`) | P1 | `docs/learning/r2dbc.md` | 각 라이브러리 문서 |
@@ -85,7 +87,7 @@
 
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
-| Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트(`RouteStoreImpl`), 미등록 경로 404. 원천은 `gateway.route.source`로 고름 (ADR-039) | P1 | — | — |
+| Dynamic Routing (동적 라우팅) | 재시작 없이 실행 중에 경로 목록을 바꾸는 것 | DB의 API 목록 → 라우트(`RouteCacheStoreImpl`), 미등록 경로 404. 원천은 `gateway.route.source`로 고름 (ADR-039) | P1 | — | — |
 | Static Route (정적 라우트) | 설정 값으로 기동 때 정해지는 라우트 (동적 라우팅의 반대) | 개발 서버 설정(`application-dev.properties`)에 서비스 라우트를 둠 (ADR-032). 기본 설정에는 없고, 테스트는 `@DynamicPropertySource`로 넣음 (ADR-025) | P2 | — | Spring Cloud Gateway 문서 |
 | Route·Predicate | 라우트 = "이 주소로 온 요청은 저 서비스로 보낸다"는 규칙 한 건, Predicate = 요청이 그 라우트에 맞는지 판정하는 조건 (예 `Path=`) | 예약 경로 판정은 `Path=` 술어와 같은 경로 값(`valueToMatch`)으로 함 (ADR-024). 서비스마다 라우트 1건 (ADR-032) | P1 | `docs/learning/api-gateway.md` | Spring Cloud Gateway 문서 |
 | GlobalFilter | 라우트가 매칭된 모든 요청에 적용되는 Spring Cloud Gateway 필터 | `ReservedPathFilter` (가장 먼저 실행) | P1 | — | Spring Cloud Gateway 문서 |

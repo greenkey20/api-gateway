@@ -74,6 +74,19 @@
   - `ErrorInfo` 모양
   - 요청·응답 DTO `@JsonNaming` (`ErrorDto` 금지)
   - 표준 출력·`java.util.logging` 금지
+- ArchUnit 2차 규칙 (2026-12-25 사용자 결정. 먼저 추가해 그때의 코드에서 앞의 4개가 실패하는 것을 확인한 뒤 코드를 고침)
+  - 엔티티는 `BaseEntity` 상속 (`@Table`이 붙은 클래스는 `domain.model`에만)
+  - Store의 `save`는 엔티티 하나만 받음
+  - DB용 `StoreImpl`에 `_set…`, `_check…`, `_valid…` 메서드 없음 → 값 설정과 검사는 도메인 서비스
+  - `Code`에 직접 쓴 생성자 없음 (빈 생성자는 컴파일하면 구분되지 않아 소스를 읽어 확인)
+  - 공통 클래스 6개(`ErrorInfo`, `DomainException`, `ErrorDto`, `ApiResponse`, `BaseEntity`, `Code`)는 정한 패키지에만
+  - `domain.code`는 상수만 (승인된 enum 3개 예외)
+  - 요청과 응답 DTO의 중첩 클래스(`Row`)도 snake_case
+  - application service는 `ports.in`을 구현하고 `@Service`, domain service는 `@Component`
+  - 웹 어댑터에서 요청을 받는 메서드는 `Mono`를 돌려줌
+  - JWT 라이브러리는 `domain.service`와 `infrastructure.config`에서만
+  - DB용 `StoreImpl`은 엔티티의 `set…` 메서드와 `DomainException`을 쓰지 않음 (이름이 다른 메서드나 `save` 안에서 하는 것도 잡음. 코드를 고친 뒤에 더했고, 고치기 전 코드로도 실패를 확인함)
+  - DB용 `StoreImpl`에는 포트(`ports.out`)에 있는 메서드만 둠. 이름과 관계없이 보조 메서드를 두지 않음 (`common`, `bond_market_making_order`, `risk_management`, `portfolio`, `bond_order`의 `StoreImpl` 메서드 60개가 모두 포트 메서드임. `bond_algorithm`과 `market_indicator_management`에는 보조 메서드가 있으나 참고 모듈이 아님). `saveAll`, `delete`는 기존 Store에도 있어 막지 않음
 - reviewer 확인 항목: lombok 사용, 직접 getter, import 배치, 주석
 - 절차: 계획에 "따라 쓸 기존 클래스(파일:줄)"를 적고 developer가 그 파일을 열어 따름 (agent·Skill 문구는 사용자 확인 뒤 반영)
 
@@ -90,7 +103,8 @@
 
 ### 남은 위험 (Risks)
 - lombok 사용 여부는 사람(reviewer) 확인에 기댐
-- 2차 후보(서비스가 `ports.in` 구현, `Code` 모양, 웹 어댑터 반환 `Mono` 등)는 아직 강제하지 않음
+- DTO 정적 메서드 금지와 트랜잭션 위치는 아직 강제하지 않음
+- `StoreImpl` 규칙은 리플렉션으로 값을 넣는 것, 중첩이나 익명 클래스와 상위 클래스에 둔 보조 메서드, `DomainException`이 아닌 예외로 하는 검사를 잡지 못함
 
 ## 6. 검증 (Verification)
 
@@ -101,6 +115,8 @@
 | C8-4 | P2-2 수정 뒤 실제 소스 | 위반 0 | 통과 (`ArchitectureTest` 18건, 로컬 12/16) |
 | C8-5 | lombok 추가 뒤 offline 빌드 | 성공 | 통과 (`gradlew.bat --offline build`, 테스트 106건 실패 0, 로컬 12/16) |
 | C8-2 | 게이트웨이 컴파일 결과와 starter jar(`tradegene-starter-1.0.0-plain.jar`) 클래스 모양 비교 (`javap -p`, 상수 이름·패키지 제외) | `ErrorInfo`·`ApiResponse`·`ErrorDto` 같음, `DomainException`은 정한 차이만 | 확인 (`ErrorInfo`·`ApiResponse`·`ErrorDto` 칸·생성자·메서드 같음. `DomainException`은 starter의 빈 생성자·`(Throwable)` 생성자가 없고 `extraMessage` 칸·getter가 더 있음, 로컬 12/16) → ADR-019로 `DomainException`도 starter와 같게 고침 (`domainExceptionMustHaveStarterShape` 통과, 로컬 12/16) |
+| C-10 | 2차 규칙을 고치기 전 코드에 적용 | 앞의 4개 실패 | 확인됨(실행) (`Api`의 상속 1건, `ApiStore.save`의 인자 1건, `ApiStoreImpl`의 메서드 3건, `Code`의 생성자. WSL 12/25) |
+| C-10 | 코드를 고친 뒤 | 위반 0 | 확인됨(실행) (`ArchitectureTest`, WSL 12/25). 새 규칙마다 위반 고정 클래스로 `was violated`도 확인 (`ArchitectureRuleSelfTest`) |
 
 ## 7. 다시 검토할 조건
 

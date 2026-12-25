@@ -1,5 +1,5 @@
 -- 참고 초안: 개발 서버 설정 파일의 라우트 30개를 tagw.apis에 서비스 단위 행으로 입력 (ADR-036, ADR-039).
--- 작성과 실행은 사용자가 함. 실행 전에 <사번>을 실행하는 사람의 사번으로 바꿈.
+-- 작성과 실행은 사용자가 함. 실행 전에 <로그인 아이디>를 실행하는 사람의 로그인 아이디로 바꿈.
 -- 활성 행이 이미 있으면 유일 인덱스(apis_ux01)에 걸려 전체가 취소됨 → 두 번 실행해도 행이 늘지 않음.
 -- COMMIT은 주석으로 둠 → 파일 전체를 실행해도 저장되지 않음.
 -- api_name은 관리 화면에 표시할 이름임. 지금은 서비스 이름과 같게 둠.
@@ -9,7 +9,7 @@ BEGIN;
 INSERT INTO tagw.apis (api_identification, api_name, http_method, request_path, service_name,
                        cancel_yn, created_by, created_at, last_modified_by, last_modified_at)
 SELECT v.api_identification, v.api_name, v.http_method, v.request_path, v.service_name,
-       'N', '<사번>', now() AT TIME ZONE 'UTC', '<사번>', now() AT TIME ZONE 'UTC'
+       'N', '<로그인 아이디>', now() AT TIME ZONE 'Asia/Seoul', '<로그인 아이디>', now() AT TIME ZONE 'Asia/Seoul'
 FROM (VALUES
     ('API0000001', 'bond-order', 'ALL', '/app/bond-order/**', 'bond-order'),
     ('API0000002', 'bond-market-making-order', 'ALL', '/app/bond-market-making-order/**', 'bond-market-making-order'),
@@ -48,5 +48,5 @@ SELECT count(*) FROM tagw.apis WHERE cancel_yn = 'N';
 
 -- COMMIT;
 
--- 되돌리기: UPDATE tagw.apis SET cancel_yn = 'Y', last_modified_by = '<사번>', last_modified_at = now() AT TIME ZONE 'UTC'
+-- 되돌리기: UPDATE tagw.apis SET cancel_yn = 'Y', last_modified_by = '<로그인 아이디>', last_modified_at = now() AT TIME ZONE 'Asia/Seoul'
 --           WHERE cancel_yn = 'N' AND http_method = 'ALL';

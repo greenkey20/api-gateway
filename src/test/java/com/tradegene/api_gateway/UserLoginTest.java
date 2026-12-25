@@ -135,7 +135,7 @@ class UserLoginTest {
     /* ===== 성공 ===== */
 
     @Test
-    @DisplayName("로그인 성공: 200·no-store·응답 칸은 access_token·token_type·expires_in·user_id 4개이고 common 토큰은 없음. common에는 사번·비밀번호·ldap_login_yn=N·접속 IP를 1번 보냄")
+    @DisplayName("로그인 성공: 200·no-store·응답 칸은 access_token·token_type·expires_in·user_id 4개이고 common 토큰은 없음. common에는 로그인 아이디, 비밀번호, ldap_login_yn=N, 접속 IP를 1번 보냄")
     void 로그인_성공() throws Exception {
         String commonToken = TestJwtTokens.validToken();
         common.script(reply(200, SUCCESS_BODY, "other=1; Path=/", tokenCookie(commonToken)));
@@ -174,14 +174,14 @@ class UserLoginTest {
 
     static Stream<Arguments> missingInputs() {
         return Stream.of(
-                Arguments.of("사번 없음", Map.of("password", PASSWORD), "사번"),
-                Arguments.of("사번 공백", Map.of("user_defined_field", "  ", "password", PASSWORD), "사번"),
+                Arguments.of("로그인 아이디 없음", Map.of("password", PASSWORD), "아이디"),
+                Arguments.of("로그인 아이디 공백", Map.of("user_defined_field", "  ", "password", PASSWORD), "아이디"),
                 Arguments.of("비밀번호 없음", Map.of("user_defined_field", "E1"), "비밀번호"),
                 Arguments.of("비밀번호 빈 값", Map.of("user_defined_field", "E1", "password", ""), "비밀번호"));
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("사번이나 비밀번호가 없으면 400·0001, common 호출 0건")
+    @DisplayName("로그인 아이디나 비밀번호가 없으면 400·0001, common 호출 0건")
     @MethodSource("missingInputs")
     void 필수값_누락_0001(String name, Map<String, String> body, String field) throws Exception {
         assertThat(assertError(login(body), 400, "0001", 0).path("extraMessage").asText()).endsWith(field);
@@ -223,7 +223,7 @@ class UserLoginTest {
                 Arguments.of("토큰 서명 오류", reply(200, SUCCESS_BODY, tokenCookie(TestJwtTokens.signedWithOtherKey())), 503, "1005"),
                 Arguments.of("토큰 만료", reply(200, SUCCESS_BODY, tokenCookie(TestJwtTokens.hs512(TestJwtTokens.commonClaims(),
                         TestJwtTokens.EMPLOYEE_NUMBER, Instant.now().minusSeconds(1)))), 503, "1005"),
-                Arguments.of("토큰에 사번 없음", reply(200, SUCCESS_BODY,
+                Arguments.of("토큰에 로그인 아이디 없음", reply(200, SUCCESS_BODY,
                         tokenCookie(TestJwtTokens.hs512(TestJwtTokens.commonClaims(), null, future))), 503, "1005"),
                 Arguments.of("common 토큰 자리에 게이트웨이 토큰", reply(200, SUCCESS_BODY,
                         tokenCookie(TestJwtTokens.validGatewayToken())), 503, "1005"),

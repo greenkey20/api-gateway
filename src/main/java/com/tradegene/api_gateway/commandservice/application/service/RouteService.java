@@ -2,7 +2,7 @@ package com.tradegene.api_gateway.commandservice.application.service;
 
 import com.tradegene.api_gateway.commandservice.application.ports.in.RouteUseCase;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiReader;
-import com.tradegene.api_gateway.commandservice.application.ports.out.RouteStore;
+import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteBuildDomainServiceInput;
@@ -36,7 +36,7 @@ public class RouteService implements RouteUseCase {
 
     private final RouteDomainService routeDomainService;
 
-    private final RouteStore routeStore;
+    private final RouteCacheStore routeCacheStore;
 
     private final RouteSourceCode routeSource;
 
@@ -45,11 +45,11 @@ public class RouteService implements RouteUseCase {
     // 가장 최근에 부른 적재의 끝. 다음 적재는 이것을 기다린 뒤 시작함
     private final AtomicReference<Mono<Void>> lastReload = new AtomicReference<>(Mono.empty());
 
-    public RouteService(ApiReader apiReader, RouteDomainService routeDomainService, RouteStore routeStore,
+    public RouteService(ApiReader apiReader, RouteDomainService routeDomainService, RouteCacheStore routeCacheStore,
             RouteSourceCode routeSource, @Value("${gateway.route.load-timeout}") Duration loadTimeout) {
         this.apiReader = apiReader;
         this.routeDomainService = routeDomainService;
-        this.routeStore = routeStore;
+        this.routeCacheStore = routeCacheStore;
         this.routeSource = routeSource;
         this.loadTimeout = loadTimeout;
     }
@@ -84,11 +84,11 @@ public class RouteService implements RouteUseCase {
         RouteBuildDomainServiceOutput output = routeDomainService.build(input);
 
         if (routeSource == RouteSourceCode.COMPARE) {
-            routeStore.compare(output.getGrid());
+            routeCacheStore.compare(output.getGrid());
             log.info("라우트 비교 완료 count={} 설정 파일과 같음", output.getGrid().size());
             return;
         }
-        routeStore.replace(output.getGrid());
+        routeCacheStore.replace(output.getGrid());
         log.info("라우트 적재 완료 count={}", output.getGrid().size());
     }
 

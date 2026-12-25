@@ -30,7 +30,7 @@
 | [http-trace.md](http-trace.md) | 요청 헤더, `WorkContext`, 추적 ID 전파, 오류 처리 |
 | [api-conventions.md](api-conventions.md) | 컨트롤러~저장소 흐름, 엔드포인트·DTO·검증·트랜잭션 |
 | [code-conventions.md](code-conventions.md) | Java 작성 관례: 계층별 클래스 모양·lombok·이름·logger·주석, ArchUnit 강제 범위 |
-| [persistence.md](persistence.md) | PostgreSQL·JPA·감사 칸·DDL 관리 |
+| [persistence.md](persistence.md) | PostgreSQL·JPA·등록/수정 기록 칸·DDL 관리 |
 | [redis.md](redis.md) | Redis 설정·키·TTL·Pub/Sub 유무 |
 | [kafka.md](kafka.md) | Kafka 설정·토픽·헤더 (게이트웨이 미사용, 참고용) |
 | [monitoring.md](monitoring.md) | 로그 형식·레벨·지표·헬스 |

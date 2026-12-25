@@ -27,13 +27,14 @@
 
 ## 5. 관련 코드 (Code Reference)
 
-- 클래스: `src/test/java/com/tradegene/api_gateway/architecture/ArchitectureRules.java` (규칙 21개: 패키지 의존 9개 + 작성 관례 9개 + 공통 예외·응답 클래스 3개)
+- 클래스: `src/test/java/com/tradegene/api_gateway/architecture/ArchitectureRules.java` (규칙 35개: 패키지 의존 9개 + 작성 관례 9개 + 공통 예외·응답 클래스 3개 + 기존 서비스의 클래스 모양 14개, 그리고 `Code.java`를 읽는 소스 검사 1개)
 - 테스트: `ArchitectureTest` (실제 소스, `DoNotIncludeTests`), `ArchitectureRuleSelfTest` (고정 클래스로 위반·준수 확인)
 - 고정 클래스: `src/test/java/com/tradegene/api_gateway/archfixture/**`, `src/test/java/jakarta/servlet/archfixture/FakeServletType.java`·`src/test/java/javax/servlet/archfixture/FakeJavaxServletType.java`·`src/test/java/org/apache/catalina/archfixture/FakeCatalinaType.java` (서블릿 의존 위반 재현용 가짜 형)
 - 작성 관례 규칙 (ADR-018): `dtoAndModelClassesMustNotBeRecords`·`noFieldInjection`·`serviceAndAdapterFieldsMustBeFinal`·`classNamesMustMatchPackageSuffix`·`portsMustBeInterfaces`·`errorInfoMustHaveStarterShape`·`requestResponseMustUseSnakeCase`·`errorDtoMustNotUseJsonNaming`·`noStandardStreamsOrJavaUtilLogging`
   - 필드 주입은 ArchUnit 공개 조건 `GeneralCodingRules.BE_ANNOTATED_WITH_AN_INJECTION_ANNOTATION` (스프링 `@Autowired`·`@Value`, `@Inject`·`@Resource`)을 기준 패키지 범위 규칙에 붙여 씀
   - `ErrorInfo` 모양·`@JsonNaming` 값은 기본 문법으로 못 써서 `ArchCondition`으로 직접 검사
-- 공통 예외·응답 클래스 규칙 (ADR-019): `sharedPackagesMustNotDependOnCommandService`·`throwablesMustResideInExceptionPackage`·`domainExceptionMustHaveStarterShape`. 위치 규칙은 `classesMustResideInRootSharedOrCommandService` (기준 패키지 바로 아래·`exception..`·`web..`·`commandservice..`)
+- 공통 예외·응답 클래스 규칙 (ADR-019): `sharedPackagesMustNotDependOnCommandService`·`throwablesMustResideInExceptionPackage`·`domainExceptionMustHaveStarterShape`. 위치 규칙은 `classesMustResideInRootSharedOrCommandService` (기준 패키지 바로 아래·`exception..`·`web..`·`base..`·`utils..`·`commandservice..`)
+- 기존 서비스의 클래스 모양 규칙 (목록 = ADR-018 4절): `entitiesMustExtendBaseEntity`, `storeSaveMustTakeOnlyEntity`, `databaseStoreImplMustOnlySave`, `databaseStoreImplMustNotCallEntitySetters`, `databaseStoreImplMustNotUseDomainException`, `databaseStoreImplMustOnlyHavePortMethods` 등
 - 설정: `build.gradle` `testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.1'`
 
 ## 6. 대안과 비교 (Alternatives and Trade-offs)
@@ -55,6 +56,7 @@
 | 규칙을 먼저 넣었는데 지금 코드가 어김 (C-8 재현) | `ArchitectureTest`에서 record 규칙이 `ApiResponse`·`ErrorDto` 2건 `was violated`, `ErrorInfo` 모양 규칙은 대상 클래스가 0건이라 `failed to check any classes` | 규칙은 그대로 두고 코드를 고침 (규칙 변경 = 승인 사항). 대상 0건 실패도 "규칙이 아직 볼 클래스가 없다"는 신호로 읽음 |
 | 예외를 `domain/model`에 두고 모양도 starter와 다르게 씀 (ADR-019 재현) | 규칙만 바꾼 상태: `ArchitectureTest` 21건 중 7건 실패 (예외 위치·이름 접미사·snake_case 실제 위반 3 + 대상 0건 4). 패키지만 옮긴 상태: `DomainException` 모양 규칙이 "칸 [errorInfo, extraMessage]"·"생성자 2개"로 실패 | 코드를 starter 모양으로 고침. 클래스를 옮겨 비게 된 패키지의 규칙 4개에는 `allowEmptyShould(true)`를 붙이고 자체 테스트로 동작을 보증 |
 | lombok으로 만든 코드인지 확인하려 함 | lombok 애노테이션은 `SOURCE` 보존이라 클래스 파일에 없음 → 규칙으로 못 봄 | getter·생성자가 있는지 같은 결과만 보고, lombok 사용 여부는 reviewer가 확인 |
+| 빈 `public` 생성자를 직접 썼는지 보려 함 | 컴파일하면 자동으로 생기는 생성자와 같아 구분되지 않음 | 소스 파일을 읽어 확인 (`declaresCodeConstructor`, 주석과 문자열은 빼고 봄) |
 | enum 생성자 인자 개수를 검사함 | 컴파일러가 enum 생성자 앞에 이름·순번 인자 2개를 붙임 (`(String, int, String, String, HttpStatus)`) → 소스의 3개와 다름 | 3개·5개 모두 받아들이도록 조건을 씀 |
 
 ## 8. 면접 설명 (Interview Explanation)

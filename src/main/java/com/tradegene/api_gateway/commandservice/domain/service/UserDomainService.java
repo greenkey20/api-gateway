@@ -11,13 +11,14 @@ import com.tradegene.api_gateway.commandservice.domain.dto.UserLoginDomainServic
 import com.tradegene.api_gateway.commandservice.domain.dto.UserLoginDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.utils.CommonUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 /**
  * SDK 로그인 순서 (ADR-033): 필수값 확인 → common 로그인 → common 토큰 확인 → 게이트웨이 토큰 발행.
- * common 토큰은 사용자 ID·사번을 얻는 데만 쓰고 버림. 확인되지 않으면 게이트웨이 토큰을 발행하지 않음.
+ * common 토큰은 사용자 ID·로그인 아이디를 얻는 데만 쓰고 버림. 확인되지 않으면 게이트웨이 토큰을 발행하지 않음.
  */
 @Component
 @RequiredArgsConstructor
@@ -51,13 +52,13 @@ public class UserDomainService {
     }
 
     private void _checkLoginInput(UserLoginDomainServiceInput input) {
-        // 사번
-        if (input.getUserDefinedField() == null || input.getUserDefinedField().isBlank()) {
-            throw new DomainException(ErrorInfo.ERROR_0001, "사번");
+        // 로그인 아이디
+        if (CommonUtil.isNullOrBlank(input.getUserDefinedField())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "아이디");
         }
 
         // 비밀번호
-        if (input.getPassword() == null || input.getPassword().isBlank()) {
+        if (CommonUtil.isNullOrBlank(input.getPassword())) {
             throw new DomainException(ErrorInfo.ERROR_0001, "비밀번호");
         }
     }

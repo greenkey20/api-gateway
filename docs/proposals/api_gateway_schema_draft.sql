@@ -79,10 +79,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS api_policies_ux01
 -- 3) 주석
 COMMENT ON TABLE tagw.apis IS '게이트웨이 라우트 (서비스 단위 또는 API 단위). 하위 경로 = request_path에서 앞 두 칸을 뗀 값';
 COMMENT ON COLUMN tagw.apis.id IS '라우트 번호';
-COMMENT ON COLUMN tagw.apis.created_by IS '등록자 사번';
-COMMENT ON COLUMN tagw.apis.created_at IS '등록 시각 (timestamp, 앱에서 UTC 저장)';
-COMMENT ON COLUMN tagw.apis.last_modified_by IS '최종 수정자 사번';
-COMMENT ON COLUMN tagw.apis.last_modified_at IS '최종 수정 시각 (timestamp, 앱에서 UTC 저장)';
+COMMENT ON COLUMN tagw.apis.created_by IS '등록자의 로그인 아이디';
+COMMENT ON COLUMN tagw.apis.created_at IS '등록 시각 (timestamp, 한국 시각)';
+COMMENT ON COLUMN tagw.apis.last_modified_by IS '최종 수정자의 로그인 아이디';
+COMMENT ON COLUMN tagw.apis.last_modified_at IS '최종 수정 시각 (timestamp, 한국 시각)';
 COMMENT ON COLUMN tagw.apis.cancel_yn IS '취소 여부 Y/N';
 COMMENT ON COLUMN tagw.apis.api_identification IS '라우트 식별자 (API + 숫자 7자리, 예 API0000001)';
 COMMENT ON COLUMN tagw.apis.api_name IS '관리 화면에 표시할 라우트 이름';
@@ -94,10 +94,10 @@ COMMENT ON TABLE tagw.api_authorities IS '라우트별 허용 역할';
 COMMENT ON COLUMN tagw.api_authorities.id IS '라우트 역할 권한 번호';
 COMMENT ON COLUMN tagw.api_authorities.api_id IS '라우트 번호 (tagw.apis.id)';
 COMMENT ON COLUMN tagw.api_authorities.role_id IS 'trg.roles.id 역할 번호';
-COMMENT ON COLUMN tagw.api_authorities.created_by IS '등록자 사번';
-COMMENT ON COLUMN tagw.api_authorities.created_at IS '등록 시각 (앱에서 UTC 저장)';
-COMMENT ON COLUMN tagw.api_authorities.last_modified_by IS '최종 수정자 사번';
-COMMENT ON COLUMN tagw.api_authorities.last_modified_at IS '최종 수정 시각 (앱에서 UTC 저장)';
+COMMENT ON COLUMN tagw.api_authorities.created_by IS '등록자의 로그인 아이디';
+COMMENT ON COLUMN tagw.api_authorities.created_at IS '등록 시각 (한국 시각)';
+COMMENT ON COLUMN tagw.api_authorities.last_modified_by IS '최종 수정자의 로그인 아이디';
+COMMENT ON COLUMN tagw.api_authorities.last_modified_at IS '최종 수정 시각 (한국 시각)';
 COMMENT ON COLUMN tagw.api_authorities.cancel_yn IS '취소 여부 Y/N';
 
 COMMENT ON TABLE tagw.api_policies IS '라우트별 사용량 제한·타임아웃·서킷 브레이커 정책';
@@ -111,10 +111,10 @@ COMMENT ON COLUMN tagw.api_policies.circuit_breaker_enabled IS '서킷 브레이
 COMMENT ON COLUMN tagw.api_policies.circuit_failure_threshold IS '서킷을 열기 위한 실패 기준';
 COMMENT ON COLUMN tagw.api_policies.circuit_open_duration_seconds IS '서킷을 연 상태로 둘 시간 (초)';
 COMMENT ON COLUMN tagw.api_policies.circuit_half_open_calls IS '반열림 상태에서 허용할 테스트 호출 수';
-COMMENT ON COLUMN tagw.api_policies.created_by IS '등록자 사번';
-COMMENT ON COLUMN tagw.api_policies.created_at IS '등록 시각 (앱에서 UTC 저장)';
-COMMENT ON COLUMN tagw.api_policies.last_modified_by IS '최종 수정자 사번';
-COMMENT ON COLUMN tagw.api_policies.last_modified_at IS '최종 수정 시각 (앱에서 UTC 저장)';
+COMMENT ON COLUMN tagw.api_policies.created_by IS '등록자의 로그인 아이디';
+COMMENT ON COLUMN tagw.api_policies.created_at IS '등록 시각 (한국 시각)';
+COMMENT ON COLUMN tagw.api_policies.last_modified_by IS '최종 수정자의 로그인 아이디';
+COMMENT ON COLUMN tagw.api_policies.last_modified_at IS '최종 수정 시각 (한국 시각)';
 COMMENT ON COLUMN tagw.api_policies.cancel_yn IS '취소 여부 Y/N';
 
 -- 4) 앱 계정 권한 (<APP_ROLE> = 다른 서비스와 같은 DB_USER 계정으로 바꿔 실행. 행을 지우지 않으므로 DELETE 없음)

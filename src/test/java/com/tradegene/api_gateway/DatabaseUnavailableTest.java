@@ -28,6 +28,7 @@ import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.support.MockDownstreamServer;
 import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
 import com.tradegene.api_gateway.support.TestJwtTokens;
+import com.tradegene.api_gateway.web.RequestAttributes;
 
 /**
  * DB에 연결할 수 없을 때: 게이트웨이는 뜨고 헬스·로그인·라우트 전달은 그대로 되며 저장소 호출만 오류임.
@@ -118,7 +119,8 @@ class DatabaseUnavailableTest {
     @DisplayName("조회와 저장은 모두 오류이고, 예외 문구(응답에 나갈 수 있는 값)에 DB 주소·사용자가 없음")
     void 저장소만_오류() {
         Throwable findError = catchThrowable(() -> apiReader.findByApiId(1L).block(LIMIT));
-        Throwable saveError = catchThrowable(() -> apiStore.save(new Api(), "E10001").block(LIMIT));
+        Throwable saveError = catchThrowable(() -> apiStore.save(new Api())
+                .contextWrite(context -> context.put(RequestAttributes.EMPLOYEE_NUMBER, "E10001")).block(LIMIT));
 
         for (Throwable error : List.of(readError, findError, saveError)) {
             assertThat(error).hasStackTraceContaining("Connection refused");

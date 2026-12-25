@@ -16,9 +16,20 @@
 - 연결 풀에서 연결을 얻고 → SQL을 보내고 → 결과가 오면 이어서 처리하고 → 연결을 돌려줌
 - `save()`는 `@Id` 칸이 비었으면 INSERT, 있으면 UPDATE. 조회한 객체를 고치기만 해서는 저장되지 않음 (변경 감지 없음)
 
+### 누가 언제 저장했는지 적는 방법 (Auditing)
+
+- 엔티티가 상속하는 `BaseEntity`의 칸에 `@CreatedBy`, `@CreatedDate`, `@LastModifiedBy`, `@LastModifiedDate`를 붙이면 `save()`가 저장 직전에 채움
+- 로그인 아이디(`employeeNumber`)는 어디서 오나
+  - 기존 서비스: 요청 헤더 `employee_number` → `WorkContext` (스레드에 묶인 값) → `BaseEntity`
+  - 게이트웨이: 검증한 신원 → Reactor Context의 `RequestAttributes.EMPLOYEE_NUMBER` → `AuditConfig` → `BaseEntity`. 신원을 Context에 넣는 코드는 관리 API(P4-2)에서 만듦. 아직 없음
+  - 값은 둘 다 `users.user_defined_field`
+- 시각은 한국 시각. 기존 서비스는 Hibernate가 DB에 넣을 때 한국 시각으로 바꾸지만, R2DBC에는 그런 설정이 없어 `AuditConfig`가 직접 만듦
+- 값이 바뀌지 않았어도 `save()`를 부르면 UPDATE가 나가고 수정자와 수정 시각이 바뀜
+- `@InsertOnlyProperty`: 등록할 때만 저장하고 UPDATE 문에서 빼는 표시 (Spring Data의 애너테이션이고 starter에는 없음). R2DBC는 변경 감지가 없어 수정할 때 모든 칸을 UPDATE에 넣음. 이 표시가 없으면 조회하지 않고 만든 객체를 저장할 때 등록자와 등록 시각이 지워짐
+
 ## 4. 이 프로젝트 적용 (Tradegene Application)
 
-- 게이트웨이 표(`tagw.apis`)를 읽고 쓰는 데 씀 (ADR-002). 지금은 이 저장소를 부르는 요청이 없음
+- 게이트웨이 표(`tagw.apis`)를 읽고 쓰는 데 씀 (ADR-002). 읽기는 라우트 적재가 쓰고, 저장은 관리 API(P4-2)가 처음으로 씀
 - 접속 주소는 기존 서비스와 같은 `DB_URL`(JDBC 형식)에서 호스트, 포트, DB 이름만 꺼내 씀
 - 연결은 처음 쓸 때 맺음 → DB가 멈춰 있어도 게이트웨이는 기동함
 - 제한을 설정에 적음: 최대 연결 5개, 연결을 얻는 시간 3초, 접속 3초, SQL 한 문장 5초
@@ -26,9 +37,10 @@
 ## 5. 관련 코드 (Code Reference)
 
 - 설정: `DatabaseConfig` (`ConnectionPool` 빈), `application.properties`의 `gateway.database.*`
-- 매핑: `domain/model/Api` (`@Table(schema = "tagw", name = "apis")`, 등록 때만 저장하는 칸은 `@InsertOnlyProperty`)
+- 매핑: `domain/model/Api` (`@Table(schema = "tagw", name = "apis")`), 상속하는 `base/BaseEntity`
+- 등록/수정 기록 칸: `AuditConfig` (`@EnableR2dbcAuditing`, `ReactiveAuditorAware`, `DateTimeProvider`)
 - 저장소: `ApiReader`·`ApiStore` 포트 → `ApiReaderImpl`·`ApiStoreImpl` → `ApiRepository`
-- 테스트: `ApiStoreTest`(실제 PostgreSQL), `DatabaseConfigTest`, `DatabaseUnavailableTest`
+- 테스트: `ApiStoreTest`(실제 PostgreSQL), `ApiStoreConcurrencyTest`(저장이 겹칠 때), `DatabaseConfigTest`, `DatabaseUnavailableTest`
 
 ## 6. 대안과 비교 (Alternatives and Trade-offs)
 
@@ -49,13 +61,15 @@
 | SQL을 보낸 뒤 DB나 네트워크가 멎음 | SQL 제한 시간은 DB가 중단하는 방식이라 끊지 못함 | 저장소를 부르는 쪽에서 전체 제한 시간을 걺 (P4-2, P4-4에서 함) |
 | 접속은 받고 응답하지 않는 DB | 접속 제한만으로는 풀의 자리가 계속 묶임 | 로그인까지의 시간도 제한 (`maxCreateConnectionTime`). 드라이버가 소켓을 바로 닫지는 않음 |
 | 없는 번호로 `save()` | 오류 없이 아무 행도 바뀌지 않음 | 먼저 조회함 (`ApiStore` 주석) |
+| 로그인 아이디를 읽는 코드가 빈 `Mono`를 돌려줌 | 오류 없이 등록자와 수정자가 빠진 채 저장됨 | 빈 값이면 `0001` 오류를 돌려줌 (`AuditConfig`) |
+| SQL을 직접 써서 저장함 (`DatabaseClient`, `@Query`) | 등록/수정 기록 칸이 채워지지 않음 | 저장은 `save()`로만 함 |
 | SQL 오류 문구를 응답에 그대로 넣음 | SQL 문장이 밖으로 나감 | 관리 API를 만들 때 고정 문구로 바꿈 (P4-2) |
 | 리눅스에서 드라이버가 로그인할 때 난수를 읽음 | BlockHound가 검출해 테스트 실패 | 그 메서드 1개만 검출에서 뺌 (`blockhound.md`) |
 
 ## 8. 면접 설명 (Interview Explanation)
 
-- 게이트웨이가 WebFlux라 이벤트 루프에서 JDBC를 부르면 한 번의 DB 대기가 다른 요청까지 늦춥니다. 그래서 R2DBC를 골랐습니다. 대신 JPA의 변경 감지나 지연 로딩이 없어 감사 칸을 저장소에서 직접 채우고, 풀과 SQL의 제한 시간을 모두 명시했습니다. H2가 아니라 개발 DB와 같은 버전의 PostgreSQL을 테스트 중에 띄워, 중복 방지 인덱스와 제한 시간까지 실제 DB로 확인했습니다.
+- 게이트웨이가 WebFlux라 이벤트 루프에서 JDBC를 부르면 한 번의 DB 대기가 다른 요청까지 늦춥니다. 그래서 R2DBC를 골랐습니다. 대신 JPA의 변경 감지나 지연 로딩이 없어 등록자와 수정자는 Spring Data의 Auditing 기능으로 Reactor Context에서 읽어 채우고, 풀과 SQL의 제한 시간을 모두 명시했습니다. H2가 아니라 개발 DB와 같은 버전의 PostgreSQL을 테스트 중에 띄워, 중복 방지 인덱스와 제한 시간까지 실제 DB로 확인했습니다.
 
 ## 9. 관련 용어 (Related Terms)
 
-- R2DBC, Spring Data R2DBC, Connection Pool, Testcontainers, BlockHound (`docs/glossary.md`)
+- R2DBC, Spring Data R2DBC, Auditing, Connection Pool, Testcontainers, BlockHound (`docs/glossary.md`)

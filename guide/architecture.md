@@ -6,7 +6,7 @@
 - 화면·외부 호출과 기존 MSA 사이에 서서 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리합니다. 기존 MSA 소스는 바꾸지 않습니다.
 - 하위 서비스는 쿠버네티스 서비스 이름으로 `http://<서비스>:8000`을 HTTP로 부릅니다. 받은 경로를 바꾸는 규칙은 [api.md](api.md) "하위 서비스 호출"에 있습니다.
 - 패키지는 기존 command 모듈 표준을 따릅니다 (`com.tradegene.api_gateway.commandservice` 아래 `application`·`domain`·`infrastructure`). 의존 방향과 클래스 작성 모양 일부(이름 접미사·DTO에 record 금지·필드 주입 금지 등)는 ArchUnit 테스트로 강제합니다.
-- `commandservice` 밖의 `exception`과 `web` 패키지는 새 계층이 아니라 공통 라이브러리 `tradegene-starter`의 같은 이름 패키지에 해당합니다. 게이트웨이는 starter를 쓰지 않아 직접 둡니다 (ADR-019).
+- `commandservice` 밖의 `exception`, `web`, `base`(`BaseEntity`), `utils`(`CommonUtil`) 패키지는 새 계층이 아니라 공통 라이브러리 `tradegene-starter`의 같은 이름 패키지에 해당합니다. 게이트웨이는 starter를 쓰지 않아 직접 둡니다 (ADR-019).
 - 상수를 두는 곳은 두 군데입니다.
   - 업무 코드값과 판정 사유: `domain/code` (기존 모듈의 `Code.java`와 같은 자리)
   - 요청을 처리하며 필터끼리 주고받는 값의 이름과 추적 ID 헤더 이름: `web/RequestAttributes` (기존 모듈에 없는 클래스). WebFlux는 처리 도중 스레드가 바뀔 수 있어 값을 요청 객체에 붙여 넘깁니다. `exception`의 전역 예외 처리기도 이 이름을 쓰는데, `exception`은 `commandservice`를 참조하지 않으므로 `domain/code`에 두지 않습니다.
@@ -19,7 +19,7 @@
 | 2 | CORS 처리 (사전 요청이면 게이트웨이가 바로 응답, 허용하지 않은 화면 주소면 403) | 구현됨 (ADR-038) |
 | 3 | 예약 경로(`/admin`·`/api`·`/metrics`) 전달 차단 | 구현됨 (ADR-024, 전역 필터 중 가장 먼저) |
 | 4 | 전체 시간 제한 시작 (130초) | 구현됨 (ADR-034, `RouteDeadlineFilter`). 아래 5~7을 모두 포함해 잼 |
-| 5 | JWT 검증 → 신원 헤더 교체 | common, auth, 게이트웨이 토큰과 화면의 웹 세션 쿠키 검증 구현됨 (ADR-028, ADR-030, ADR-033, ADR-035, [authentication.md](authentication.md)). auth 토큰은 사번 조회가 없어 아직 401 |
+| 5 | JWT 검증 → 신원 헤더 교체 | common, auth, 게이트웨이 토큰과 화면의 웹 세션 쿠키 검증 구현됨 (ADR-028, ADR-030, ADR-033, ADR-035, [authentication.md](authentication.md)). auth 토큰은 로그인 아이디 조회가 없어 아직 401 |
 | 6 | API 권한·정책 확인 | 미구현 (P4) |
 | 7 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 구현됨. 라우트는 설정 파일이나 DB에서 가져오고(ADR-039) 지금은 개발 서버 설정 파일의 서비스 라우트를 씀 (ADR-032, 목록 = [configuration.md](configuration.md) 5절, 개발 서버에서 연결을 확인한 범위 = [runbook.md](runbook.md) 3절) |
 | 8 | 접근 로그 1줄, 요청 전체 시간 지표 | 구현됨 (3-4절) |
@@ -125,6 +125,6 @@
 | 하위 요청 시간 제한 | 인증부터 응답 본문 끝까지 전체 130초. 연결 실패 503 `1005`, 시간 초과 504 `1006` (ADR-034) |
 | 게이트웨이 토큰 | Python SDK가 로그인하면 게이트웨이가 10시간 토큰을 발행. HS384, 전용 키 (ADR-033) |
 | 외부 연동 인증 | Python SDK와 Excel Add-in은 게이트웨이 로그인과 10시간 토큰을 씀. API 키와 mTLS는 쓰지 않음. Excel Add-in은 아직 연결 전 (ADR-037) |
-| 화면 사용자 확인 | 게이트웨이가 웹 세션 쿠키(NextAuth, 암호화된 토큰)를 풀어 사용자 번호와 사번을 읽음. 화면의 로그인 방식은 바꾸지 않음 (ADR-035). 화면은 아직 연결 전 |
+| 화면 사용자 확인 | 게이트웨이가 웹 세션 쿠키(NextAuth, 암호화된 토큰)를 풀어 사용자 번호와 로그인 아이디를 읽음. 화면의 로그인 방식은 바꾸지 않음 (ADR-035). 화면은 아직 연결 전 |
 | JWT 검증 라이브러리 | common·auth와 같은 jjwt 0.11.5. 라이브러리 기본 동작에 기대지 않고 발급처별 알고리즘 고정·`exp` 필수·압축 토큰 거절을 직접 강제 (ADR-027) |
 | 인증 필터 | 모든 라우트에 걸리는 전역 필터 1개, 예약 경로 필터 바로 뒤. 인증을 건너뛰는 라우트 없음, 실패는 모두 401 `1001` (ADR-028, [authentication.md](authentication.md)) |

@@ -16,6 +16,7 @@ import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyD
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.exception.FailureReasonException;
+import com.tradegene.api_gateway.utils.CommonUtil;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.InvalidClaimException;
@@ -38,11 +39,11 @@ import java.util.regex.Pattern;
 /**
  * 발급처별 JWT 검증. 출처(TokenSourceCode)가 규칙을 정함: test_token = common, jwt_token = auth,
  * Bearer = 서명 확인 전에 토큰 헤더 alg만 읽어 HS512 → common·HS256 → auth·HS384 → 게이트웨이 (그 밖·읽기 실패 = 거절). 읽은 alg는 경로 선택에만 씀.
- * - common (HS512): 클레임 sub = 사번·userId = 사용자 ID 문자열. exp 필수·iss 없음·sub·userId 모양을 이 클래스가 봄
+ * - common (HS512): 클레임 sub = 로그인 아이디·userId = 사용자 ID 문자열. exp 필수·iss 없음·sub·userId 모양을 이 클래스가 봄
  * - auth (HS256): 클레임 sub = 사용자 ID 문자열·iss. exp 필수·sub 모양을 이 클래스가 보고, iss = 기대 발급자는 authJwtParser가 봄.
- *   사번이 토큰에 없어 employeeNumber = null로 돌려줌 (사번 조회는 호출하는 쪽 몫)
+ *   로그인 아이디가 토큰에 없어 employeeNumber = null로 돌려줌 (로그인 아이디 조회는 호출하는 쪽 몫)
  * - 게이트웨이 (HS384): 클레임 모양은 common과 같고 iss가 있음. exp 필수·sub·userId 모양을 이 클래스가 보고, iss는 gatewayJwtParser가 봄
- * - 웹 세션 쿠키 (JWE, ADR-035): 내용 user_id = 사용자 ID(숫자)·username = 사번. 암호 방식(dir·A256GCM)·zip 거절·만료·내용 모양을 모두 이 클래스가 봄.
+ * - 웹 세션 쿠키 (JWE, ADR-035): 내용 user_id = 사용자 ID(숫자)·username = 로그인 아이디. 암호 방식(dir·A256GCM)·zip 거절·만료·내용 모양을 모두 이 클래스가 봄.
  *   만료 = exp와 발급 시각(iat) + 10시간 중 먼저 오는 쪽, 15초까지 허용. 로그인 직후 쿠키의 exp는 30일 뒤라 exp만 보면 화면의 10시간과 맞지 않음
  * 서명·알고리즘 고정·zip 거절·만료(시각 오차 0)는 발급처별 JwtParser(JwtConfig)가 함.
  * 실패는 사유와 관계없이 DomainException(ERROR_1001) 하나로 끝냄 → 응답·예외 문구에 토큰·클레임·라이브러리 예외 문구를 넣지 않음.
@@ -114,7 +115,7 @@ public class AuthenticationDomainService {
             case GATEWAY -> {
                 Claims claims = _parseClaims(gatewayJwtParser, input.getToken());
                 _validGatewayClaims(claims);
-                // 클레임 모양이 common과 같음 (sub = 사번, userId)
+                // 클레임 모양이 common과 같음 (sub = 로그인 아이디, userId)
                 yield _setCommonVerifyDomainServiceOutput(claims);
             }
             case SESSION -> {
@@ -129,7 +130,7 @@ public class AuthenticationDomainService {
 
     // 토큰이 없거나 비어 있거나 출처가 없으면 인증 실패 (필수 누락 0001이 아니라 인증 실패 1001로 통일)
     private void _checkVerifyInput(AuthenticationVerifyDomainServiceInput input) {
-        if (input == null || input.getToken() == null || input.getToken().isBlank()) {
+        if (input == null || CommonUtil.isNullOrBlank(input.getToken())) {
             throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MISSING);
         }
         if (input.getSource() == null) {
@@ -291,7 +292,7 @@ public class AuthenticationDomainService {
         _validEmployeeClaims(claims);
     }
 
-    // sub = 사번, userId = 사용자 ID (common·게이트웨이 공통)
+    // sub = 로그인 아이디, userId = 사용자 ID (common·게이트웨이 공통)
     private void _validEmployeeClaims(Claims claims) {
         if (!_isValidSubject(claims.get(Claims.SUBJECT))) {
             throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
@@ -313,7 +314,7 @@ public class AuthenticationDomainService {
         }
     }
 
-    // sub = 사번 → 하위 헤더 값으로 쓰므로 문자열이고 비어 있지 않으며 제어 문자(CR·LF 등)가 없어야 함
+    // sub = 로그인 아이디 → 하위 헤더 값으로 쓰므로 문자열이고 비어 있지 않으며 제어 문자(CR·LF 등)가 없어야 함
     private boolean _isValidSubject(Object subject) {
         if (!(subject instanceof String value) || value.isBlank()) {
             return false;
@@ -349,7 +350,7 @@ public class AuthenticationDomainService {
         return output;
     }
 
-    // auth 토큰에는 사번이 없음 → employeeNumber는 채우지 않음 (대체값 금지)
+    // auth 토큰에는 로그인 아이디가 없음 → employeeNumber는 채우지 않음 (대체값 금지)
     private AuthenticationVerifyDomainServiceOutput _setAuthVerifyDomainServiceOutput(Claims claims) {
         AuthenticationVerifyDomainServiceOutput output = new AuthenticationVerifyDomainServiceOutput();
         output.setUserId(_parseUserId(claims.get(Claims.SUBJECT)));
