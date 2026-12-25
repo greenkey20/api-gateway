@@ -215,7 +215,7 @@ public class AccessLogFilter implements WebFilter, Ordered {
         }
     }
 
-    // 태그는 값의 종류가 정해진 것만 씀. 경로·사용자 ID·추적 ID를 넣으면 지표가 끝없이 늘고 개인 정보가 남음
+    // 태그는 값의 종류가 정해진 것만 씀. 경로·사용자 ID·trace_id를 넣으면 지표가 끝없이 늘고 개인 정보가 남음
     private void _record(String routeId, String statusCode, String errorCode, String end, long elapsedNanos) {
         Timer.builder(REQUESTS_METRIC)
                 .description("요청을 받은 때부터 응답을 다 보낼 때까지의 시간")

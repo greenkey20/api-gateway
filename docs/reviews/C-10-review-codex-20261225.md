@@ -71,3 +71,36 @@ APPROVE WITH COMMENTS — 저장과 감사 기록 동작은 요구에 맞지만,
 | ID | 처리 | 근거 |
 |---|---|---|
 | R2 (상속한 보조 메서드) | 고치지 않음 | 이 모듈에는 다른 클래스를 상속한 `StoreImpl`이 없음. 확인한 기존 9개 서비스 중에는 `market_indicator_management`에만 11개 있고 참고 모듈에는 없음. 이 모듈에 생기면 규칙을 넓힘. 한계는 ADR-018 "남은 위험"에 적음 |
+
+## 4. 두 번째 묶음 검토
+
+| 항목 | 내용 |
+|---|---|
+| 도구와 방식 | 1절과 같음 (`codex-cli 0.177.4`, 읽기 전용, 2026-12-25) |
+| 입력 | 승인된 요구(`RouteService`와 `RouteDomainService`의 역할, DTO에 엔티티를 담지 않음, `JwtConfig`의 오류 문구), 결정(ADR-018, 036, 039), 커밋 전 `src`의 diff(새 파일과 지운 파일 포함), 테스트 결과(WSL 870건, 실패 0, 건너뜀 1) |
+| 읽지 않게 한 것 | 모든 `application*.properties`, `CLAUDE.local.md`, `docs/verification/`, 목록에 없는 문서. 필요한 파일만 담은 사본에서 실행함 |
+| 이전 검토 | Claude Code 하위 agent `reviewer` 2회 (1회차 REQUEST CHANGES, 2회차 APPROVE) |
+
+#### 판정
+APPROVE — 승인된 요구와 대조했을 때 동작 변경이나 모듈 규칙 위반을 찾지 못했습니다.
+
+#### 지적
+| ID | 심각도(High/Medium/Low) | 파일:줄 | 재현 조건 | 원인 | 권고 |
+|---|---|---|---|---|---|
+| 없음 | — | — | — | — | — |
+
+#### 확인했지만 문제 없던 것
+- `RouteService.reload()`의 적재 직렬화와 독립 구독 구조는 유지됐고, `RouteDomainService.load()`의 `timeout`은 조회 뒤, `publishOn`은 검증·반영 앞에 있습니다.
+- `RouteService`는 `ApiReader`·`RouteCacheStore`를 직접 참조하지 않으며, 엔티티 입력 DTO도 제거됐습니다.
+- ArchUnit 규칙은 `application.service`의 `Reader`·`Store` 의존과 DTO의 `domain.model` 의존을 각각 막습니다. 위반 픽스처와 적합 픽스처가 있어 규칙의 대상 누락·거짓 통과 가능성도 확인했습니다.
+- `JwtConfig`의 설정 조회 실패는 설정 값이 든 원인을 붙이지 않고, 키 길이 오류도 설정 이름과 알고리즘 정보만 문구에 포함합니다.
+- 발급자 상수 이동, `trace_id` 주석·테스트 이름 변경은 검토한 ADR 및 모듈 규칙과 충돌하지 않습니다.
+- 전달된 테스트 결과는 `./gradlew --offline clean build` 870건, 실패 0, 건너뜀 1건으로 확인했습니다. 제가 테스트를 실행한 것은 아닙니다.
+
+#### 확인하지 못한 것
+- 개발 서버 검증은 미실행 상태이며, `gateway.route.source` 기본값 `properties`에서 적재하지 않는다는 제한을 확인했습니다.
+- `RouteDeadlineRealTimeTest` 1건은 건너뛴 것으로 전달됐습니다.
+
+#### 지적 처리
+
+- 지적이 없어 고친 것 없음

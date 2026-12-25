@@ -204,7 +204,7 @@ class RouteMetricsTest {
     /* ===== 태그와 구간 ===== */
 
     @Test
-    @DisplayName("지표에 경로·쿼리·사용자·토큰·추적 ID가 없고, 라우트가 없는 요청은 route가 -임")
+    @DisplayName("지표에 경로·쿼리·사용자·토큰·trace_id가 없고, 라우트가 없는 요청은 route가 -임")
     void 태그_값() throws Exception {
         String token = TestJwtTokens.validToken();
         HttpResponse<String> response = httpClient.send(request("/labels/path-value?key=query-value")

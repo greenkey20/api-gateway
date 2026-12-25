@@ -37,7 +37,7 @@ import com.tradegene.api_gateway.support.RawDownstreamServer;
 import com.tradegene.api_gateway.support.TestJwtTokens;
 
 /**
- * 추적 ID 테스트 (TRACE-001~003): 게이트웨이가 만든 UUID 1개가 하위 요청 헤더·응답 헤더·로그의 [traceId] 칸에 같은 값으로 남는지,
+ * trace_id 테스트 (TRACE-001~003): 게이트웨이가 만든 UUID 1개가 하위 요청 헤더·응답 헤더·로그의 [traceId] 칸에 같은 값으로 남는지,
  * 밖에서 온 값과 하위 서비스가 돌려준 값이 섞이지 않는지 확인함.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -127,7 +127,7 @@ class TraceIdTest {
     /* ===== 하위 요청·응답 ===== */
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("TRACE-001·002 밖에서 온 추적 ID는 대소문자·개수와 관계없이 버리고, 하위가 받은 값 1개와 응답 값 1개가 같음")
+    @DisplayName("TRACE-001·002 밖에서 온 trace_id는 대소문자·개수와 관계없이 버리고, 하위가 받은 값 1개와 응답 값 1개가 같음")
     @ValueSource(strings = {"trace_id", "TRACE_ID", "Trace_Id"})
     void 외부_값_덮어쓰기(String headerName) throws Exception {
         HttpResponse<String> response = send(authorized("/mock/ok")
@@ -139,7 +139,7 @@ class TraceIdTest {
     }
 
     @Test
-    @DisplayName("요청마다 다른 추적 ID를 만듦")
+    @DisplayName("요청마다 다른 trace_id를 만듦")
     void 요청마다_다름() throws Exception {
         assertThat(traceId(send(authorized("/mock/ok")))).isNotEqualTo(traceId(send(authorized("/mock/ok"))));
     }
@@ -165,7 +165,7 @@ class TraceIdTest {
     }
 
     @ParameterizedTest(name = "{0} → {4}")
-    @DisplayName("TRACE-003 거절·오류 응답에도 추적 ID가 1개 있음")
+    @DisplayName("TRACE-003 거절·오류 응답에도 trace_id가 1개 있음")
     @MethodSource("otherResponses")
     void 거절_오류_응답(String name, String method, String path, boolean withToken, int status) throws Exception {
         HttpResponse<String> response = send((withToken ? authorized(path) : request(path))
@@ -177,7 +177,7 @@ class TraceIdTest {
     }
 
     @Test
-    @DisplayName("TRACE-003 CORS 거절(403) 응답에도 추적 ID가 1개 있음")
+    @DisplayName("TRACE-003 CORS 거절(403) 응답에도 trace_id가 1개 있음")
     void CORS_거절_응답() throws Exception {
         HttpResponse<String> response = send(request("/mock/ok")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
@@ -206,7 +206,7 @@ class TraceIdTest {
     /* ===== 로그의 [traceId] 칸 ===== */
 
     @Test
-    @DisplayName("common 호출 실패 로그와 전역 예외 처리기 로그의 [traceId] 칸이 응답의 추적 ID와 같음")
+    @DisplayName("common 호출 실패 로그와 전역 예외 처리기 로그의 [traceId] 칸이 응답의 trace_id와 같음")
     void 로그_칸(CapturedOutput output) throws Exception {
         common.script(RawDownstreamServer.CLOSE);
 

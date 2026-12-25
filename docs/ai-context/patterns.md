@@ -128,7 +128,7 @@
   record.headers().add("traceId", traceId.getBytes());               // KafkaProducerInterceptor 35행
   ```
 - 적용: 적용 (계약만). 게이트웨이는 HTTP 헤더 이름만 맞추면 하위가 Feign·Kafka로 이어 줌
-- 이유: 추적 ID 하나로 Loki에서 하위 로그까지 검색
+- 이유: `trace_id` 하나로 Loki에서 하위 로그까지 검색
 - 사용 범위: starter 사용 모듈
 
 ## PAT-006 CORS

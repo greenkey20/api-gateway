@@ -32,7 +32,7 @@ public class CorsConfig {
         config.setAllowedMethods(List.of("GET", "POST"));
         config.addAllowedHeader(CorsConfiguration.ALL);
         config.setAllowCredentials(true);
-        // 화면 코드가 응답의 추적 ID를 읽을 수 있게 함
+        // 화면 코드가 응답의 trace_id를 읽을 수 있게 함
         config.setExposedHeaders(List.of(TRACE_ID_HEADER));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

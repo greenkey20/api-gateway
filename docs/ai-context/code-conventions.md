@@ -66,6 +66,7 @@
 | Kafka DTO = `@Data @NoArgsConstructor @AllArgsConstructor` | BM `application/dto/BondMarketMakingOrderRegisterAckProducerDto.java` 9~11 | 해당 없음. Redis 신호 DTO가 생기면 같은 모양 [제안] |
 | 이름: adapter.dto `…Request`·`…Response`·`…ConsumerDto` / application.dto `…UseCaseInput/Output`·`…ProducerDto`·하위 호출 응답 `…Response`·`…QueryReaderInput/Output` / domain.dto `…DomainServiceInput/Output` | 위 파일들, RM `adapter/dto/FimsSendAckConsumerDto.java` 8 | 적용 [A]. `…ConsumerDto` 위치는 BM(`application/dto`)·RM(`adapter/dto`)이 다름 → `adapter/dto` |
 | 칸 뒤 한글 `//` 주석 | BM RegisterUseCaseInput 27~55 | 적용 (선택) |
+| DTO에 엔티티(`domain/model`)를 담지 않음 | `application/dto`는 다른 서비스 40개 모두, `domain/dto`는 38개 중 35개 (12/25 집계). 담는 것은 `fix_engine_interface`, `krx_bond_interface`, `market_indicator_management`의 파일 4개 | 적용 [A] |
 
 ### 3.3 `application/ports/in·out`
 
@@ -92,6 +93,9 @@
 | DomainService 본문 구역: 1. 입력값 검증 / 2. 선조회 / 3. 거래정합성 검증 / 4. 컴포넌트 호출 / 5. 출력값 조립 | BM `domain/service/BondMarketMakingOrderDomainService.java` 41~76, RM `domain/service/FimsDomainService.java` 33~59 | 적용 |
 | `_check…Input` = 필수 누락 `throw new DomainException(ErrorInfo.ERROR_0001, "<칸 한글 이름>")` | BM DomainService 432~459 | 적용 (PAT-013) |
 | `_valid…` = 업무 정합성 `throw new DomainException(ErrorInfo.ERROR_0002, "<문장>")` | BM DomainService 385~418 | 부분 적용: 게이트웨이 해당 코드 (예 `ERROR_1007`) |
+| 도메인 서비스 메서드가 결과 객체를 바로 돌려줌 | BM DomainService 41~76 | 부분 적용: DB를 조회하면 `Mono<…DomainServiceOutput>`을 돌려줌 (`RouteDomainService.load`) |
+| Reader와 Store는 도메인 서비스가 부르고 application service는 부르지 않음 | common, BM, RM, `portfolio`, `bond_order`의 application service 35개 중 34개 (12/25 집계). 예외 1개는 RM `EvaluationMidPriceService` | 적용 [A] |
+| 설정 값(`@Value`)을 받는 도메인 서비스는 생성자를 직접 씀 | `data_management`의 `KrxMarketExecutionDomainService` 28~29, `KrxMarketOrderDomainService` 49~50, `market_indicator_management`의 `KrxIndicatorPartitionDomainService` 55~56 | 적용 (`RouteDomainService`) |
 | 동기 `throw` | 위와 같음 | 부분 적용: reactive 연산자(`Mono.defer` 등) 안에서 불러 오류 신호가 되게 함 [제안]. 조립 시점에 던지면 오류 신호가 아님 |
 | `@Value` 필드 주입 | BM Service 41~42 | 미적용 [A] (1절 결정) |
 
@@ -142,7 +146,7 @@
 |---|---|---|
 | 접근 제한자: 칸 `private`, 주입 칸 `private final`, 보조 메서드 `private _set…`·`_check…`·`_valid…` | 위 파일들 | 적용 |
 | 상수 = 클래스 맨 위 `private static final` (enum은 생성자 뒤 `BY_CODE`) | ST `web/ApiResponse.java` 12~13, ST ErrorInfo 32 | 적용 |
-| import: 일반 패키지(com·jakarta·lombok·org·reactor) 한 묶음 → 빈 줄 → `java.*` → 빈 줄 → static. 같은 패키지 여러 개는 와일드카드 | RM `adapter/database/FimsTransactionDeclarationQueryReaderImpl.java` 3~23, ST ErrorInfo 3~11 | 적용 [R]. IntelliJ 기본값으로 보임 (INFERRED) |
+| import: 일반 패키지(com·jakarta·lombok·org·reactor) 한 묶음 → 빈 줄 → `java.*` → 빈 줄 → static. 같은 패키지 여러 개는 와일드카드 | RM `adapter/database/FimsTransactionDeclarationQueryReaderImpl.java` 3~23, ST ErrorInfo 3~11 | 묶음 순서만 적용 [R]. 게이트웨이는 와일드카드를 쓰지 않음. IntelliJ 기본값으로 보임 (INFERRED) |
 | 주석: 구역 주석 `/* ===== */`·칸 뒤 `//` 한글이 중심, Javadoc 드묾 (BM 0, RM 일부) | 검색 집계 | 클래스 주석은 인계 목적으로 둠 (한글, 날짜·버전 없음) |
 | 빈 값 검사 = starter `CommonUtil.isNullOrBlank` (5개 서비스에서 277번) | ST `utils/CommonUtil.java` 15 | 적용: 게이트웨이 `utils/CommonUtil` [R]. 쓰는 메서드만 둠 |
 | `var` 0건, stream은 RM 일부만 | 검색 집계 | `var` 쓰지 않음 [제안], stream 허용 |

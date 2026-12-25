@@ -87,6 +87,8 @@
   - JWT 라이브러리는 `domain.service`와 `infrastructure.config`에서만
   - DB용 `StoreImpl`은 엔티티의 `set…` 메서드와 `DomainException`을 쓰지 않음 (이름이 다른 메서드나 `save` 안에서 하는 것도 잡음. 코드를 고친 뒤에 더했고, 고치기 전 코드로도 실패를 확인함)
   - DB용 `StoreImpl`에는 포트(`ports.out`)에 있는 메서드만 둠. 이름과 관계없이 보조 메서드를 두지 않음 (`common`, `bond_market_making_order`, `risk_management`, `portfolio`, `bond_order`의 `StoreImpl` 메서드 60개가 모두 포트 메서드임. `bond_algorithm`과 `market_indicator_management`에는 보조 메서드가 있으나 참고 모듈이 아님). `saveAll`, `delete`는 기존 Store에도 있어 막지 않음
+  - application service는 Reader와 Store를 쓰지 않음. `common`, `bond_market_making_order`, `risk_management`, `portfolio`, `bond_order`의 application service 35개 중 34개가 같음 (예외 `EvaluationMidPriceService`)
+  - `domain.dto`와 `application.dto`는 엔티티(`domain.model`)를 담지 않음. 목록의 제네릭 인자로 담은 것도 잡음
 - reviewer 확인 항목: lombok 사용, 직접 getter, import 배치, 주석
 - 절차: 계획에 "따라 쓸 기존 클래스(파일:줄)"를 적고 developer가 그 파일을 열어 따름 (agent·Skill 문구는 사용자 확인 뒤 반영)
 
@@ -117,6 +119,7 @@
 | C8-2 | 게이트웨이 컴파일 결과와 starter jar(`tradegene-starter-1.0.0-plain.jar`) 클래스 모양 비교 (`javap -p`, 상수 이름·패키지 제외) | `ErrorInfo`·`ApiResponse`·`ErrorDto` 같음, `DomainException`은 정한 차이만 | 확인 (`ErrorInfo`·`ApiResponse`·`ErrorDto` 칸·생성자·메서드 같음. `DomainException`은 starter의 빈 생성자·`(Throwable)` 생성자가 없고 `extraMessage` 칸·getter가 더 있음, 로컬 12/16) → ADR-019로 `DomainException`도 starter와 같게 고침 (`domainExceptionMustHaveStarterShape` 통과, 로컬 12/16) |
 | C-10 | 2차 규칙을 고치기 전 코드에 적용 | 앞의 4개 실패 | 확인됨(실행) (`Api`의 상속 1건, `ApiStore.save`의 인자 1건, `ApiStoreImpl`의 메서드 3건, `Code`의 생성자. WSL 12/25) |
 | C-10 | 코드를 고친 뒤 | 위반 0 | 확인됨(실행) (`ArchitectureTest`, WSL 12/25). 새 규칙마다 위반 고정 클래스로 `was violated`도 확인 (`ArchitectureRuleSelfTest`) |
+| C-10 | Reader와 Store 규칙, DTO 규칙을 고치기 전 코드에 적용 | 2개 모두 실패 | 확인됨(실행) (`RouteService` 7건, `RouteBuildDomainServiceInput` 3건. WSL 12/25). 코드를 고친 뒤 위반 0 |
 
 ## 7. 다시 검토할 조건
 

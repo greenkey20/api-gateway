@@ -43,7 +43,7 @@
   - `user_id` ← common `userId` / auth `sub`
   - `employee_number` ← common `sub` / auth 사용자 조회 결과
 - `entity_id`·`portfolio_id`는 바꾸지 않고 그대로 전달 (작업 대상 값)
-- 추적 ID `trace_id`도 같은 방식으로 항상 덮어씀 (노션 결정 기록 12/11)
+- `trace_id`도 같은 방식으로 항상 덮어씀 (노션 결정 기록 12/11)
 - API 권한은 업무 데이터 소유 확인을 대신하지 않음
 
 ## 5. 결과 (Consequences)

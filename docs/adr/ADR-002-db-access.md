@@ -94,7 +94,7 @@
     | 선택지 | 판단 |
     |---|---|
     | 저장 메서드의 인자로 받음: `save(entity, employeeNumber)` | 처음 구현한 방식. 기존 서비스의 `save(entity)`와 모양이 다르고, 값을 채우는 코드가 `StoreImpl`마다 되풀이됨 |
-    | Spring Data의 Auditing 기능: `@CreatedBy` 등과 `ReactiveAuditorAware` (추천, 선택) | 기존 서비스와 같이 `BaseEntity`를 상속하고 `save(entity)`만 부름. 추적 ID도 같은 방식(Reactor Context)으로 넘기고 있음 |
+    | Spring Data의 Auditing 기능: `@CreatedBy` 등과 `ReactiveAuditorAware` (추천, 선택) | 기존 서비스와 같이 `BaseEntity`를 상속하고 `save(entity)`만 부름. `trace_id`도 같은 방식(Reactor Context)으로 넘기고 있음 |
     | 저장 직전 처리를 직접 만듦: `BeforeConvertCallback` | 라이브러리가 이미 하는 일을 다시 만드는 것. Auditing 기능이 안 될 때의 대안으로만 둠 |
 
     - `ReactiveAuditorAware`가 빈 `Mono`를 돌려주면 오류 없이 그 칸이 빠진 채 저장됨 → 로그인 아이디가 없으면 빈 값이 아니라 오류를 돌려줌 (`AuditConfig`)
@@ -123,7 +123,7 @@
 | U7 | 로컬 테스트 DB | Testcontainers로 개발 DB와 같은 버전의 PostgreSQL을 띄움. Docker가 WSL에만 있어 DB 테스트는 WSL에서 돌리고, Docker가 없는 환경에서는 건너뜀 | WSL에서 PostgreSQL 18.3 기동과 DDL 초안 2회 실행을 확인함 (2026-12-25) |
 | U11 | 표 매핑 클래스의 위치 | `domain/model`에 둠 (`domain/model/Api`) | 기존 서비스가 엔티티를 두는 곳과 같음. 어댑터에 행 클래스를 따로 두면 같은 칸의 클래스 2개와 변환 코드가 생김 |
 | U2 세부 | `DB_URL`의 파라미터, 인코딩, 로그 | `?` 뒤 파라미터는 모두 거부(허용 목록 없음), `%` 문자도 거부. 드라이버 오류의 호스트와 포트는 서버 로그에만 허용하고 응답에는 넣지 않음. 비밀번호는 어디에도 남기지 않음. `DB_PASSWORD`를 환경 변수 약속(`CLAUDE.md` 4절 11번)에 넣음 | 배포 차트 12개의 값이 모두 `jdbc:postgresql://<호스트>:5432/<DB>` 모양이라 걸리는 값이 없음. 접속 장애 때 어느 서버인지 로그로 알 수 있어야 함 |
-| BlockHound 예외 | 리눅스에서 난수를 읽을 때 검출되는 것 | 테스트에서 `sun.security.provider.NativePRNG$RandomIO`의 `readFully` 1개만 검출에서 뺌 (`support/SecureRandomBlockHoundIntegration`). `SecureRandom.nextBytes`나 파일 읽기 전체는 허용하지 않고, 운영 코드와 난수 생성 방식은 바꾸지 않음. 예외가 더 필요하면 먼저 사용자에게 물음 | 난수원 `/dev/urandom`은 기다리지 않고 값을 주는데 파일 읽기라서 검출됨. 추적 ID를 만들 때와 드라이버가 로그인할 때 읽음. 테스트의 난수 방식을 JVM 옵션으로 바꾸는 안은 테스트와 서버의 방식이 달라져 택하지 않음 |
+| BlockHound 예외 | 리눅스에서 난수를 읽을 때 검출되는 것 | 테스트에서 `sun.security.provider.NativePRNG$RandomIO`의 `readFully` 1개만 검출에서 뺌 (`support/SecureRandomBlockHoundIntegration`). `SecureRandom.nextBytes`나 파일 읽기 전체는 허용하지 않고, 운영 코드와 난수 생성 방식은 바꾸지 않음. 예외가 더 필요하면 먼저 사용자에게 물음 | 난수원 `/dev/urandom`은 기다리지 않고 값을 주는데 파일 읽기라서 검출됨. `trace_id`를 만들 때와 드라이버가 로그인할 때 읽음. 테스트의 난수 방식을 JVM 옵션으로 바꾸는 안은 테스트와 서버의 방식이 달라져 택하지 않음 |
 | U9 일부 | 풀 크기와 제한 시간 | 최대 연결 5개, 연결 얻기 3초, 접속 3초, SQL 한 문장 5초. 연결 얻기는 DB가 끊은 연결을 새 연결로 바꾸려고 2번까지 시도하고, 두 번을 합쳐 3초를 넘지 않음 | 개발 DB를 다른 서비스와 함께 써서 연결을 적게 둠. 풀의 기본 동작은 제한 시간을 시도마다 따로 재어 설정의 2배가 걸림 (12/25 WSL 실행: 2초 설정에서 4.0초). 재시도를 끄면 DB가 연결을 끊은 뒤 첫 호출이 실패함 (같은 실행) |
 | U6 | 원래 문구는 남아 있지 않음 | — | 미결 표에서 처리 기록 없이 빠짐. 원래 내용을 찾지 못해 결정으로 적지 않음 (모름) |
 | U2 | `DB_URL`(JDBC 형식) 처리 (2026-12-15 사용자 결정) | ① 엄격 해석. 기존 `DB_URL` 하나를 그대로 받아 `jdbc:postgresql://<호스트>:<포트>/<DB>`에서 호스트·포트·DB 이름만 꺼내 R2DBC 연결 옵션을 직접 만듦 (문자열 치환 아님). 접두어 불일치·호스트·포트·DB 누락·다중 호스트·허용 목록 밖 파라미터·URL 안 사용자 정보·env 누락 → 기동 실패. 비밀번호는 `DB_PASSWORD`, 사용자는 `DB_USER`. URL·호스트·비밀번호를 로그에 남기지 않음 | 같은 원천의 같은 뜻 값을 형식만 바꾸는 것이라 대체값 금지 위반이 아니라고 해석 (빠진 요소를 기본값으로 채우지 않음). 기존 모듈 112곳이 `spring.datasource.url=${DB_URL}` (확인됨(소스)), 기본 프로필 URL은 모두 포트 포함 → 포트 필수 거부와 충돌 없음 (dev·prod 실제 값은 모름). 인프라 요청 없음, 4절 #11 env 약속 유지. 테스트 후보 DBURL-001~012 |
