@@ -90,7 +90,7 @@ public class JwtConfig {
                 .build());
     }
 
-    // 게이트웨이 토큰 서명 키 (발급·확인 공용).
+    /** 게이트웨이 토큰 서명 키 (발급·확인 공용). */
     @Bean
     public Key gatewayJwtKey(Environment environment) {
         return _hmacKey(GATEWAY_SECRET_PROPERTY, _required(environment, GATEWAY_SECRET_PROPERTY),
@@ -104,7 +104,7 @@ public class JwtConfig {
                 .build());
     }
 
-    // 웹 세션 쿠키 해독기 (여러 스레드가 같이 써도 됨). 암호 방식(dir·A256GCM)과 내용은 AuthenticationDomainService가 확인함.
+    /** 웹 세션 쿠키 해독기 (여러 스레드가 같이 써도 됨). 암호 방식(dir·A256GCM)과 내용은 AuthenticationDomainService가 확인함. */
     @Bean
     public JWEDecrypter webSessionDecrypter(Environment environment) {
         byte[] key = _webSessionKey(_required(environment, WEB_SESSION_SECRET_PROPERTY));
@@ -117,7 +117,7 @@ public class JwtConfig {
         }
     }
 
-    // HKDF-SHA256 (RFC 5869), salt는 빈 값
+    /** HKDF-SHA256 (RFC 5869), salt는 빈 값 */
     private byte[] _webSessionKey(String secret) {
         HKDFBytesGenerator generator = new HKDFBytesGenerator(new SHA256Digest());
         generator.init(new HKDFParameters(secret.getBytes(StandardCharsets.UTF_8), new byte[0],
@@ -127,7 +127,7 @@ public class JwtConfig {
         return key;
     }
 
-    // 첫 쿠키를 풀 때 암호 제공자와 JSON 변환기가 준비되며 이벤트 루프를 붙잡을 수 있음 → 기동할 때 빈 내용을 한 번 암호화하고 풀어 봄
+    /** 첫 쿠키를 풀 때 암호 제공자와 JSON 변환기가 준비되며 이벤트 루프를 붙잡을 수 있음 → 기동할 때 빈 내용을 한 번 암호화하고 풀어 봄 */
     private void _prepare(JWEDecrypter decrypter, byte[] key) throws JOSEException, ParseException {
         JWEObject empty = new JWEObject(new JWEHeader(JWEAlgorithm.DIR, EncryptionMethod.A256GCM), new Payload(Map.of()));
         empty.encrypt(new DirectEncrypter(key));
@@ -138,8 +138,10 @@ public class JwtConfig {
         }
     }
 
-    // 첫 토큰을 읽을 때 jjwt의 JSON 변환기가 한 번 준비되고, 그동안 다른 이벤트 루프 스레드는 잠금을 기다림
-    // → 기동할 때 내용이 빈 토큰을 읽혀 미리 준비함 (alg가 없어 항상 거절됨)
+    /**
+     * 첫 토큰을 읽을 때 jjwt의 JSON 변환기가 한 번 준비되고, 그동안 다른 이벤트 루프 스레드는 잠금을 기다림
+     * → 기동할 때 내용이 빈 토큰을 읽혀 미리 준비함 (alg가 없어 항상 거절됨)
+     */
     private JwtParser _prepare(JwtParser parser) {
         try {
             parser.parseClaimsJws(EMPTY_TOKEN);
@@ -149,7 +151,7 @@ public class JwtConfig {
         throw new IllegalStateException("빈 토큰을 통과시키는 JwtParser");
     }
 
-    // 알고리즘 고정·zip 거절·시각 오차 0은 세 발급처 공통
+    /** 알고리즘 고정·zip 거절·시각 오차 0은 세 발급처 공통 */
     private JwtParserBuilder _parserBuilder(SignatureAlgorithm algorithm, Key key) {
         return Jwts.parserBuilder()
                 .setSigningKeyResolver(new FixedAlgorithmKeyResolver(algorithm, key))
@@ -162,8 +164,10 @@ public class JwtConfig {
                 .setAllowedClockSkewSeconds(0);
     }
 
-    // 대체값 없이 거절 (CLAUDE.md 2절): 값이 없으면 기동 실패. 값은 다듬지 않고 그대로 돌려줌.
-    // 값 안의 ${이름}을 풀지 못한 예외의 문구에는 키 값이 들어 있어 원인으로 붙이지 않음
+    /**
+     * 대체값 없이 거절 (CLAUDE.md 2절): 값이 없으면 기동 실패. 값은 다듬지 않고 그대로 돌려줌.
+     * 값 안의 ${이름}을 풀지 못한 예외의 문구에는 키 값이 들어 있어 원인으로 붙이지 않음
+     */
     private String _required(Environment environment, String property) {
         String value;
         try {

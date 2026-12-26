@@ -121,8 +121,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return _setVerifyUseCaseInput(tokens.get(0).getValue(), hasCommon ? Code.TOKEN_SOURCE_COMMON : Code.TOKEN_SOURCE_AUTH);
     }
 
-    // 브라우저는 다른 웹 페이지가 시킨 요청에도 쿠키를 붙임 → 세션 쿠키로 온 변경 요청과 웹소켓은 어느 화면에서 왔는지(Origin) 알 수 있어야 함.
-    // 허용하지 않은 Origin은 앞의 CorsWebFilter가 이미 거절했으므로 여기서는 없는 경우만 봄 (ADR-038)
+    /**
+     * 브라우저는 다른 웹 페이지가 시킨 요청에도 쿠키를 붙임 → 세션 쿠키로 온 변경 요청과 웹소켓은 어느 화면에서 왔는지(Origin) 알 수 있어야 함.
+     * 허용하지 않은 Origin은 앞의 CorsWebFilter가 이미 거절했으므로 여기서는 없는 경우만 봄 (ADR-038)
+     */
     private void _validOrigin(ServerHttpRequest request) {
         boolean readOnly = HttpMethod.GET.equals(request.getMethod()) || HttpMethod.HEAD.equals(request.getMethod());
         // WebsocketRoutingFilter가 웹소켓으로 넘기는 조건과 같음
@@ -145,9 +147,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return input;
     }
 
-    // 로그인 아이디가 없는 신원(검증을 통과한 auth 토큰)은 하위로 보내지 않음 (employee_number를 비우거나 대체값으로 채우지 않음).
-    // 사용자 ID가 없으면 user_id 헤더에 글자 null이 들어가 하위 서비스가 0으로 읽으므로 함께 거절함.
-    // P3-3에서 이 자리를 로그인 아이디 조회(common-query detail-all)로 로그인 아이디를 채우는 단계로 바꿈
+    /**
+     * 로그인 아이디가 없는 신원(검증을 통과한 auth 토큰)은 하위로 보내지 않음 (employee_number를 비우거나 대체값으로 채우지 않음).
+     * 사용자 ID가 없으면 user_id 헤더에 글자 null이 들어가 하위 서비스가 0으로 읽으므로 함께 거절함.
+     * P3-3에서 이 자리를 로그인 아이디 조회(common-query detail-all)로 로그인 아이디를 채우는 단계로 바꿈
+     */
     private void _validIdentity(AuthenticationVerifyUseCaseOutput output) {
         if (output.getEmployeeNumber() == null) {
             throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_EMPLOYEE_NUMBER_MISSING);
@@ -157,7 +161,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         }
     }
 
-    // 응답은 사유와 관계없이 같고, 사유 코드는 접근 로그에만 남음
+    /** 응답은 사유와 관계없이 같고, 사유 코드는 접근 로그에만 남음 */
     private DomainException _authenticationFailed(String failureCode) {
         DomainException exception = new DomainException(ErrorInfo.ERROR_1001);
         exception.initCause(new FailureReasonException(failureCode));
@@ -183,9 +187,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return exchange.mutate().request(request).build();
     }
 
-    // 하위로 보낼 Cookie 헤더 값: 토큰을 고를 때 쓴 것과 같은 파싱 결과(request.getCookies())에서 test_token·jwt_token·웹 세션 쿠키를 빼고
-    // 나머지를 "name=value; …" 한 줄로 다시 만듦. 원문을 따로 나누지 않음 → 파서와 제거 기준이 어긋나 토큰이 하위로 새지 않음.
-    // 파서가 버린 잘못된 조각은 하위로 보내지 않음. 이름이 다른 쿠키 사이 순서는 유지하지 않음 (같은 이름끼리 순서는 유지). 남는 쿠키가 없으면 null
+    /**
+     * 하위로 보낼 Cookie 헤더 값: 토큰을 고를 때 쓴 것과 같은 파싱 결과(request.getCookies())에서 test_token·jwt_token·웹 세션 쿠키를 빼고
+     * 나머지를 "name=value; …" 한 줄로 다시 만듦. 원문을 따로 나누지 않음 → 파서와 제거 기준이 어긋나 토큰이 하위로 새지 않음.
+     * 파서가 버린 잘못된 조각은 하위로 보내지 않음. 이름이 다른 쿠키 사이 순서는 유지하지 않음 (같은 이름끼리 순서는 유지). 남는 쿠키가 없으면 null
+     */
     private String _setForwardCookie(MultiValueMap<String, HttpCookie> cookies) {
         List<String> kept = new ArrayList<>();
         cookies.forEach((name, values) -> {

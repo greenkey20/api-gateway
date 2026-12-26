@@ -421,7 +421,7 @@
 
 - 사실: 구역 주석 `/* ===== */`·칸 뒤 `//` 한글 중심, Javadoc 드묾. import = 일반 패키지 → `java.*` → static, 와일드카드 사용. Java 공백 4칸
 - 근거: code-conventions.md 3.10 (VERIFIED-SRC, IntelliJ 기본값이라는 판단은 INFERRED)
-- 적용: 적용 (소스 검사와 reviewer). 5개 이상이면 와일드카드. Javadoc은 인계 목적의 클래스 설명에만 씀 (ADR-018)
+- 적용: 적용 (소스 검사와 reviewer). 5개 이상이면 와일드카드. Javadoc은 인계 목적의 클래스와 메서드 설명에만 쓰고, 필드와 메서드 안의 설명은 `//`로 씀 (ADR-018)
 
 ## PAT-044 테스트 작성
 

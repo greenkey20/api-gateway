@@ -19,6 +19,16 @@ public final class SourceRules {
             "\\s*(@[\\w.]+\\s*(\\((?:[^()]|\\([^()]*\\))*\\))?\\s*)*((public|protected|private|static|final|abstract)\\s+)*"
                     + "(class|interface|enum|@interface)\\s");
 
+    // 애너테이션, 제한자, 제네릭, 반환 형, 이름, 여는 괄호 순서.
+    // 제한자가 없는 생성자(enum 등)는 enum 값과 구분하려고 "이름(형 이름, …) {" 모양까지 봄
+    private static final Pattern METHOD_DECLARATION = Pattern.compile(
+            "\\s*(@[\\w.]++\\s*(\\((?:[^()]|\\([^()]*\\))*\\))?\\s*)*"
+                    + "((public|protected|private|static|final|abstract|default|synchronized|@[\\w.]++)\\s+)*(<[^(){};=]+>\\s*)?"
+                    + "((?!(?:return|throw|new|else|assert|yield)\\b)[\\w.]+(<[^(){};=]*>)?(\\[])*\\s+\\w+\\s*\\("
+                    + "|[A-Z]\\w*\\s*\\((\\s*|[^()\"]*[\\w>\\].]\\s+\\w+\\s*)\\)\\s*(throws\\s[\\w.,\\s]+)?\\{)");
+
+    private static final Pattern BLANK_LINE = Pattern.compile("\\r?\\n[ \\t]*\\r?\\n");
+
     private static final Pattern INSTANCEOF_VARIABLE =
             Pattern.compile("\\binstanceof\\s+(final\\s+)?[\\w.]+(<[^>]*>)?(\\[])*\\s+[A-Za-z_]");
 
@@ -46,13 +56,30 @@ public final class SourceRules {
         return Pattern.compile("(?<![\\w$.])(?<!\\bnew\\s{1,100})" + className + "\\s*\\(").matcher(code(source)).find();
     }
 
-    /** 클래스, 인터페이스, enum 선언이 아닌 곳(메서드, 필드)에 Javadoc이 있는지. */
-    static boolean hasMemberJavadoc(String source) {
+    /** 클래스, 인터페이스, enum, 메서드 선언이 아닌 곳(필드)에 Javadoc이 있는지. */
+    static boolean hasFieldJavadoc(String source) {
         Matcher matcher = LITERAL_OR_COMMENT.matcher(source);
         while (matcher.find()) {
-            if (matcher.group(1) == null && matcher.group().startsWith("/**")
-                    && !TYPE_DECLARATION.matcher(code(source.substring(matcher.end()))).lookingAt()) {
-                return true;
+            if (matcher.group(1) == null && matcher.group().startsWith("/**")) {
+                String next = code(source.substring(matcher.end()));
+                if (!TYPE_DECLARATION.matcher(next).lookingAt() && !METHOD_DECLARATION.matcher(next).lookingAt()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 메서드 선언 바로 위의 설명을 // 주석으로 적었는지. 코드 뒤에 붙은 주석과 빈 줄로 떨어진 주석은 보지 않음. */
+    static boolean hasMethodLineComment(String source) {
+        Matcher matcher = LITERAL_OR_COMMENT.matcher(source);
+        while (matcher.find()) {
+            if (matcher.group(1) == null && matcher.group().startsWith("//")
+                    && source.substring(source.lastIndexOf('\n', matcher.start()) + 1, matcher.start()).isBlank()) {
+                String next = source.substring(matcher.end());
+                if (!BLANK_LINE.matcher(next).lookingAt() && METHOD_DECLARATION.matcher(code(next)).lookingAt()) {
+                    return true;
+                }
             }
         }
         return false;

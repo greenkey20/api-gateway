@@ -29,12 +29,12 @@ public class WebSessionCookieResolver {
     // 이름 뒤에 점이 이어지면 번호가 틀려도 세션 쿠키로 봄 → 거절하고, 하위로 보내지 않음
     private static final Pattern NAME_FAMILY = Pattern.compile("(?:__Secure-)?next-auth\\.session-token(?:\\..*)?");
 
-    // 하위로 보내지 않을 쿠키인지.
+    /** 하위로 보내지 않을 쿠키인지. */
     public boolean isSessionCookie(String name) {
         return NAME_FAMILY.matcher(name).matches();
     }
 
-    // 세션 쿠키가 없으면 null, 규칙과 다르면 인증 실패(1001).
+    /** 세션 쿠키가 없으면 null, 규칙과 다르면 인증 실패(1001). */
     public String resolve(MultiValueMap<String, HttpCookie> cookies) {
         String baseName = null;
         String whole = null;

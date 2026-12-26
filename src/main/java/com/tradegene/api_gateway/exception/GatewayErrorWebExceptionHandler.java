@@ -113,7 +113,7 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
         return _exception(exchange, ex);
     }
 
-    // 하위 서비스에 연결하지 못했거나 응답 시간이 지난 예외의 오류 코드. 아니면 null.
+    /** 하위 서비스에 연결하지 못했거나 응답 시간이 지난 예외의 오류 코드. 아니면 null. */
     private ErrorInfo _downstreamError(Throwable ex) {
         if (ex instanceof ConnectException || ex instanceof NoRouteToHostException || ex instanceof UnknownHostException) {
             return ErrorInfo.ERROR_1005;
@@ -134,7 +134,7 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
         return _writeError(exchange, status, errorMessage);
     }
 
-    // 처리하지 않은 예외 = 9999. starter RestErrorHandler.exception과 같게 extraMessage = 예외 문구 (없으면 null).
+    /** 처리하지 않은 예외 = 9999. starter RestErrorHandler.exception과 같게 extraMessage = 예외 문구 (없으면 null). */
     private Mono<Void> _exception(ServerWebExchange exchange, Throwable ex) {
         ErrorInfo errorInfo = ErrorInfo.ERROR_9999;
 

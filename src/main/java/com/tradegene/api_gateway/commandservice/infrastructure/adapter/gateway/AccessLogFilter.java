@@ -80,8 +80,10 @@ public class AccessLogFilter implements WebFilter, Ordered {
         return ORDER;
     }
 
-    // 요청 본문을 읽다가 난 오류인지 표시함. 강제 종료(RST)는 채널이 닫힌 것으로 바뀌기 전에 본문 오류가 먼저 와 연결 상태로는 알 수 없음.
-    // 본문 내용은 보지 않음
+    /**
+     * 요청 본문을 읽다가 난 오류인지 표시함. 강제 종료(RST)는 채널이 닫힌 것으로 바뀌기 전에 본문 오류가 먼저 와 연결 상태로는 알 수 없음.
+     * 본문 내용은 보지 않음
+     */
     private ServerWebExchange _withBodyFailureMark(RequestLog requestLog) {
         ServerHttpRequest request = new ServerHttpRequestDecorator(requestLog.getExchange().getRequest()) {
             @Override
@@ -135,7 +137,7 @@ public class AccessLogFilter implements WebFilter, Ordered {
                 () -> Mono.fromRunnable(() -> _write(requestLog, END_COMPLETE)));
     }
 
-    // 응답을 보내던 중의 오류는 전역 예외 처리기가 응답으로 바꾸지 못함 → 오류 코드를 여기서 적음
+    /** 응답을 보내던 중의 오류는 전역 예외 처리기가 응답으로 바꾸지 못함 → 오류 코드를 여기서 적음 */
     private void _writeAborted(RequestLog requestLog, Throwable ex) {
         if (ex instanceof DomainException) {
             Map<String, Object> attributes = requestLog.getExchange().getAttributes();
@@ -150,7 +152,7 @@ public class AccessLogFilter implements WebFilter, Ordered {
         _write(requestLog, clientGone ? END_CANCEL : END_ABORTED);
     }
 
-    // 응답이 끝나면 reactor-netty가 응답 객체의 채널을 늘 닫힌 것으로 보이는 가짜로 바꿈 → 요청을 받을 때 실제 채널을 잡아 둠
+    /** 응답이 끝나면 reactor-netty가 응답 객체의 채널을 늘 닫힌 것으로 보이는 가짜로 바꿈 → 요청을 받을 때 실제 채널을 잡아 둠 */
     private Channel _clientChannel(ServerHttpResponse response) {
         try {
             Object nativeResponse = ServerHttpResponseDecorator.getNativeResponse(response);
@@ -161,8 +163,10 @@ public class AccessLogFilter implements WebFilter, Ordered {
         }
     }
 
-    // 하위 응답을 전달하던 중 클라이언트와의 연결이 닫혔는지. 전달 응답은 필터가 끝난 뒤에 마무리되므로 이 시점에 닫혀 있으면 상대가 끊은 것임.
-    // 게이트웨이가 직접 만든 응답(로그인·지표)은 필터가 끝나기 전에 마무리되어 Connection: close면 정상이어도 닫혀 있을 수 있음 → 보지 않음
+    /**
+     * 하위 응답을 전달하던 중 클라이언트와의 연결이 닫혔는지. 전달 응답은 필터가 끝난 뒤에 마무리되므로 이 시점에 닫혀 있으면 상대가 끊은 것임.
+     * 게이트웨이가 직접 만든 응답(로그인·지표)은 필터가 끝나기 전에 마무리되어 Connection: close면 정상이어도 닫혀 있을 수 있음 → 보지 않음
+     */
     private boolean _isClientGone(RequestLog requestLog) {
         return requestLog.getExchange().getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR) != null
                 && _isClientDisconnected(requestLog);
@@ -172,8 +176,10 @@ public class AccessLogFilter implements WebFilter, Ordered {
         return requestLog.getChannel() != null && !requestLog.getChannel().isActive();
     }
 
-    // 웹소켓으로 바뀐 연결인지 (오류 없이 끝난 요청에서만 봄). 조건은 WebsocketRoutingFilter가 웹소켓으로 넘기는 조건과 같음.
-    // 응답 객체의 상태는 웹소켓이어도 200이라 구분에 쓰지 못함
+    /**
+     * 웹소켓으로 바뀐 연결인지 (오류 없이 끝난 요청에서만 봄). 조건은 WebsocketRoutingFilter가 웹소켓으로 넘기는 조건과 같음.
+     * 응답 객체의 상태는 웹소켓이어도 200이라 구분에 쓰지 못함
+     */
     private boolean _isWebSocketOpened(RequestLog requestLog) {
         ServerWebExchange exchange = requestLog.getExchange();
         return requestLog.getChannel() != null && exchange.getResponse().isCommitted()
@@ -213,7 +219,7 @@ public class AccessLogFilter implements WebFilter, Ordered {
         }
     }
 
-    // 태그는 값의 종류가 정해진 것만 씀. 경로·사용자 ID·trace_id를 넣으면 지표가 끝없이 늘고 개인 정보가 남음
+    /** 태그는 값의 종류가 정해진 것만 씀. 경로·사용자 ID·trace_id를 넣으면 지표가 끝없이 늘고 개인 정보가 남음 */
     private void _record(String routeId, String statusCode, String errorCode, String end, long elapsedNanos) {
         Timer.builder(REQUESTS_METRIC)
                 .description("요청을 받은 때부터 응답을 다 보낼 때까지의 시간")
@@ -225,7 +231,7 @@ public class AccessLogFilter implements WebFilter, Ordered {
                 .record(elapsedNanos, TimeUnit.NANOSECONDS);
     }
 
-    // 응답을 확정하기 전에 클라이언트가 끊었으면 보낸 상태가 없음 → null
+    /** 응답을 확정하기 전에 클라이언트가 끊었으면 보낸 상태가 없음 → null */
     private HttpStatusCode _status(ServerHttpResponse response, String end) {
         return END_CANCEL.equals(end) && !response.isCommitted() ? null : response.getStatusCode();
     }

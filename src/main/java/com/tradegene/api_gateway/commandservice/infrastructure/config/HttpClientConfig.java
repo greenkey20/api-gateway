@@ -25,7 +25,7 @@ public class HttpClientConfig {
     @Value("${gateway.common.connect-timeout}")
     private Duration commonConnectTimeout;
 
-    // reactor-netty의 자동 재전송을 끔: 기본값은 연결이 끊기면 POST도 한 번 다시 보낼 수 있음 (ADR-032).
+    /** reactor-netty의 자동 재전송을 끔: 기본값은 연결이 끊기면 POST도 한 번 다시 보낼 수 있음 (ADR-032). */
     @Bean
     public HttpClientCustomizer disableRetryHttpClientCustomizer() {
         return httpClient -> httpClient.disableRetry(true);

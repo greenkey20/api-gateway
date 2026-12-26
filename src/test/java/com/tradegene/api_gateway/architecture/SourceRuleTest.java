@@ -96,22 +96,63 @@ class SourceRuleTest {
         assertThat(SourceRules.declaresConstructor(source, "Code")).isFalse();
     }
 
-    /* ===== 메서드 주석 ===== */
+    /* ===== 메서드와 필드의 설명 ===== */
 
     @Test
-    @DisplayName("메서드와 필드의 설명은 // 주석으로 적음. Javadoc은 클래스 설명에만 씀")
-    void hasMemberJavadoc_소스() throws IOException {
-        assertNone((path, source) -> true, (path, source) -> SourceRules.hasMemberJavadoc(source));
+    @DisplayName("메서드 위의 설명은 Javadoc으로 적음 (private 메서드도 같음)")
+    void hasMethodLineComment_소스() throws IOException {
+        assertNone((path, source) -> true, (path, source) -> SourceRules.hasMethodLineComment(source));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "class A {\n    // 설명\n    void a() { }\n}",
+            "class A {\n    // 설명 1\n    // 설명 2\n    private static <T> Map<String, List<T>> _a(T b) { }\n}",
+            "class A {\n    // 설명\n    @Bean(name = \"a\")\n    public Object a() { return null; }\n}",
+            "class A {\n    @Bean\n    // 설명\n    public Object a() { return null; }\n}",
+            "class A {\n    // 설명\n    private byte[] _a() { return null; }\n}",
+            "class A {\n    // 설명\n    public A(String b) { }\n}",
+            "enum A {\n    B(\"1\");\n    // 설명\n    A(String b) { }\n}",
+            "class A {\n    // 설명\n    public @Nullable String a() { return null; }\n}",
+            "interface A {\n    // 설명\n    Mono<Void> a();\n}"})
+    void hasMethodLineComment_찾음(String source) {
+        assertThat(SourceRules.hasMethodLineComment(source)).isTrue();
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
             "class A {\n    /** 설명. */\n    void a() { }\n}",
-            "class A {\n    /** 설명. */\n    @Bean\n    Object a() { return null; }\n}",
+            "class A {\n    // 설명\n    private final Object a = b();\n}",
+            "class A {\n    int a; // 설명\n    void b() { }\n}",
+            "class A {\n    // 구역 설명\n\n    void a() { }\n}",
+            "enum A {\n    // 설명\n    B(\"1\");\n}",
+            "enum A {\n    // 설명\n    @Deprecated\n    B(\"1\");\n}",
+            "enum A {\n    // 설명\n    B(\"1\", C) { };\n}",
+            "void a() {\n    // 설명\n    b(c);\n}",
+            "void a() {\n    // 설명\n    return b(c);\n}",
+            "void a() {\n    // 설명\n    throw new B(c);\n}",
+            "void a() {\n    // 설명\n    if (b) { }\n}",
+            "void a() {\n    // 설명\n    String b = c(d);\n}"})
+    void hasMethodLineComment_통과(String source) {
+        assertThat(SourceRules.hasMethodLineComment(source)).isFalse();
+    }
+
+    @Test
+    @DisplayName("필드의 설명은 // 주석으로 적음. Javadoc은 클래스와 메서드의 설명에만 씀")
+    void hasFieldJavadoc_소스() throws IOException {
+        assertNone((path, source) -> true, (path, source) -> SourceRules.hasFieldJavadoc(source));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
             "class A {\n    /** 설명. */\n    int a;\n}",
-            "class A {\n    /** 설명. */\n    // class 이야기\n    int a;\n}"})
-    void hasMemberJavadoc_찾음(String source) {
-        assertThat(SourceRules.hasMemberJavadoc(source)).isTrue();
+            "class A {\n    /** 설명. */\n    // class 이야기\n    int a;\n}",
+            "class A {\n    /** 설명. */\n    @Value(\"${a}\")\n    private String a;\n}",
+            "class A {\n    /** 설명. */\n    private final Map<String, Object> a = b();\n}",
+            "enum A {\n    /** 설명. */\n    B(\"1\");\n}",
+            "enum A {\n    /** 설명. */\n    @Deprecated\n    B(\"1\");\n}"})
+    void hasFieldJavadoc_찾음(String source) {
+        assertThat(SourceRules.hasFieldJavadoc(source)).isTrue();
     }
 
     @ParameterizedTest(name = "{0}")
@@ -119,9 +160,12 @@ class SourceRuleTest {
             "/** 설명. */\npublic class A { }",
             "/** 설명. */\n@Order(-2)\n@Bean(name = \"a\")\npublic final class A { }",
             "class A {\n    /** 설명. */\n    private static final class B { }\n}",
-            "class A {\n    // 설명\n    void a() { }\n    String path = \"/app/**\";\n    /* 구역 */\n}"})
-    void hasMemberJavadoc_통과(String source) {
-        assertThat(SourceRules.hasMemberJavadoc(source)).isFalse();
+            "class A {\n    /** 설명. */\n    @Bean(name = \"a\")\n    public Object a() { return null; }\n}",
+            "interface A {\n    /** 설명. */\n    Mono<Void> a();\n}",
+            "enum A {\n    B(\"1\");\n    /** 설명. */\n    A(String b, HttpStatus c) { }\n}",
+            "class A {\n    // 설명\n    int a;\n    String path = \"/app/**\";\n    /* 구역 */\n}"})
+    void hasFieldJavadoc_통과(String source) {
+        assertThat(SourceRules.hasFieldJavadoc(source)).isFalse();
     }
 
     /* ===== instanceof ===== */

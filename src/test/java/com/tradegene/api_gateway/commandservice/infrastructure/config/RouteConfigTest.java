@@ -45,7 +45,7 @@ class RouteConfigTest {
         });
     }
 
-    // withPropertyValues는 값 끝의 공백을 떼므로 설정 원천에 직접 넣음
+    /** withPropertyValues는 값 끝의 공백을 떼므로 설정 원천에 직접 넣음 */
     @Test
     @DisplayName("끝에 공백이 있는 값도 고쳐 읽지 않고 기동 실패")
     void 끝에_공백() {

@@ -56,7 +56,7 @@ public class RouteReaderImpl implements RouteReader {
         return row;
     }
 
-    // 설정 파일에 적는 한 줄 모양(이름=값,값). 값에 이름을 붙여 쓴 것은 이름={이름=값}으로 적어 한 줄 모양과 다르게 봄
+    /** 설정 파일에 적는 한 줄 모양(이름=값,값). 값에 이름을 붙여 쓴 것은 이름={이름=값}으로 적어 한 줄 모양과 다르게 봄 */
     private String _text(String name, Map<String, String> args) {
         if (args.isEmpty()) {
             return name;

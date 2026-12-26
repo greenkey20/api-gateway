@@ -41,7 +41,7 @@ public class ReservedPathFilter implements GlobalFilter, Ordered {
         return Ordered.HIGHEST_PRECEDENCE;
     }
 
-    // 비어 있지 않은 첫 조각이 예약어이거나, 점 조각·구분자(/·\)가 든 조각이 하나라도 있으면 true
+    /** 비어 있지 않은 첫 조각이 예약어이거나, 점 조각·구분자(/·\)가 든 조각이 하나라도 있으면 true */
     private boolean _isReserved(PathContainer path) {
         String firstSegment = null;
         for (PathContainer.Element element : path.elements()) {

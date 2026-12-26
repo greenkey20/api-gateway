@@ -60,8 +60,10 @@ public class UserController {
         return input;
     }
 
-    // 실제 접속 주소만 씀 (X-Forwarded-For는 보지 않음, server.forward-headers-strategy=none).
-    // IPv6이거나 주소를 모르면 null (common 이력의 IP 칸이 15자). 이름 풀이를 하는 메서드는 부르지 않음
+    /**
+     * 실제 접속 주소만 씀 (X-Forwarded-For는 보지 않음, server.forward-headers-strategy=none).
+     * IPv6이거나 주소를 모르면 null (common 이력의 IP 칸이 15자). 이름 풀이를 하는 메서드는 부르지 않음
+     */
     private String _remoteIpv4(InetSocketAddress remoteAddress) {
         if (remoteAddress != null && remoteAddress.getAddress() instanceof Inet4Address) {
             return remoteAddress.getAddress().getHostAddress();

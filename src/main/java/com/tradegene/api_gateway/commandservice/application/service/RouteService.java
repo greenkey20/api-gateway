@@ -67,7 +67,7 @@ public class RouteService implements RouteUseCase {
         log.info("라우트 적재 완료 count={}", output.getGrid().size());
     }
 
-    // DB 장애와 잘못된 행은 되풀이될 수 있어 한 줄만 남기고, 예상하지 못한 오류만 스택을 남김
+    /** DB 장애와 잘못된 행은 되풀이될 수 있어 한 줄만 남기고, 예상하지 못한 오류만 스택을 남김 */
     private void _logFailure(Throwable ex) {
         String message = Code.ROUTE_SOURCE_COMPARE.equals(routeSource) ? "라우트 비교 실패, 설정 파일의 라우트로 처리 중" : "라우트 적재 실패, 이전 목록 유지";
         if (ex instanceof DomainException) {

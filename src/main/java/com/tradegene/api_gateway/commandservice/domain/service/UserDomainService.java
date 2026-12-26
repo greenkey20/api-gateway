@@ -63,7 +63,7 @@ public class UserDomainService {
         }
     }
 
-    // common이 로그인을 받아 준 뒤의 토큰 오류는 사용자의 인증 실패(1001)가 아니라 common 쪽 문제 → 1005
+    /** common이 로그인을 받아 준 뒤의 토큰 오류는 사용자의 인증 실패(1001)가 아니라 common 쪽 문제 → 1005 */
     private AuthenticationVerifyDomainServiceOutput _verifyCommonToken(CommonLoginResponse response) {
         AuthenticationVerifyDomainServiceInput verifyInput = new AuthenticationVerifyDomainServiceInput();
         verifyInput.setToken(response.getToken());

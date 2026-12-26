@@ -25,7 +25,7 @@ import reactor.core.publisher.Mono;
 /** 검증을 통과한 신원에 빠진 값이 있으면 하위 서비스로 넘기지 않음 (스프링 컨텍스트 없음). */
 class JwtAuthenticationFilterTest {
 
-    /** 하위로 넘긴 요청의 헤더. 넘기지 않았으면 null. */
+    // 하위로 넘긴 요청의 헤더. 넘기지 않았으면 null.
     private final AtomicReference<HttpHeaders> forwarded = new AtomicReference<>();
 
     private void filter(Long userId, String employeeNumber) {

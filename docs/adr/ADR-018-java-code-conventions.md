@@ -65,7 +65,7 @@
 | `instanceof` | 확인한 뒤 형 변환. 괄호 안에서 변수를 선언하지 않음 | 도메인과 application에 0, 0 |
 | 화살표 `switch` | 쓰지 않음 | 0, 1 |
 | import | 한 패키지에서 5개 이상이면 와일드카드 | 와일드카드 501개 / 하나씩 14개, 703 / 12 |
-| 메서드 설명 | `//` 주석. Javadoc은 클래스 설명에만 | Javadoc 드묾 |
+| 필드와 메서드 안의 설명 | `//` 주석. Javadoc은 클래스와 메서드 설명에만 (4-3절) | Javadoc 드묾 |
 
 - 서비스 빈 = application service `@Service`, domain service `@Component` (팀 규칙, 사용자 설명)
 - 오류 enum과 예외 = starter와 같은 이름 `ErrorInfo`, `DomainException`의 게이트웨이 전용 클래스 (starter 의존 없음). 위치와 모양은 ADR-019
@@ -78,6 +78,7 @@
 | `@ToString.Exclude` | 비밀번호와 토큰이 로그에 찍히지 않게 함 |
 | `@Slf4j(topic = …)` | 로그 수준이 ERROR여도 접근 로그와 라우트 적재 결과가 남게 함 |
 | 클래스 설명 주석 (Javadoc) | 인계받는 사람이 읽음 |
+| 메서드 위의 설명을 `/** */`(Javadoc)로 적음 (private 메서드도 같음) | Java의 표준 형식이고, 새로 만든 모듈이라 인계받는 사람이 IDE에서 메서드 설명을 바로 볼 수 있어야 함 |
 | 비밀 5개(서명 키 4개, DB 비밀번호)를 `Environment`로 읽음 | 값이 잘못됐을 때 오류 문구에 비밀이 나오지 않게 함. `JwtConfig`와 `DatabaseConfig`에서만 씀 |
 | `FailureReasonException` | 거절 사유를 응답에 내보내지 않고 접근 로그에만 남김 |
 | `RouteDomainService`가 잘못된 행을 모아 한 번에 알림 | 고칠 행을 한 번에 봄 |
@@ -104,7 +105,7 @@
   - 주입: `@Value`는 필드에만 붙임, 그 밖의 필드 주입 금지, 서비스와 어댑터의 필드는 `@Value` 말고는 final, `Environment`는 비밀을 읽는 설정 클래스 2개에서만, `@Qualifier` 금지
   - Store: `save`는 엔티티 하나만 받음, DB용 `StoreImpl`에는 포트에 있는 메서드만 두고 엔티티의 `set…`를 부르지 않음, 모든 `StoreImpl`은 `DomainException`을 쓰지 않음
   - 그 밖: `ApplicationRunner`와 `CommandLineRunner` 금지, `BeanUtils`는 `MapperUtil`에서만, 표준 출력과 `java.util.logging` 금지
-- 컴파일하면 남지 않아 소스를 읽어 확인하는 것 8가지 (`SourceRules`, `SourceRuleTest`): 직접 쓴 생성자, 메서드 위 Javadoc, `instanceof` 변수 선언, 화살표 `switch`, 와일드카드 import, 구역 주석, 이름이 같은 칸을 하나씩 옮기는 것, 쓰지 않기로 한 말
+- 컴파일하면 남지 않아 소스를 읽어 확인하는 것 8가지 (`SourceRules`, `SourceRuleTest`): 직접 쓴 생성자, 메서드 설명은 Javadoc이고 필드 설명은 `//`인지, `instanceof` 변수 선언, 화살표 `switch`, 와일드카드 import, 구역 주석, 이름이 같은 칸을 하나씩 옮기는 것, 쓰지 않기로 한 말
 - reviewer가 확인하는 것: `@Data`와 `@Getter` 사용, import 묶음 순서, 주석 내용
 - 절차: 계획에 "따라 쓸 기존 클래스(파일:줄)"를 적고 developer가 그 파일을 열어 따름
 

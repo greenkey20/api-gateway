@@ -88,7 +88,7 @@ class AccessLogTest {
     @TestConfiguration
     static class DefectRoute {
 
-        // 본문을 읽다 끊긴 뒤 게이트웨이 코드에서 결함이 난 상황
+        /** 본문을 읽다 끊긴 뒤 게이트웨이 코드에서 결함이 난 상황 */
         @Bean
         RouterFunction<ServerResponse> defectRoute() {
             return RouterFunctions.route(RequestPredicates.POST("/test-defect"), request -> request.bodyToMono(String.class)

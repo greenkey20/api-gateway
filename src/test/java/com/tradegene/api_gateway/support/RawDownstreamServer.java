@@ -31,19 +31,19 @@ public final class RawDownstreamServer {
         void handle(Socket socket) throws IOException, InterruptedException;
     }
 
-    /** 200·JSON 응답을 보내고 연결을 유지함. */
+    // 200·JSON 응답을 보내고 연결을 유지함.
     public static final Script RESPOND_OK = socket -> respond(socket, "{\"status\":\"success\",\"content\":{}}");
 
-    /** 응답 없이 정상 종료 (FIN). */
+    // 응답 없이 정상 종료 (FIN).
     public static final Script CLOSE = Socket::close;
 
-    /** 응답 없이 강제 종료 (RST): SO_LINGER 0으로 닫으면 FIN 대신 RST가 나감. */
+    // 응답 없이 강제 종료 (RST): SO_LINGER 0으로 닫으면 FIN 대신 RST가 나감.
     public static final Script RESET = socket -> {
         socket.setSoLinger(true, 0);
         socket.close();
     };
 
-    /** 응답하지 않고 연결만 유지함. */
+    // 응답하지 않고 연결만 유지함.
     public static final Script SILENT = socket -> {
     };
 

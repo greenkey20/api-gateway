@@ -128,7 +128,7 @@ public class CommonClientImpl implements CommonClient {
         return loginResponse;
     }
 
-    // Set-Cookie 원문에서 test_token 값만 모음. ClientResponse.cookies()는 이름·경로가 같은 쿠키를 하나로 합쳐 중복을 알 수 없음
+    /** Set-Cookie 원문에서 test_token 값만 모음. ClientResponse.cookies()는 이름·경로가 같은 쿠키를 하나로 합쳐 중복을 알 수 없음 */
     private List<String> _commonTokens(List<String> setCookieHeaders) {
         String prefix = COMMON_TOKEN_COOKIE + "=";
         return setCookieHeaders.stream()

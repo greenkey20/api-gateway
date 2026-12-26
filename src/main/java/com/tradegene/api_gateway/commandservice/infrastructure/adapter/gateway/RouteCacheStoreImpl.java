@@ -50,8 +50,10 @@ public class RouteCacheStoreImpl implements RouteCacheStore, RouteDefinitionLoca
         refreshResult.set(event);
     }
 
-    // 게이트웨이(CachingRouteLocator)는 새 라우트를 모두 만든 뒤 한 번에 바꾸고, 실패하면 이전 라우트를 그대로 둠.
-    // 이벤트는 이 스레드에서 처리되므로 publishEvent가 끝나면 결과가 나와 있음
+    /**
+     * 게이트웨이(CachingRouteLocator)는 새 라우트를 모두 만든 뒤 한 번에 바꾸고, 실패하면 이전 라우트를 그대로 둠.
+     * 이벤트는 이 스레드에서 처리되므로 publishEvent가 끝나면 결과가 나와 있음
+     */
     @Override
     public synchronized void replace(List<RouteLoadDomainServiceOutput.Row> routes) {
         List<RouteDefinition> previous = definitions.getAndSet(_toDefinitions(routes));

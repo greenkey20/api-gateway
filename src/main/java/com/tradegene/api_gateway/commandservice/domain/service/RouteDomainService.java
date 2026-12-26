@@ -72,9 +72,11 @@ public class RouteDomainService {
     @Value("${gateway.route.load-timeout}")
     private Duration loadTimeout;
 
-    // 메모리 목록을 바꾸거나(database) 설정 파일의 라우트와 비교하고(compare), DB에서 만든 라우트를 돌려줌.
-    // - 실패하면 오류 신호로 끝나고 메모리 목록은 이전 그대로임
-    // - RouteService만 부름: 겹쳐 부르는 것과 원천이 properties인 경우는 거기서 막음
+    /**
+     * 메모리 목록을 바꾸거나(database) 설정 파일의 라우트와 비교하고(compare), DB에서 만든 라우트를 돌려줌.
+     * - 실패하면 오류 신호로 끝나고 메모리 목록은 이전 그대로임
+     * - RouteService만 부름: 겹쳐 부르는 것과 원천이 properties인 경우는 거기서 막음
+     */
     public Mono<RouteLoadDomainServiceOutput> load() {
         /* =================================================================
          * 2. 선조회
@@ -109,7 +111,7 @@ public class RouteDomainService {
         return _setLoadDomainServiceOutput(routes);
     }
 
-    // 문구에는 행 번호만 적음: 틀린 칸의 값에는 줄바꿈 등 로그를 깨뜨리는 글자가 있을 수 있음
+    /** 문구에는 행 번호만 적음: 틀린 칸의 값에는 줄바꿈 등 로그를 깨뜨리는 글자가 있을 수 있음 */
     private void _validRows(List<Api> apis) {
         if (apis.isEmpty()) {
             throw new DomainException(ErrorInfo.ERROR_1008, "등록된 API가 없음");
@@ -147,7 +149,7 @@ public class RouteDomainService {
         }
     }
 
-    // 한 행만 보고 알 수 있는 잘못. 없으면 null
+    /** 한 행만 보고 알 수 있는 잘못. 없으면 null */
     private String _rowViolation(Api api) {
         if (!_matches(API_IDENTIFICATION, api.getApiIdentification())) {
             return "api_identification이 API와 숫자 7자리가 아님";
@@ -185,8 +187,10 @@ public class RouteDomainService {
         return Code.HTTP_METHOD_ALL.equals(api.getHttpMethod());
     }
 
-    // 게이트웨이는 순서대로 처음 맞는 라우트를 씀 → 구체적인 경로를 앞에 둠 (/scroll이 /{id}보다 먼저).
-    // 구체적인 정도가 같으면 경로 글자, 메서드 순 → DB가 돌려준 순서와 관계없이 늘 같은 라우트가 골라짐
+    /**
+     * 게이트웨이는 순서대로 처음 맞는 라우트를 씀 → 구체적인 경로를 앞에 둠 (/scroll이 /{id}보다 먼저).
+     * 구체적인 정도가 같으면 경로 글자, 메서드 순 → DB가 돌려준 순서와 관계없이 늘 같은 라우트가 골라짐
+     */
     private List<RouteLoadDomainServiceOutput.Row> _setRoutes(List<Api> apis) {
         Map<Api, PathPattern> patterns = new IdentityHashMap<>();
         apis.forEach(api -> patterns.put(api, PathPatternParser.defaultInstance.parse(api.getRequestPath())));
@@ -225,7 +229,7 @@ public class RouteDomainService {
         return _isServiceUnit(api) ? List.of(path) : List.of(path, "Method=" + api.getHttpMethod());
     }
 
-    // 설정 파일의 라우트와 다르면 다른 점을 모두 적어 거절함
+    /** 설정 파일의 라우트와 다르면 다른 점을 모두 적어 거절함 */
     private void _validSameAsProperties(List<RouteLoadDomainServiceOutput.Row> routes) {
         Map<String, RouteLoadDomainServiceOutput.Row> database = _byId(routes);
         Map<String, RouteLoadDomainServiceOutput.Row> properties = _byId(routeReader.findAll());
@@ -261,7 +265,7 @@ public class RouteDomainService {
         return byId;
     }
 
-    // 순서값은 보지 않음: 설정 파일에는 순서값이 없고, 서비스 단위 라우트는 경로가 서로 겹치지 않음
+    /** 순서값은 보지 않음: 설정 파일에는 순서값이 없고, 서비스 단위 라우트는 경로가 서로 겹치지 않음 */
     private String _differentFields(RouteLoadDomainServiceOutput.Row database, RouteLoadDomainServiceOutput.Row properties) {
         List<String> fields = new ArrayList<>();
         if (!Objects.equals(database.getPredicates(), properties.getPredicates())) {

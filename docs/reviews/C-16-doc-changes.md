@@ -59,7 +59,7 @@
 | `docs/adr/ADR-018-java-code-conventions.md` | `@Value` 필드 주입 금지 | `@Value` 필드로 받음 | 필드로 받는 파일 하나은행 12, kdb 7 / 생성자나 인자 0, 2 |
 | `docs/adr/ADR-018-java-code-conventions.md` | record는 다른 클래스 안의 작은 중첩 값 묶음만 허용 | record를 쓰지 않음 | 0개, 0개 |
 | `docs/adr/ADR-018-java-code-conventions.md` | `domain.code`는 상수만 (승인된 enum 3개 예외) | 예외 없음 | enum 0/27, 0/27 |
-| `docs/adr/ADR-018-java-code-conventions.md` | (없음) | 승인된 예외 7가지와 이유, `MapperUtil`의 대체값 금지 예외, 기존에 없는 기능 4가지 | 하나은행과 kdb 전체 비교, 사용자 결정 1B·2A |
+| `docs/adr/ADR-018-java-code-conventions.md` | (없음) | 승인된 예외 8가지와 이유, `MapperUtil`의 대체값 금지 예외, 기존에 없는 기능 4가지 | 하나은행과 kdb 전체 비교, 사용자 결정 1B·2A, 메서드 설명 주석의 예외 승인 |
 | `docs/adr/ADR-018-java-code-conventions.md` | application service 35개 중 34개가 같음 (예외 `EvaluationMidPriceService`) | 개수와 예외를 `code-conventions.md` 97행으로 옮김 | 예외로 든 클래스가 참고 기준에 맞지 않음 |
 | `docs/adr/ADR-018-java-code-conventions.md` | (없음) | `@Slf4j`는 로그를 쓰지 않아도 서비스에 붙임. 주입 필드 사이에 빈 줄을 두지 않음 | 도메인 99/135, 178/212. application 111/144, 132/176. 필드 132/135, 183/188 |
 | `docs/adr/ADR-018-java-code-conventions.md` | 도메인 99/135, 178/212. application 111/144, 132/176 | 도메인 103/140, 178/212. application 115/148, 132/176 | 같은 범위로 다시 셈 |
@@ -96,7 +96,7 @@
 | `docs/ai-context/code-conventions.md` | `{}` 적용, 이모지 미적용 | 적용 | 이모지가 있는 로그 하나은행 0개, kdb 2개라 기존 패턴이 아님 |
 | `docs/ai-context/code-conventions.md` | 보조 메서드 `private _set…`·`_check…`·`_valid…` · 위 파일들 · 적용 | private 메서드는 `_`로 시작 (`_set…`·`_check…`·`_valid…`) · 위 파일들. `_`로 시작하는 private 메서드 하나은행 3,518 / 아닌 것 102, 산업은행 5,006 / 76 · 적용 [A] | 3,518 / 102, 5,006 / 76 |
 | `docs/ai-context/code-conventions.md` | 묶음 순서만 적용 [R]. 게이트웨이는 와일드카드를 쓰지 않음. IntelliJ 기본값으로 보임 (INFERRED) | 적용: 한 패키지에서 5개 이상이면 와일드카드 [소스 검사], 묶음 순서 [R]. IntelliJ 기본값으로 보임 (INFERRED) | 와일드카드 하나은행 501 / 하나씩 14, kdb 703 / 12 |
-| `docs/ai-context/code-conventions.md` | 클래스 주석은 인계 목적으로 둠 (한글, 날짜·버전 없음) | 메서드와 필드의 설명은 `//`로 씀 [소스 검사]. 클래스 설명 주석만 인계 목적으로 Javadoc을 씀 (한글, 날짜·버전 없음, ADR-018 4-3절) | 커밋 7. 승인된 예외는 클래스 설명 주석뿐임 |
+| `docs/ai-context/code-conventions.md` | 클래스 주석은 인계 목적으로 둠 (한글, 날짜·버전 없음) | 메서드 위의 설명은 `/** */`로(private 메서드도 같음), 필드와 메서드 안의 설명은 `//`로 씀 [소스 검사]. 클래스와 메서드 설명의 Javadoc은 인계 목적의 승인된 예외임 (한글, 날짜·버전 없음, ADR-018 4-3절) | 클래스와 메서드의 설명 주석은 승인된 예외 (ADR-018 4-3절) |
 | `docs/ai-context/code-conventions.md` | (없음) | `instanceof` 변수 선언과 화살표 `switch`를 쓰지 않음. 기동할 때 하는 일은 `ApplicationReadyEvent` | 커밋 5, 7 |
 | `docs/ai-context/code-conventions.md` | 게이트웨이 · 한글 메서드 이름 + 한글 `@DisplayName`, `@SpringBootTest(RANDOM_PORT)` (1절 결정) | 게이트웨이 · 한글 메서드 이름 + 한글 `@DisplayName`, `@SpringBootTest(RANDOM_PORT)`. 기존에 공통 관례가 없어 게이트웨이가 정함 (1절 결정) | `@DisplayName`이 있는 테스트 하나은행 0, kdb 0 |
 | `docs/ai-context/code-conventions.md` | 4절에 규칙 목록 1차, 2차 | 목록은 ADR-018 4-5절에만 두고 링크 | 같은 내용을 두 문서에 두지 않음 |
@@ -117,7 +117,7 @@
 | `docs/ai-context/patterns.md` | 적용: 부분 적용. 반환 `Mono<…>`, `@QueryString`·`MapperUtil` 미적용 (PAT-045) | 적용: 부분 적용. 반환 `Mono<…>`. DTO 복사는 `MapperUtil` (PAT-045). `@QueryString`은 MVC 전용이라 P4-2에서 정함 | 사용자 결정 1B |
 | `docs/ai-context/patterns.md` | 적용: 부분 적용. 빈 애노테이션 = application `@Service`·domain `@Component` (12/16 사용자 결정), 트랜잭션 = `TransactionalOperator` (PAT-014), `@Value` 필드 주입 금지 | 적용: 적용. 빈 애노테이션 = application `@Service`·domain `@Component` (12/16 사용자 결정), 트랜잭션 = `@Transactional` (PAT-014), 설정 값 = `@Value` 필드 | 필드로 받는 파일 하나은행 12, kdb 7 / 생성자나 인자 0, 2. 두 저장소의 `BondMarketMakingOrderService` 41~42행 |
 | `docs/ai-context/patterns.md` | 적용: 부분 적용. 게이트웨이 해당 코드(예 `ERROR_1007`), reactive 연산자 안에서 던짐 [제안] | 적용: 적용. `ERROR_0002`, 400 (ADR-014). reactive 연산자 안에서 던짐 | 하나은행 67/140, kdb 84/215 |
-| `docs/ai-context/patterns.md` | 적용: 적용 (reviewer). 클래스 주석은 인계 목적으로 둠 | 적용: 적용 (소스 검사와 reviewer). 5개 이상이면 와일드카드. Javadoc은 인계 목적의 클래스 설명에만 씀 (ADR-018) | 와일드카드 하나은행 501 / 14, kdb 703 / 12 |
+| `docs/ai-context/patterns.md` | 적용: 적용 (reviewer). 클래스 주석은 인계 목적으로 둠 | 적용: 적용 (소스 검사와 reviewer). 5개 이상이면 와일드카드. Javadoc은 인계 목적의 클래스와 메서드 설명에만 쓰고, 필드와 메서드 안의 설명은 `//`로 씀 (ADR-018) | 와일드카드 하나은행 501 / 14, kdb 703 / 12 |
 | `docs/ai-context/patterns.md` | 적용: 미적용. 변환은 `_set…`에서 setter로, GET 질의 DTO 바인딩은 P4-2에서 정함 (open-questions Q25) / 이유: starter 미사용(ADR-004), 대체값 금지와 충돌 | 적용: 부분 적용. `MapperUtil.copyProperties`는 게이트웨이 `utils`에 같은 코드로 두고 씀. 복사 오류를 넘기는 것은 대체값 금지의 예외 (ADR-018 4-3절). GET 질의 DTO 바인딩은 P4-2에서 정함 (open-questions Q25) / 이유: `@QueryString`과 `WorkContextUtil`은 MVC와 스레드 기준이라 WebFlux에서 쓸 수 없음 | 사용자 결정 1B |
 | `docs/ai-context/redis.md` | TTL 근거: `bond_algorithm`의 업무 시계, `market_indicator_management`의 설정 | 산업은행 저장소 `KrxMarketExecutionCandleCacheStoreImpl` 23, 29행 | 앞의 두 근거는 참고 기준에 맞지 않음 |
 | `docs/ai-context/redis.md` | 기준 모듈 2개에는 읽기만 있음. 저장은 common, data_management, rule, market_indicator_management, bond_algorithm에서 찾음. | BM과 RM에는 읽기만 있음. 저장은 common, data_management, rule에서 찾음. | 뺀 두 모듈의 저장 코드는 참고 기준에 맞지 않음 |
@@ -160,7 +160,7 @@
 | `guide/api.md` | (없음) | `0002`, 400, 업무 규칙 위반 행 | 사용자 결정 3B (ADR-014) |
 | `guide/architecture.md` | 범용 오류는 starter 값 재사용(`0001`·`0003`·`9999`) | 범용 오류와 업무 규칙 위반은 starter 값 재사용(`0001`·`0002`·`0003`·`9999`) | ADR-014 |
 | `guide/architecture.md` | (이름 접미사·DTO에 record 금지·필드 주입 금지 등) | (이름 접미사, record 금지, 설정 값은 `@Value` 필드 등) | ADR-018 |
-| `guide/architecture.md` | 기존 MSA와 같음 | 기존 서비스와 같고, WebFlux 때문에 안 되는 것과 승인된 7가지만 다름 | ADR-018 |
+| `guide/architecture.md` | 기존 MSA와 같음 | 기존 서비스와 같고, WebFlux 때문에 안 되는 것과 승인된 8가지만 다름 | ADR-018 |
 | `guide/architecture.md` | record는 DTO·model에 쓰지 않음. 일부는 ArchUnit 테스트로 강제 | record와 코드값 enum은 쓰지 않고, DTO 복사는 `MapperUtil`로 함. 일부는 ArchUnit과 소스 검사 테스트로 강제 | ADR-018 |
 | `guide/authentication.md` | 자격 증명 출처 · `domain/code/TokenSourceCode` · / · 인증 실패 사유 · `domain/code/AuthenticationFailureCode` | 자격 증명 출처 · `domain/code/Code`의 `TOKEN_SOURCE_…` · / · 인증 실패 사유 · `domain/code/Code`의 `AUTHENTICATION_FAILURE_…` | 커밋 3 |
 | `README.md` | (DTO·model record 금지, 필드 주입 금지, 서비스·어댑터 필드 final, | (record 금지, 설정 값은 `@Value` 필드, 서비스·어댑터의 그 밖의 필드는 final, private 메서드는 `_`로 시작, | ADR-018 |

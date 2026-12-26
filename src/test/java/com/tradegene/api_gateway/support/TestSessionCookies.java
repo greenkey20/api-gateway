@@ -135,7 +135,7 @@ public final class TestSessionCookies {
         }
     }
 
-    // RFC 5869: PRK = HMAC(salt(0으로 채운 32바이트), 비밀 값), OKM = HMAC(PRK, info || 0x01)
+    /** RFC 5869: PRK = HMAC(salt(0으로 채운 32바이트), 비밀 값), OKM = HMAC(PRK, info || 0x01) */
     private static byte[] deriveKey(String secret) {
         byte[] prk = hmac(new byte[32], secret.getBytes(StandardCharsets.UTF_8));
         byte[] info = "NextAuth.js Generated Encryption Key".getBytes(StandardCharsets.UTF_8);

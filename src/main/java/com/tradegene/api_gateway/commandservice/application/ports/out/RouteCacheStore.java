@@ -10,9 +10,9 @@ import java.util.List;
  */
 public interface RouteCacheStore {
 
-    // 목록 전체를 한 번에 바꿈. 실패하면 예외를 던지고 이전 목록을 그대로 둠.
+    /** 목록 전체를 한 번에 바꿈. 실패하면 예외를 던지고 이전 목록을 그대로 둠. */
     void replace(List<RouteLoadDomainServiceOutput.Row> routes);
 
-    // 라우트를 쓸 수 있는지. DB 목록을 쓰는데 아직 한 번도 적재하지 못했으면 false.
+    /** 라우트를 쓸 수 있는지. DB 목록을 쓰는데 아직 한 번도 적재하지 못했으면 false. */
     boolean isLoaded();
 }

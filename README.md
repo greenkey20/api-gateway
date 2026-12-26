@@ -116,7 +116,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
 | `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (record 금지, 설정 값은 `@Value` 필드, 서비스·어댑터의 그 밖의 필드는 final, private 메서드는 `_`로 시작, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 클래스 위치 (예외는 `exception`에만, `exception`, `web`, `base`, `utils` → `commandservice` 금지), 기존 서비스와 같은 모양 (엔티티는 `BaseEntity` 상속, `save(entity)`, `StoreImpl`은 저장만, `Code`는 상수만 등) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
-| `SourceRuleTest` | 컴파일하면 남지 않는 작성 모양을 소스에서 확인 (직접 쓴 생성자, 메서드 위 Javadoc, `instanceof` 변수 선언, 화살표 `switch`, 와일드카드 import, 구역 주석, DTO 복사, 쓰지 않는 말). 쓰지 않는 말의 목록은 `.claude/hooks/blocked-terms.json`에서 읽음 |
+| `SourceRuleTest` | 컴파일하면 남지 않는 작성 모양을 소스에서 확인 (직접 쓴 생성자, 메서드 설명은 Javadoc이고 필드 설명은 `//`인지, `instanceof` 변수 선언, 화살표 `switch`, 와일드카드 import, 구역 주석, DTO 복사, 쓰지 않는 말). 쓰지 않는 말의 목록은 `.claude/hooks/blocked-terms.json`에서 읽음 |
 | `MapperUtilTest`, `DtoCopyTest` | DTO 복사의 동작, 복사하는 곳마다 모든 칸이 채워지는지 |
 | `JwtAuthenticationFilterTest` | 신원에 사용자 ID나 로그인 아이디가 없으면 `1001`로 거절하고 넘기지 않음 |
 | `RouteReaderImplTest`, `RouteLoadRunnerTest` | 설정 파일의 라우트 읽기, 기동한 뒤 첫 적재를 한 번만 시작하고 실패하면 다시 함 |

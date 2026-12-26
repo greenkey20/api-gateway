@@ -60,7 +60,7 @@ public class DatabaseConfig {
     @Value("${gateway.database.statement-timeout}")
     private Duration statementTimeout;
 
-    // dispose: 종료할 때 연결을 닫고 끝날 때까지 기다림.
+    /** dispose: 종료할 때 연결을 닫고 끝날 때까지 기다림. */
     @Bean(destroyMethod = "dispose")
     public ConnectionPool connectionPool(Environment environment) {
         _checkLimits();
@@ -99,7 +99,7 @@ public class DatabaseConfig {
                 .build());
     }
 
-    // ${DB_PASSWORD}를 풀지 못한 예외의 문구에는 비밀번호가 들어갈 수 있어 원인으로 붙이지 않음
+    /** ${DB_PASSWORD}를 풀지 못한 예외의 문구에는 비밀번호가 들어갈 수 있어 원인으로 붙이지 않음 */
     private String _password(Environment environment) {
         String password;
         try {
@@ -111,7 +111,7 @@ public class DatabaseConfig {
         return password;
     }
 
-    // 대체값 없이 거절 (CLAUDE.md 2절)
+    /** 대체값 없이 거절 (CLAUDE.md 2절) */
     private void _checkRequired(String property, String value) {
         if (CommonUtil.isNullOrBlank(value)) {
             throw new IllegalStateException(property + " 설정이 없거나 비어 있음");
@@ -123,7 +123,7 @@ public class DatabaseConfig {
                 + " 설정이 jdbc:postgresql://<호스트>:<포트>/<DB> 형식이 아님 (? 뒤 파라미터와 % 문자는 받지 않음)");
     }
 
-    // 0은 라이브러리나 DB에서 "제한 없음"이 될 수 있어 받지 않음
+    /** 0은 라이브러리나 DB에서 "제한 없음"이 될 수 있어 받지 않음 */
     private void _checkLimits() {
         if (maxSize < 1) {
             throw new IllegalStateException("gateway.database.pool.max-size 설정은 1 이상이어야 함");

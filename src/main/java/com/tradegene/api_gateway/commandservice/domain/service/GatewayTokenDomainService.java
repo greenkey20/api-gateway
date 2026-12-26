@@ -85,7 +85,7 @@ public class GatewayTokenDomainService {
         }
     }
 
-    // 원인 예외 문구에는 클레임이 들어갈 수 있어 넘기지 않음
+    /** 원인 예외 문구에는 클레임이 들어갈 수 있어 넘기지 않음 */
     private byte[] _toJson(Map<String, ?> values) {
         try {
             return JSON_WRITER.writeValueAsBytes(values);

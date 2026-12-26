@@ -144,8 +144,8 @@
 | Lombok | 애노테이션을 보고 컴파일 때 getter·생성자·logger 코드를 만들어 주는 라이브러리 | 기존 MSA와 같게 DTO `@Data`, 주입 `@RequiredArgsConstructor`, logger `@Slf4j` (PAT-030, ADR-018) | P1 | — | Project Lombok 문서 |
 | 애노테이션 처리기 (annotation processor) | 컴파일 중에 애노테이션을 읽어 코드를 만들거나 검사하는 javac 확장 | lombok이 이 방식으로 동작 → `build.gradle`에 `annotationProcessor` 선언 | P2 | — | Java `javax.annotation.processing` API 문서 |
 | 애노테이션 보존 정책 (Retention) | 애노테이션이 소스·클래스 파일·실행 시점 중 어디까지 남는지 (`SOURCE`·`CLASS`·`RUNTIME`) | lombok 애노테이션은 `SOURCE`라 ArchUnit이 못 봄 → reviewer가 확인 (ADR-018) | P2 | — | Java `java.lang.annotation.RetentionPolicy` 문서 |
-| Java record | 칸·생성자·접근자·`equals`를 한 줄로 선언하는 불변 데이터 클래스 (Java 16+) | DTO·model 패키지에서 금지, 다른 클래스 안의 작은 값 묶음만 허용 (ADR-018) | P2 | — | JEP 395 |
-| 생성자 주입 / 필드 주입 | 의존 객체를 생성자 인자로 받는 방식 / 필드에 `@Autowired`·`@Value`로 바로 넣는 방식 | 생성자 주입만 (`private final`), 필드 주입은 ArchUnit으로 금지 (ADR-018) | P1 | — | Spring Framework 문서 "Dependency Injection" |
+| Java record | 칸·생성자·접근자·`equals`를 한 줄로 선언하는 불변 데이터 클래스 (Java 16+) | 쓰지 않음 (ADR-018) | P2 | — | JEP 395 |
+| 생성자 주입 / 필드 주입 | 의존 객체를 생성자 인자로 받는 방식 / 필드에 `@Autowired`·`@Value`로 바로 넣는 방식 | 생성자 주입 (`private final`, `@RequiredArgsConstructor`). 설정 값만 `@Value` 필드로 받고, 그 밖의 필드 주입은 ArchUnit으로 금지 (ADR-018) | P1 | — | Spring Framework 문서 "Dependency Injection" |
 | ArchCondition | ArchUnit 기본 문법으로 못 쓰는 검사를 직접 정의하는 조건 객체 | `ErrorInfo` enum 모양·`@JsonNaming` 검사 (ADR-018) | P2 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
 | 목 서버 (Mock Server) | 테스트에서 실제 하위 서비스 대신 정해 둔 응답을 돌려주는 가짜 서버 | `support/MockDownstreamServer` (reactor-netty, `127.0.0.1`·임의 포트, ADR-025) | P1 | — | — |
 | Loopback 주소 | 자기 컴퓨터를 가리키는 주소 (`127.0.0.1`·`::1`·`localhost`) | 테스트 외부 연결 차단기는 IP 문자열 `127.0.0.1`·`::1`만 허용하고 그 밖 연결을 막음 (`localhost` 이름은 허용 안 함, ADR-025) | P2 | — | RFC 6890 |

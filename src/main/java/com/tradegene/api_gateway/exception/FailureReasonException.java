@@ -10,7 +10,7 @@ public class FailureReasonException extends RuntimeException {
         super(reasonCode, null, false, false);
     }
 
-    // ex의 원인에 담긴 사유 코드. 없으면 null.
+    /** ex의 원인에 담긴 사유 코드. 없으면 null. */
     public static String reasonOf(Throwable ex) {
         return ex.getCause() instanceof FailureReasonException ? ex.getCause().getMessage() : null;
     }

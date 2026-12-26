@@ -150,7 +150,7 @@
 | 접근 제한자: 칸 `private`, 주입 칸 `private final`, private 메서드는 `_`로 시작 (`_set…`·`_check…`·`_valid…`) | 위 파일들. `_`로 시작하는 private 메서드 하나은행 3,518 / 아닌 것 102, 산업은행 5,006 / 76 | 적용 [A] |
 | 상수 = 클래스 맨 위 `private static final` (enum은 생성자 뒤 `BY_CODE`) | ST `web/ApiResponse.java` 12~13, ST ErrorInfo 32 | 적용 |
 | import: 일반 패키지(com·jakarta·lombok·org·reactor) 한 묶음 → 빈 줄 → `java.*` → 빈 줄 → static. 같은 패키지 여러 개는 와일드카드 | RM `adapter/database/FimsTransactionDeclarationQueryReaderImpl.java` 3~23, ST ErrorInfo 3~11 | 적용: 한 패키지에서 5개 이상이면 와일드카드 [소스 검사], 묶음 순서 [R]. IntelliJ 기본값으로 보임 (INFERRED) |
-| 주석: 구역 주석 `/* ===== */`·칸 뒤 `//` 한글이 중심, Javadoc 드묾 (BM 0, RM 일부) | 검색 집계 | 메서드와 필드의 설명은 `//`로 씀 [소스 검사]. 클래스 설명 주석만 인계 목적으로 Javadoc을 씀 (한글, 날짜·버전 없음, ADR-018 4-3절) |
+| 주석: 구역 주석 `/* ===== */`·칸 뒤 `//` 한글이 중심, Javadoc 드묾 (BM 0, RM 일부) | 검색 집계 | 메서드 위의 설명은 `/** */`로(private 메서드도 같음), 필드와 메서드 안의 설명은 `//`로 씀 [소스 검사]. 클래스와 메서드 설명의 Javadoc은 인계 목적의 승인된 예외임 (한글, 날짜·버전 없음, ADR-018 4-3절) |
 | 주입 필드마다 빈 줄을 두지 않음 | 모든 필드 사이에 빈 줄을 둔 서비스 하나은행 3/192, 산업은행 5/254 | 적용 [R] |
 | 빈 값 검사 = starter `CommonUtil.isNullOrBlank` (5개 서비스에서 277번), ID는 `isNullOrZero` | ST `utils/CommonUtil.java` 15 | 적용: 게이트웨이 `utils/CommonUtil` [R]. 쓰는 메서드만 둠 |
 | `instanceof` 안에서 변수를 선언하지 않음, 화살표 `switch`를 쓰지 않음 | 도메인과 application에 `instanceof` 변수 선언 0, 0. 화살표 `switch` 하나은행 0, 산업은행 1 | 적용 [소스 검사]: 확인한 뒤 형 변환, 분기는 `if` |

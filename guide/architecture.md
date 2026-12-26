@@ -113,7 +113,7 @@
 | 공통 라이브러리 | starter 미사용, 약속(응답·오류·로그·CORS)은 직접 맞춤 |
 | 오류 코드 | 범용 오류와 업무 규칙 위반은 starter 값 재사용(`0001`·`0002`·`0003`·`9999`), 게이트웨이 고유 상황은 `1xxx` |
 | 프레임워크 4xx | 원래 HTTP 상태 + `1009` |
-| 코드 작성 모양 | 기존 서비스와 같고, WebFlux 때문에 안 되는 것과 승인된 7가지만 다름 (ADR-018). lombok(`@Data` DTO·`@RequiredArgsConstructor`·`@Slf4j`), 오류 enum·예외는 starter와 같은 이름·모양의 게이트웨이 전용 `ErrorInfo`·`DomainException`. record와 코드값 enum은 쓰지 않고, DTO 복사는 `MapperUtil`로 함. 일부는 ArchUnit과 소스 검사 테스트로 강제 |
+| 코드 작성 모양 | 기존 서비스와 같고, WebFlux 때문에 안 되는 것과 승인된 8가지만 다름 (ADR-018). lombok(`@Data` DTO·`@RequiredArgsConstructor`·`@Slf4j`), 오류 enum·예외는 starter와 같은 이름·모양의 게이트웨이 전용 `ErrorInfo`·`DomainException`. record와 코드값 enum은 쓰지 않고, DTO 복사는 `MapperUtil`로 함. 일부는 ArchUnit과 소스 검사 테스트로 강제 |
 | CORS | 전역 웹 필터 + 하위 CORS 헤더 중복 제거. 허용한 화면 주소만 받음 (ADR-016, ADR-038) |
 | 접근 로그 | DB 대신 표준 출력 → Loki. 요청 1건 = 1줄, 서버 로그 레벨과 상관없이 항상 출력 |
 | 요청 기록·오류 처리 위치 | 요청 기록 = 접근 로그 필터 1개, 오류 응답·오류 로그 = 전역 예외 처리기 1곳 (하위로 넘기는 요청·관리 API·외부 연동 공통). 기존 MSA의 컨트롤러 AOP·`@RestControllerAdvice`는 두지 않음 (게이트웨이 요청은 컨트롤러를 거치지 않음) |
