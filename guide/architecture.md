@@ -5,8 +5,8 @@
 - 게이트웨이는 Spring Cloud Gateway Server WebFlux 독립 애플리케이션입니다 (Netty, 공통 라이브러리 starter 미사용).
 - 화면·외부 호출과 기존 MSA 사이에 서서 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리합니다. 기존 MSA 소스는 바꾸지 않습니다.
 - 하위 서비스는 쿠버네티스 서비스 이름으로 `http://<서비스>:8000`을 HTTP로 부릅니다. 받은 경로를 바꾸는 규칙은 [api.md](api.md) "하위 서비스 호출"에 있습니다.
-- 패키지는 기존 command 모듈 표준을 따릅니다 (`com.tradegene.api_gateway.commandservice` 아래 `application`·`domain`·`infrastructure`). 의존 방향과 클래스 작성 모양 일부(이름 접미사·DTO에 record 금지·필드 주입 금지 등)는 ArchUnit 테스트로 강제합니다.
-- `commandservice` 밖의 `exception`, `web`, `base`(`BaseEntity`), `utils`(`CommonUtil`) 패키지는 새 계층이 아니라 공통 라이브러리 `tradegene-starter`의 같은 이름 패키지에 해당합니다. 게이트웨이는 starter를 쓰지 않아 직접 둡니다 (ADR-019).
+- 패키지는 기존 command 모듈 표준을 따릅니다 (`com.tradegene.api_gateway.commandservice` 아래 `application`·`domain`·`infrastructure`). 의존 방향과 클래스 작성 모양 일부(이름 접미사, record 금지, 설정 값은 `@Value` 필드 등)는 ArchUnit 테스트로 강제합니다.
+- `commandservice` 밖의 `exception`, `web`, `base`(`BaseEntity`), `utils`(`CommonUtil`, `MapperUtil`) 패키지는 새 계층이 아니라 공통 라이브러리 `tradegene-starter`의 같은 이름 패키지에 해당합니다. 게이트웨이는 starter를 쓰지 않아 직접 둡니다 (ADR-019).
 - 상수를 두는 곳은 두 군데입니다.
   - 업무 코드값과 판정 사유: `domain/code` (기존 모듈의 `Code.java`와 같은 자리)
   - 요청을 처리하며 필터끼리 주고받는 값의 이름과 `trace_id` 헤더 이름: `web/RequestAttributes` (기존 모듈에 없는 클래스). WebFlux는 처리 도중 스레드가 바뀔 수 있어 값을 요청 객체에 붙여 넘깁니다. `exception`의 전역 예외 처리기도 이 이름을 쓰는데, `exception`은 `commandservice`를 참조하지 않으므로 `domain/code`에 두지 않습니다.
@@ -111,9 +111,9 @@
 |---|---|
 | 실행 방식 | Spring Cloud Gateway Server WebFlux (하위 대기 중 스레드를 붙잡지 않음) |
 | 공통 라이브러리 | starter 미사용, 약속(응답·오류·로그·CORS)은 직접 맞춤 |
-| 오류 코드 | 범용 오류는 starter 값 재사용(`0001`·`0003`·`9999`), 게이트웨이 고유 상황은 `1xxx` |
+| 오류 코드 | 범용 오류와 업무 규칙 위반은 starter 값 재사용(`0001`·`0002`·`0003`·`9999`), 게이트웨이 고유 상황은 `1xxx` |
 | 프레임워크 4xx | 원래 HTTP 상태 + `1009` |
-| 코드 작성 모양 | 기존 MSA와 같음: lombok(`@Data` DTO·`@RequiredArgsConstructor`·`@Slf4j`), 오류 enum·예외는 starter와 같은 이름·모양의 게이트웨이 전용 `ErrorInfo`·`DomainException`. record는 DTO·model에 쓰지 않음. 일부는 ArchUnit 테스트로 강제 |
+| 코드 작성 모양 | 기존 서비스와 같고, WebFlux 때문에 안 되는 것과 승인된 7가지만 다름 (ADR-018). lombok(`@Data` DTO·`@RequiredArgsConstructor`·`@Slf4j`), 오류 enum·예외는 starter와 같은 이름·모양의 게이트웨이 전용 `ErrorInfo`·`DomainException`. record와 코드값 enum은 쓰지 않고, DTO 복사는 `MapperUtil`로 함. 일부는 ArchUnit과 소스 검사 테스트로 강제 |
 | CORS | 전역 웹 필터 + 하위 CORS 헤더 중복 제거. 허용한 화면 주소만 받음 (ADR-016, ADR-038) |
 | 접근 로그 | DB 대신 표준 출력 → Loki. 요청 1건 = 1줄, 서버 로그 레벨과 상관없이 항상 출력 |
 | 요청 기록·오류 처리 위치 | 요청 기록 = 접근 로그 필터 1개, 오류 응답·오류 로그 = 전역 예외 처리기 1곳 (하위로 넘기는 요청·관리 API·외부 연동 공통). 기존 MSA의 컨트롤러 AOP·`@RestControllerAdvice`는 두지 않음 (게이트웨이 요청은 컨트롤러를 거치지 않음) |

@@ -54,13 +54,13 @@
 ## 5. 관련 코드 (Code Reference)
 
 - 클래스 (`commandservice` 아래)
-  - `infrastructure/adapter/gateway/JwtAuthenticationFilter`: 자격 증명·출처 고르기(`_resolveCredential`), 사번 없는 신원 거절(`_validIdentity`, P3-3 전 임시), 헤더 교체(`_setForwardExchange`·`_removeCredentialCookies`)
+  - `infrastructure/adapter/gateway/JwtAuthenticationFilter`: 자격 증명·출처 고르기(`_resolveCredential`), 사용자 ID나 로그인 아이디가 없는 신원 거절(`_validIdentity`), 헤더 교체(`_setForwardExchange`·`_setForwardCookie`)
   - `infrastructure/config/JwtConfig`: `commonJwtParser`(HS512)·`authJwtParser`(HS256·`requireIssuer`)·`gatewayJwtParser`(HS384·`requireIssuer`), 서명 키 `gatewayJwtKey`. 공통 = 키 길이 검사 `_hmacKey`, 알고리즘 고정 `FixedAlgorithmKeyResolver`, `zip` 거절, 시각 오차 0 (`_parserBuilder`)
-  - `domain/service/AuthenticationDomainService`: 출처별 분기, Bearer 헤더 `alg` 읽기(`_readHeaderAlgorithm`), `_parseClaims`(라이브러리 예외 → 1001), common·auth·게이트웨이 클레임 검사. `JwtParser` 빈 3개는 명시 생성자 + `@Qualifier`
+  - `domain/service/AuthenticationDomainService`: 출처별 분기, Bearer 헤더 `alg` 읽기(`_readHeaderAlgorithm`), `_parseClaims`(라이브러리 예외 → 1001), common·auth·게이트웨이 클레임 검사. `JwtParser` 빈 3개는 필드 이름과 같은 빈으로 주입됨 (`@RequiredArgsConstructor`)
   - `domain/service/GatewayTokenDomainService`: 게이트웨이 토큰 서명. jjwt 0.11.5는 서명할 때마다 jar 파일을 읽어 이벤트 루프를 막음 → JSON 변환기를 직접 넘김 (`serializeToJsonWith`)
   - 검증 쪽 JSON 변환기는 첫 사용 때 잠금을 잡고 준비됨 → 첫 요청이 겹치면 이벤트 루프가 기다림. 기동할 때 미리 준비함 (`JwtConfig._prepare`, `AuthenticationDomainService.HEADER_READER`)
   - 웹 세션 쿠키(JWE): `JwtConfig.webSessionDecrypter`(키 만들기), `WebSessionCookieResolver`(조각 잇기), `AuthenticationDomainService`의 `SESSION` 갈래(해독, 만료, 신원)
-  - `domain/code/TokenSourceCode`: 출처 COMMON·AUTH·GATEWAY·SESSION·BEARER
+  - `domain/code/Code`의 `TOKEN_SOURCE_…`: 출처 COMMON·AUTH·GATEWAY·SESSION·BEARER. 모르는 값은 마지막에 1001로 거절함
 - 설정: `jwt.common.secret`·`jwt.auth.secret`·`jwt.auth.issuer`·`jwt.gateway.secret` (`application-<프로필>.properties`에 값, `guide/configuration.md` 2-3절)
 - 테스트
   - `CommonJwtAuthenticationTest`: AUTH-001·003·004·005·008·009·019, 자격 증명 순서, 클레임 누락

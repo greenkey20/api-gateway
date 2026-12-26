@@ -18,7 +18,7 @@
 | 로그인 아이디 (`employeeNumber`, `employee_number`) | 사용자가 로그인 화면에 넣는 아이디. `users.user_defined_field` 값. 고객사에 따라 사번, 행번이라고 부름 | 신원 헤더 `employee_number`와 등록자, 수정자에 들어가는 값. 사용자 ID(`userId`, `users.id`, 숫자)와 다름 | P0 | `docs/learning/r2dbc.md` | 기존 common 소스 (확인됨(소스)) |
 | 클레임 (Claim) | JWT 본문의 이름-값 항목 (`sub`·`exp`·`iss` 등) | common `sub`(로그인 아이디)·`userId`로 신원 헤더를 채움, `exp` 필수·`iss` 있으면 거절 (P3-1) | P0 | `docs/learning/jwt.md` | RFC 7519 4절 |
 | Bearer 토큰 | 가진 사람이 곧 권한자로 취급되는 토큰. `Authorization: Bearer <토큰>`으로 보냄 | 쿠키보다 먼저 봄, 형식이 틀리면 쿠키로 내려가지 않고 거절 (ADR-011) | P0 | `docs/learning/jwt.md` | RFC 6750 |
-| HMAC (HS256·HS512) | 같은 비밀 키로 서명하고 검증하는 방식. 숫자는 해시 길이(비트), HS512 키는 64바이트 이상 | common = HS512, auth = HS256. 키가 64바이트 미만이면 기동 실패 (ADR-023) | P0 | `docs/learning/jwt.md` | RFC 7518 3.2 |
+| HMAC (HS256·HS512) | 같은 비밀 키로 서명하고 검증하는 방식. 숫자는 해시 길이(비트), HS512 키는 64바이트 이상 | common = HS512, auth = HS256. 키가 64바이트 미만이면 기동 실패 (ADR-029) | P0 | `docs/learning/jwt.md` | RFC 7518 3.2 |
 | 알고리즘 고정 (alg pinning) | 토큰 헤더의 `alg`를 믿지 않고 서버가 허용할 알고리즘 하나만 정하는 것. 안 하면 `alg none`·다른 알고리즘으로 바꾼 토큰을 받아 주는 알고리즘 혼동(alg confusion)이 생길 수 있음 | common은 HS512만, auth는 HS256만 허용 → 같은 키로 다른 알고리즘 서명한 토큰을 서로 거절 (ADR-027, P3-2) | P0 | `docs/learning/jwt.md` | RFC 8725 3.1 |
 | `JwtParser` | JJWT 라이브러리의 토큰 읽기 객체. 문자열 해석(파싱)·서명 확인·만료 확인을 설정대로 한 번에 함 | 발급처마다 빈 1개 (`commonJwtParser`·`authJwtParser`, `JwtConfig`). 기존 문서의 "검증기(`JwtParser`)"와 같은 것 | P1 | `docs/learning/jwt.md` | JJWT `JwtParser` API 문서 |
 | 발급처 판별 (issuer routing) | 토큰을 어느 발급처 규칙으로 확인할지 고르는 단계 | 쿠키는 이름으로, Bearer는 서명 확인 전 헤더 `alg`로 경로만 고름. 고른 `JwtParser`가 알고리즘·`iss`를 다시 강제 (ADR-030) | P1 | `docs/learning/jwt.md` | RFC 7515 4.1.1 |
@@ -29,7 +29,6 @@
 | Sanitize | 외부에서 들어온 신뢰할 수 없는 값을 지우고 검증한 값으로 다시 채우는 것 | 신원 헤더 2개와 `trace_id`를 항상 덮어씀 | P0 | — | 토스 SLASH23 사례 |
 | Fail closed | 확인할 수 없으면 허용하지 않고 거절하는 원칙 | 토큰 검증·사용자 조회 실패·시간 초과 → 거절, 대체값 없음. 관리 API 인가(ADR-010)·쿠키 둘 공존(ADR-011)도 이 원칙 | P0 | — | — |
 | Fail open | 확인할 수 없으면 허용하는 원칙 (fail closed의 반대) | 신원 확인이 아닌 보호 장치에만: 사용량 제한 Redis 장애 시 통과 (ADR-013, 1/8까지) | P1 | — | — |
-| 409 Conflict | 요청이 대상 자원의 현재 상태와 충돌해 처리할 수 없음을 뜻하는 HTTP 상태 코드 | 관리 API 중복 등록 거절 = 409·`1007` (ADR-014). 기존 MSA에는 선례가 없음 | P2 | — | RFC 9110 15.5.10 |
 | CSRF (Cross-Site Request Forgery) | 다른 사이트가 사용자 브라우저에 저장된 쿠키를 실어 요청을 보내게 하는 공격 | 화면 쿠키로 온 요청은 허용한 화면 주소에서 온 것만 받음 (ADR-038). 관리 API 자격 증명을 정할 때도 고려 (ADR-010) | P1 | — | OWASP CSRF |
 | CORS (Cross-Origin Resource Sharing) | 브라우저가 다른 출처(scheme·host·port)의 서버 응답을 읽어도 되는지 서버가 응답 헤더(`Access-Control-Allow-*`)로 알려 주는 규칙 | 게이트웨이 전역 웹 필터로 적용, 하위 CORS 헤더는 게이트웨이 값 하나만 남김 (ADR-016). 설정에 적은 화면 주소만 허용 (ADR-038) | P1 | `docs/learning/cors.md` | MDN "Cross-Origin Resource Sharing (CORS)" |
 | Origin 헤더 | 브라우저가 요청을 시킨 화면의 주소(프로토콜, 호스트, 포트)를 적어 보내는 헤더. 화면 코드가 바꿀 수 없음 | 허용한 화면에서 온 요청인지 확인함 (ADR-038) | P1 | `docs/learning/cors.md` | RFC 6454 |
@@ -65,7 +64,7 @@
 | R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | `docs/learning/r2dbc.md` | R2DBC 명세 |
 | Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | `docs/learning/r2dbc.md` | Spring Data R2DBC 문서 |
 | Auditing (`@CreatedBy`, `ReactiveAuditorAware`) | 엔티티를 저장할 때 누가 언제 등록하고 고쳤는지 자동으로 적는 Spring Data 기능 | `BaseEntity`의 등록/수정 기록 칸 4개를 채움. 로그인 아이디가 없으면 저장을 거절 (`AuditConfig`, ADR-002) | P1 | `docs/learning/r2dbc.md` | Spring Data R2DBC 문서 "Auditing" |
-| Reactive Transaction (`TransactionalOperator`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (ADR-002, PAT-014) | P1 | — | Spring Framework 문서 |
+| Reactive Transaction (`@Transactional`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (ADR-002, PAT-014) | P1 | — | Spring Framework 문서 |
 | `Schedulers.boundedElastic()` | 블로킹 작업을 이벤트 루프 밖에서 돌리기 위한, 상한이 있는 Reactor 스레드 풀 | 불가피한 블로킹의 격리 수단 (모듈 `CLAUDE.md` 7절). DB에는 쓰지 않기로 함 (ADR-002 대안 B) | P1 | — | Project Reactor 문서 |
 | Connection Pool (HikariCP·r2dbc-pool) | DB 연결을 미리 만들어 두고 빌려 쓰는 저장소. 크기·대기 시간이 장애 동작을 정함 | r2dbc-pool `maxSize`·`maxAcquireTime`을 설정에 명시 (5개, 3초, `DatabaseConfig`) | P1 | `docs/learning/r2dbc.md` | 각 라이브러리 문서 |
 
@@ -128,7 +127,7 @@
 | Helm | 쿠버네티스 배포 설정을 템플릿·값 파일로 관리하는 도구 | 게이트웨이 템플릿·값 추가는 인프라에 요청 | P2 | — | — |
 | Harbor | 컨테이너 이미지·Helm 차트(OCI)를 보관하는 사설 레지스트리 | 빌드된 배포 차트를 보관하는 곳 (인프라 소관) | P2 | — | Harbor 공식 문서 |
 | Pod Anti-Affinity | 조건에 맞는 다른 파드가 있는 노드에는 새 파드를 두지 않도록 하는 배치 규칙. `required…`면 지킬 수 없을 때 파드가 뜨지 않음 | 기존 배포 템플릿이 같은 앱 파드를 노드마다 1개로 제한 → 게이트웨이 복제 수는 노드 수 이하 | P2 | — | Kubernetes 문서 "Assigning Pods to Nodes" |
-| Kubernetes Secret | 비밀번호·키 같은 작은 비밀 값을 파드 밖에 두고 환경 변수·파일로 넣어 주는 쿠버네티스 객체 | 기존 템플릿은 DB 접속에만 선택적으로 씀. 서명 키에는 쓰지 않음 (ADR-023: 기존처럼 설정 파일) | P2 | — | Kubernetes 문서 "Secrets" |
+| Kubernetes Secret | 비밀번호·키 같은 작은 비밀 값을 파드 밖에 두고 환경 변수·파일로 넣어 주는 쿠버네티스 객체 | 기존 템플릿은 DB 접속에만 선택적으로 씀. 서명 키에는 쓰지 않음 (ADR-029: 기존처럼 설정 파일) | P2 | — | Kubernetes 문서 "Secrets" |
 | ArgoCD | Git·레지스트리에 있는 원하는 상태를 쿠버네티스에 맞춰 적용하는 GitOps 배포 도구 | 개발 서버 차트 설치를 맡는 도구로 추정 (가정). 차트 설치는 인프라 소관 | P2 | — | Argo CD 공식 문서 |
 | Readiness Probe | 파드가 요청을 받을 준비가 됐는지 쿠버네티스가 확인하는 검사 | `/metrics/health/readiness`. 라우트를 DB에서 가져오면 첫 적재 전까지 DOWN (ADR-002 U4) | P1 | — | Kubernetes 문서 |
 | Liveness Probe | 컨테이너가 살아 있는지 쿠버네티스가 확인하는 검사. 실패가 이어지면 컨테이너를 재시작 | `/metrics/health/liveness`. DB·정책 상태는 넣지 않음 [제안] (재시작 반복 방지) | P1 | — | Kubernetes 문서 "Liveness, Readiness, and Startup Probes" |

@@ -105,17 +105,21 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | 테스트 | 확인 내용 |
 |---|---|
 | `ApiGatewayBootTest` | Netty로 기동, 서블릿·Tomcat·Spring MVC·`tradegene-starter`·JDBC 드라이버 클래스 없음, `DataSource` 빈 없음, 전역 필터 순서 |
-| `DatabaseConfigTest` | DB 접속 설정 확인: 값이 없거나 `DB_URL` 모양이 틀리면 기동 실패, 오류 문구에 값 없음 |
+| `DatabaseConfigTest` | DB 접속 설정 확인: 값이 없거나 `DB_URL` 모양이 틀리면 기동 실패, 오류 문구에 비밀번호 없음 |
 | `ApiStoreTest` | API 목록 저장소를 실제 PostgreSQL로 확인: 등록, 수정, 취소, 등록/수정 기록 칸, 중복 거절, 제한 시간 (Docker가 없으면 건너뜀) |
 | `ApiStoreConcurrencyTest` | 서로 다른 사용자의 저장이 겹쳐도 등록자와 수정자가 섞이지 않음, 첫 저장에 블로킹 없음 (Docker가 없으면 건너뜀) |
-| `CommonUtilTest` | 빈 값 검사 `isNullOrBlank` |
+| `CommonUtilTest` | 빈 값 검사 `isNullOrBlank`, `isNullOrZero` |
 | `DatabaseUnavailableTest` | DB가 없어도 기동, 헬스, 로그인, 라우트 전달이 됨 |
 | `RouteDomainServiceTest`, `RouteConfigTest`, `RouteCacheStoreImplTest` | API 목록의 검증 규칙과 라우트 순서, 조회 제한 시간과 목록에 반영하는 방법, 라우트 원천 설정 값, 설정 파일과 비교하는 기준, 갱신 실패 때의 복구 |
 | `DatabaseRouteTest`, `RouteFirstLoadTest`, `RouteCompareTest` | DB 목록으로 만든 라우트의 전달과 404, 재시작 없는 반영, 적재 실패와 동시 적재, 첫 적재 전의 503과 readiness, 설정 파일과의 비교 (DB 조회는 가짜) |
 | `RouteFromDatabaseTest` | 실제 PostgreSQL의 행을 저장, 취소하고 다시 적재하면 반영됨, 응답 없는 DB에서도 연결이 새지 않음 (Docker가 없으면 건너뜀) |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
-| `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (DTO·model record 금지, 필드 주입 금지, 서비스·어댑터 필드 final, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 클래스 위치 (예외는 `exception`에만, `exception`, `web`, `base`, `utils` → `commandservice` 금지), 기존 서비스와 같은 모양 (엔티티는 `BaseEntity` 상속, `save(entity)`, `StoreImpl`은 저장만, `Code`는 상수만 등) |
+| `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (record 금지, 설정 값은 `@Value` 필드, 서비스·어댑터의 그 밖의 필드는 final, private 메서드는 `_`로 시작, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 클래스 위치 (예외는 `exception`에만, `exception`, `web`, `base`, `utils` → `commandservice` 금지), 기존 서비스와 같은 모양 (엔티티는 `BaseEntity` 상속, `save(entity)`, `StoreImpl`은 저장만, `Code`는 상수만 등) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
+| `SourceRuleTest` | 컴파일하면 남지 않는 작성 모양을 소스에서 확인 (직접 쓴 생성자, 메서드 위 Javadoc, `instanceof` 변수 선언, 화살표 `switch`, 와일드카드 import, 구역 주석, DTO 복사, 쓰지 않는 말). 쓰지 않는 말의 목록은 `.claude/hooks/blocked-terms.json`에서 읽음 |
+| `MapperUtilTest`, `DtoCopyTest` | DTO 복사의 동작, 복사하는 곳마다 모든 칸이 채워지는지 |
+| `JwtAuthenticationFilterTest` | 신원에 사용자 ID나 로그인 아이디가 없으면 `1001`로 거절하고 넘기지 않음 |
+| `RouteReaderImplTest`, `RouteLoadRunnerTest` | 설정 파일의 라우트 읽기, 기동한 뒤 첫 적재를 한 번만 시작하고 실패하면 다시 함 |
 | `GatewayErrorResponseTest` | 공통 응답 형식(`ApiResponse`)·칸 이름, 경로 없음 `1003`, 거절 `1002`, `extraMessage` = 오류 문구·`문구 - 추가`(`0001`), 프레임워크 4xx `1009`(원래 상태), 내부 오류 `9999`(`extraMessage` = 예외 원문, starter와 같음), `DomainException` 생성자 4개, 코드로 찾기(`valueOfCode`) |
 | `GatewayErrorLogTest` | 오류 로그 레벨: 4xx 거절·프레임워크 4xx = WARN 한 줄(스택 없음), 5xx = ERROR + 스택, 경로 없음 = 처리기 로그 없음, 토큰·쿠키 값 미기록 |
 | `TraceIdTest` | `trace_id` 덮어쓰기, 하위 요청과 응답 헤더가 같은 값, 오류 응답과 common 로그인 호출에도 있음 |

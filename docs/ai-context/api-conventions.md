@@ -28,6 +28,7 @@
 - 질의 문자열 → DTO: starter `QueryStringArgumentResolver` + `@QueryString` (예 `common_query` `UserController.detailAll` 58행)
 - 오류 본문만 camelCase (http-trace.md 2절)
 - 페이징: starter `base/ScrollRequestDto`(`page_size`)·`ScrollPagingResponseDto`(`total_elements`·`has_next`)·`PagingRequestDto`(`page_number`·`page_size`)·`PagingResponseDto`
+- 화면이 받는 페이징 형식: `KeysetInfo`(`total_elements`, `has_next`, `total_count?`, `next_key?`) (`tradegene-desktop/web/src/api/common/types.ts` 8~13)
 - `scroll` = keyset 방식 (VERIFIED-SRC, `common_query/…/infrastructure/adapter/database/UserQueryReaderImpl.java` 29~70·106~108)
   - 요청에 마지막 키 (`UserScrollRequest.lastUserId` → `last_user_id`), 조건 `user.userId.gt(lastUserId)`(`_nextKey`), 정렬 `userId.asc()`
   - `limit(page_size + 1)`로 1건 더 읽어 `has_next` 판정 → `SliceImpl` 반환
@@ -51,4 +52,4 @@
 | snake_case 성공 DTO | REUSE | 화면 기대 형식 |
 | 계층·이름 규칙 | ADAPT | reactive 반환형 (`Mono`/`Flux`) |
 | DomainService 수동 검증 | REUSE 또는 ADAPT | 저장소 관례와 맞춤. Bean Validation 도입은 표준과 다른 점으로 보고 필요 |
-| `@Transactional` 위치 | ADAPT | R2DBC면 reactive 트랜잭션 |
+| `@Transactional` 위치와 방식 | REUSE | application service 메서드에 붙임. `Mono`를 돌려주는 메서드에서 되는지 P4-2에서 확인 (PAT-014) |

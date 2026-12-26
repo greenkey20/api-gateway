@@ -5,8 +5,8 @@
 ## 1. 설정 (VERIFIED-SRC)
 
 - `tradegene-starter/src/main/java/com/tradegene/autoconfigure/KafkaAutoConfiguration.java`
-  - Producer: String/String 직렬화(52~53·67~68), `TRANSACTIONAL_ID` = UUID(54·69), 인터셉터 `KafkaProducerInterceptor`(55·70)
-  - Consumer: String/String(155~156), `AUTO_OFFSET_RESET` 설정 값(157), 인터셉터 `KafkaConsumerInterceptor`(161)
+  - Producer: String/String 직렬화(52~53·67~68), `TRANSACTIONAL_ID` = UUID(54·69), 인터셉터(55·70) = `KafkaProducerInterceptor`
+  - Consumer: String/String(155~156), `AUTO_OFFSET_RESET` 설정 값(157), 인터셉터(161) = `KafkaConsumerInterceptor`
   - `customErrorHandler`(138~150): 아무것도 하지 않고 `null` 반환 → 리스너 오류를 삼킴
 - 접속 = `kafka.bootstrap-servers` (환경 변수 `KAFKA_SERVERS`)
 

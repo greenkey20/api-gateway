@@ -169,8 +169,8 @@
 | 웹 세션 쿠키 고르기와 조각 잇기 | `infrastructure/adapter/gateway/WebSessionCookieResolver` |
 | `JwtParser` 설정 (발급처별 키·알고리즘 고정·zip 거절·auth와 게이트웨이 `iss`), 게이트웨이 서명 키 | `infrastructure/config/JwtConfig` |
 | 발급처 분기·Bearer `alg` 판별·클레임 검사 | `domain/service/AuthenticationDomainService` |
-| 자격 증명 출처 | `domain/code/TokenSourceCode` |
-| 인증 실패 사유 | `domain/code/AuthenticationFailureCode` |
+| 자격 증명 출처 | `domain/code/Code`의 `TOKEN_SOURCE_…` |
+| 인증 실패 사유 | `domain/code/Code`의 `AUTHENTICATION_FAILURE_…` |
 | SDK 로그인 | `infrastructure/adapter/web/UserController` → `application/service/UserService` → `domain/service/UserDomainService` |
 | common 로그인 호출 | `infrastructure/adapter/proxy/CommonClientImpl` |
 | 게이트웨이 토큰 서명 | `domain/service/GatewayTokenDomainService` |

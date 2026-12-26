@@ -12,7 +12,7 @@
 ## 2. 경로 앞부분 처리 (VERIFIED-SRC)
 
 - 앞단 HTTPRoute가 `/app/<이름>`을 떼고 `X-Forwarded-Prefix` 추가 (repository-overview.md 5절)
-- 매칭엔진 `src/main/resources/application.properties` 7행 `server.forward-headers-strategy=framework` (소스 주석: context path는 `X-Forwarded-Prefix`를 옮긴 값)
+- `server.forward-headers-strategy=framework`: 하나은행 저장소 `eugene_derivative_interface`의 `application-kprod.properties` 26행. 매칭엔진 `src/main/resources/application.properties` 7행도 같음 (소스 주석: context path는 `X-Forwarded-Prefix`를 옮긴 값)
 - 템플릿 링크 `th:href="@{/admin/batch}"` 형식 → 앞부분 경로가 자동으로 붙음
 - 화면 JS는 `${baseUrl}`를 붙여 `fetch` (예 `market/replay.html`)
 
@@ -26,7 +26,7 @@
 - 게이트웨이가 따를 형식 = api-conventions.md 2절 (`common` 기준 `register/modify/cancel/scroll` + `ApiResponse`)
 - exture의 화면용 관리 API는 다른 방식임 (VERIFIED-SRC, `exture/src/main/java/com/tradegene/exture/`)
   - `channel/external/ChannelController.java` 19~63: `@RequestMapping("/api/channels")`, REST 경로 변수 (`/members/{memberKey}/servers/{serverKey}/start·stop·disconnect`, `GET …/status`), 반환 `Mono<ChannelInstance>` (`ApiResponse` 없음), 작업은 `Mono.fromCallable` + `Mono.fromFuture`
-  - `batch/BatchController.java` 13~180: `@RequestMapping("/batch")`, `GET /schedules`·`POST /job/run|pause|resume/{group}/{name}`·`POST /trigger/update/…`, 반환 `List<Map<String, Object>>`를 동기로 만듦 (Quartz `SchedulerException`, 이벤트 루프에서 블로킹 가능 — INFERRED)
+  - 배치 화면의 API (참고 대상이 아님): `@RequestMapping("/batch")`, `GET /schedules`·`POST /job/run|pause|resume/{group}/{name}`·`POST /trigger/update/…`, 반환 `List<Map<String, Object>>`를 동기로 만듦 (Quartz `SchedulerException`, 이벤트 루프에서 블로킹 가능 — INFERRED)
   - 두 컨트롤러 모두 인증·권한 없음
 
 ## 5. 게이트웨이 적용
