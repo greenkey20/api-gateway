@@ -719,4 +719,13 @@ public final class ArchitectureRules {
                 .orShould().beAssignableTo(CommandLineRunner.class)
                 .because("기존 서비스는 @EventListener(ApplicationReadyEvent.class)로 받음");
     }
+
+    /** private 메서드 이름은 _로 시작함. */
+    public static ArchRule privateMethodsMustStartWithUnderscore(String base) {
+        return methods().that().areDeclaredInClassesThat().resideInAPackage(base + "..")
+                .and().arePrivate()
+                .and().doNotHaveModifier(JavaModifier.SYNTHETIC)
+                .should().haveNameStartingWith("_")
+                .because("기존 서비스의 이름 규칙");
+    }
 }

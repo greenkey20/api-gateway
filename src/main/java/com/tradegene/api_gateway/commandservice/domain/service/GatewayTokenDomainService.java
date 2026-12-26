@@ -38,6 +38,9 @@ public class GatewayTokenDomainService {
     private final Key gatewayJwtKey;
 
     public GatewayTokenIssueDomainServiceOutput issue(GatewayTokenIssueDomainServiceInput input) {
+        /* =================================================================
+         * 4. 컴포넌트 호출 (서명)
+         * ================================================================= */
         Instant issuedAt = Instant.now();
         String token = Jwts.builder()
                 // 직접 넘기지 않으면 jjwt 0.11.5가 서명할 때마다 ServiceLoader로 jar 파일을 읽음 → 이벤트 루프 블로킹
@@ -51,6 +54,9 @@ public class GatewayTokenDomainService {
                 .signWith(gatewayJwtKey, SignatureAlgorithm.HS384)
                 .compact();
 
+        /* =================================================================
+         * 5. 출력값 조립
+         * ================================================================= */
         GatewayTokenIssueDomainServiceOutput output = new GatewayTokenIssueDomainServiceOutput();
         output.setToken(token);
         output.setExpiresIn(VALIDITY.toSeconds());

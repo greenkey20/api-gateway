@@ -60,9 +60,9 @@ class SourceRuleTest {
     /* ===== 생성자 ===== */
 
     @Test
-    @DisplayName("서비스, 어댑터, Code에는 직접 쓴 생성자가 없음 (@RequiredArgsConstructor를 씀)")
+    @DisplayName("서비스, 어댑터, Code, RequestAttributes에는 직접 쓴 생성자가 없음 (@RequiredArgsConstructor를 씀)")
     void 생성자를_직접_쓰지_않음() throws IOException {
-        assertNone((path, source) -> isIn(path, APPLICATION_SERVICE, DOMAIN_SERVICE, ADAPTER, "commandservice/domain/code/"),
+        assertNone((path, source) -> isIn(path, APPLICATION_SERVICE, DOMAIN_SERVICE, ADAPTER, "commandservice/domain/code/", "web/RequestAttributes"),
                 (path, source) -> SourceRules.declaresConstructor(source, className(path)));
     }
 
@@ -88,5 +88,126 @@ class SourceRuleTest {
             "public class Code { public static final String TEXT = \"private Code() { }\"; }"})
     void 생성자가_없으면_통과(String source) {
         assertThat(SourceRules.declaresConstructor(source, "Code")).isFalse();
+    }
+
+    /* ===== 메서드 주석 ===== */
+
+    @Test
+    @DisplayName("메서드와 필드의 설명은 // 주석으로 적음. Javadoc은 클래스 설명에만 씀")
+    void hasMemberJavadoc_소스() throws IOException {
+        assertNone((path, source) -> true, (path, source) -> SourceRules.hasMemberJavadoc(source));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "class A {\n    /** 설명. */\n    void a() { }\n}",
+            "class A {\n    /** 설명. */\n    @Bean\n    Object a() { return null; }\n}",
+            "class A {\n    /** 설명. */\n    int a;\n}",
+            "class A {\n    /** 설명. */\n    // class 이야기\n    int a;\n}"})
+    void hasMemberJavadoc_찾음(String source) {
+        assertThat(SourceRules.hasMemberJavadoc(source)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "/** 설명. */\npublic class A { }",
+            "/** 설명. */\n@Order(-2)\n@Bean(name = \"a\")\npublic final class A { }",
+            "class A {\n    /** 설명. */\n    private static final class B { }\n}",
+            "class A {\n    // 설명\n    void a() { }\n    String path = \"/app/**\";\n    /* 구역 */\n}"})
+    void hasMemberJavadoc_통과(String source) {
+        assertThat(SourceRules.hasMemberJavadoc(source)).isFalse();
+    }
+
+    /* ===== instanceof ===== */
+
+    @Test
+    @DisplayName("instanceof 안에서 변수를 선언하지 않음 (확인한 뒤 형 변환)")
+    void hasInstanceofVariable_소스() throws IOException {
+        assertNone((path, source) -> true, (path, source) -> SourceRules.hasInstanceofVariable(source));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "if (a instanceof String b) { }",
+            "if (!(a instanceof String b) || b.isBlank()) { }",
+            "if (a instanceof Map.Entry<?, ?> e) { }",
+            "if (a instanceof final String b) { }"})
+    void hasInstanceofVariable_찾음(String source) {
+        assertThat(SourceRules.hasInstanceofVariable(source)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "if (a instanceof String) { }",
+            "if (a instanceof String && b) { }",
+            "return a instanceof String ? 1 : 2;",
+            "// a instanceof String b",
+            "if (a instanceof String\n        || b) { }"})
+    void hasInstanceofVariable_통과(String source) {
+        assertThat(SourceRules.hasInstanceofVariable(source)).isFalse();
+    }
+
+    /* ===== switch ===== */
+
+    @Test
+    @DisplayName("화살표 switch를 쓰지 않음")
+    void hasArrowSwitch_소스() throws IOException {
+        assertNone((path, source) -> true, (path, source) -> SourceRules.hasArrowSwitch(source));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "switch (a) { case 1 -> b(); }",
+            "switch (a) { case A, B -> { } }",
+            "switch (a) { default -> b(); }"})
+    void hasArrowSwitch_찾음(String source) {
+        assertThat(SourceRules.hasArrowSwitch(source)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "switch (a) { case 1: run(() -> b()); break; default: c(x -> x); }",
+            "list.forEach(a -> b());",
+            "String text = \"case 1 -> \";"})
+    void hasArrowSwitch_통과(String source) {
+        assertThat(SourceRules.hasArrowSwitch(source)).isFalse();
+    }
+
+    /* ===== import ===== */
+
+    @Test
+    @DisplayName("한 패키지에서 5개 이상을 가져오면 와일드카드로 적음")
+    void hasManySingleImports_소스() throws IOException {
+        assertNone((path, source) -> true, (path, source) -> SourceRules.hasManySingleImports(source));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "import a.b.A;\nimport a.b.B;\nimport a.b.C;\nimport a.b.D;\nimport a.b.E;\n"})
+    void hasManySingleImports_찾음(String source) {
+        assertThat(SourceRules.hasManySingleImports(source)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "import a.b.A;\nimport a.b.B;\nimport a.b.C;\nimport a.b.D;\nimport a.b.c.E;\n",
+            "import a.b.*;\nimport static a.b.C.A;\nimport static a.b.C.B;\nimport static a.b.C.D;\nimport static a.b.C.E;\nimport static a.b.C.F;\n"})
+    void hasManySingleImports_통과(String source) {
+        assertThat(SourceRules.hasManySingleImports(source)).isFalse();
+    }
+
+    /* ===== 구역 주석 ===== */
+
+    @Test
+    @DisplayName("서비스에는 구역 주석이 있음")
+    void 구역_주석() throws IOException {
+        assertNone((path, source) -> isIn(path, APPLICATION_SERVICE, DOMAIN_SERVICE), (path, source) -> !SourceRules.hasSectionComment(source));
+    }
+
+    @Test
+    @DisplayName("등호 줄 아래에 제목이 있는 주석만 구역 주석으로 봄")
+    void 구역_주석을_찾음() {
+        assertThat(SourceRules.hasSectionComment("/* =====\n     * 1. 입력값 검증\n     * ===== */")).isTrue();
+        assertThat(SourceRules.hasSectionComment("// 1. 입력값 검증\n/* 입력값 */")).isFalse();
     }
 }

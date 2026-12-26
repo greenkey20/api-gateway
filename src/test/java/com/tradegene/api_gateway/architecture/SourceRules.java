@@ -1,5 +1,7 @@
 package com.tradegene.api_gateway.architecture;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -12,6 +14,19 @@ public final class SourceRules {
     // 문자열이나 문자 값, 또는 주석. 문자열 안의 //를 주석으로 보지 않게 함께 찾음
     private static final Pattern LITERAL_OR_COMMENT = Pattern.compile(
             "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')|/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
+
+    private static final Pattern TYPE_DECLARATION = Pattern.compile(
+            "\\s*(@[\\w.]+\\s*(\\((?:[^()]|\\([^()]*\\))*\\))?\\s*)*((public|protected|private|static|final|abstract)\\s+)*"
+                    + "(class|interface|enum|@interface)\\s");
+
+    private static final Pattern INSTANCEOF_VARIABLE =
+            Pattern.compile("\\binstanceof\\s+(final\\s+)?[\\w.]+(<[^>]*>)?(\\[])*\\s+[A-Za-z_]");
+
+    private static final Pattern ARROW_CASE = Pattern.compile("\\b(case\\b[^:;{}]*|default\\s*)->");
+
+    private static final Pattern SINGLE_IMPORT = Pattern.compile("(?m)^import\\s+([\\w.]+)\\.\\w+;");
+
+    private static final Pattern SECTION_COMMENT = Pattern.compile("/\\* =+\\s*\\n\\s*\\* \\S");
 
     private SourceRules() {
     }
@@ -27,5 +42,42 @@ public final class SourceRules {
      */
     static boolean declaresConstructor(String source, String className) {
         return Pattern.compile("(?<![\\w$.])(?<!\\bnew\\s{1,100})" + className + "\\s*\\(").matcher(code(source)).find();
+    }
+
+    /** 클래스, 인터페이스, enum 선언이 아닌 곳(메서드, 필드)에 Javadoc이 있는지. */
+    static boolean hasMemberJavadoc(String source) {
+        Matcher matcher = LITERAL_OR_COMMENT.matcher(source);
+        while (matcher.find()) {
+            if (matcher.group(1) == null && matcher.group().startsWith("/**")
+                    && !TYPE_DECLARATION.matcher(code(source.substring(matcher.end()))).lookingAt()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** instanceof 안에서 변수를 선언했는지. */
+    static boolean hasInstanceofVariable(String source) {
+        return INSTANCEOF_VARIABLE.matcher(code(source)).find();
+    }
+
+    /** case … -> 모양의 switch를 썼는지. */
+    static boolean hasArrowSwitch(String source) {
+        return ARROW_CASE.matcher(code(source)).find();
+    }
+
+    /** 한 패키지에서 5개 이상을 하나씩 가져왔는지 (static import는 보지 않음). */
+    static boolean hasManySingleImports(String source) {
+        Map<String, Integer> counts = new HashMap<>();
+        Matcher matcher = SINGLE_IMPORT.matcher(code(source));
+        while (matcher.find()) {
+            counts.merge(matcher.group(1), 1, Integer::sum);
+        }
+        return counts.values().stream().anyMatch(count -> count >= 5);
+    }
+
+    /** 구역 주석(등호 줄 아래에 제목)이 하나라도 있는지. */
+    static boolean hasSectionComment(String source) {
+        return SECTION_COMMENT.matcher(source).find();
     }
 }

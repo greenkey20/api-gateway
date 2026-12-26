@@ -3,12 +3,7 @@ package com.tradegene.api_gateway.commandservice.domain.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
-import com.nimbusds.jose.EncryptionMethod;
-import com.nimbusds.jose.JOSEException;
-import com.nimbusds.jose.JWEAlgorithm;
-import com.nimbusds.jose.JWEDecrypter;
-import com.nimbusds.jose.JWEHeader;
-import com.nimbusds.jose.JWEObject;
+import com.nimbusds.jose.*;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
@@ -16,14 +11,7 @@ import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.exception.FailureReasonException;
 import com.tradegene.api_gateway.utils.CommonUtil;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.InvalidClaimException;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.JwtParser;
-import io.jsonwebtoken.PrematureJwtException;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.UnsupportedJwtException;
+import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.SignatureException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -208,9 +196,11 @@ public class AuthenticationDomainService {
 
     private void _validSession(Map<String, Object> session) {
         // 정수가 아니거나 long 범위를 넘으면 Long이 아님
-        if (!(session.get(Claims.EXPIRATION) instanceof Long expiration) || !(session.get(Claims.ISSUED_AT) instanceof Long issuedAt)) {
+        if (!(session.get(Claims.EXPIRATION) instanceof Long) || !(session.get(Claims.ISSUED_AT) instanceof Long)) {
             throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
+        Long expiration = (Long) session.get(Claims.EXPIRATION);
+        Long issuedAt = (Long) session.get(Claims.ISSUED_AT);
         long now = Instant.now().getEpochSecond();
         if (issuedAt > now + SESSION_CLOCK_SKEW_SECONDS) {
             throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
@@ -218,7 +208,7 @@ public class AuthenticationDomainService {
         if (Math.min(expiration, issuedAt + SESSION_MAX_AGE_SECONDS) <= now - SESSION_CLOCK_SKEW_SECONDS) {
             throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_EXPIRED);
         }
-        if (!(session.get(SESSION_USER_ID) instanceof Long userId) || userId <= 0
+        if (!(session.get(SESSION_USER_ID) instanceof Long) || (Long) session.get(SESSION_USER_ID) <= 0
                 || !_isValidSubject(session.get(SESSION_EMPLOYEE_NUMBER))) {
             throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
@@ -302,20 +292,20 @@ public class AuthenticationDomainService {
 
     // sub = 로그인 아이디 → 하위 헤더 값으로 쓰므로 문자열이고 비어 있지 않으며 제어 문자(CR·LF 등)가 없어야 함
     private boolean _isValidSubject(Object subject) {
-        if (!(subject instanceof String value) || value.isBlank()) {
+        if (!(subject instanceof String) || ((String) subject).isBlank()) {
             return false;
         }
-        return value.chars().noneMatch(Character::isISOControl);
+        return ((String) subject).chars().noneMatch(Character::isISOControl);
     }
 
     // 사용자 ID = 숫자만 든 문자열, long 범위, 0보다 큼. 아니면 null
     private Long _parseUserId(Object userId) {
-        if (!(userId instanceof String value) || !DIGITS.matcher(value).matches()) {
+        if (!(userId instanceof String) || !DIGITS.matcher((String) userId).matches()) {
             return null;
         }
         long parsed;
         try {
-            parsed = Long.parseLong(value);
+            parsed = Long.parseLong((String) userId);
         } catch (NumberFormatException e) {
             return null;
         }

@@ -20,16 +20,7 @@ import reactor.core.scheduler.Schedulers;
 
 import java.net.URI;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -81,11 +72,9 @@ public class RouteDomainService {
     @Value("${gateway.route.load-timeout}")
     private Duration loadTimeout;
 
-    /**
-     * 메모리 목록을 바꾸거나(database) 설정 파일의 라우트와 비교하고(compare), DB에서 만든 라우트를 돌려줌.
-     * - 실패하면 오류 신호로 끝나고 메모리 목록은 이전 그대로임
-     * - RouteService만 부름: 겹쳐 부르는 것과 원천이 properties인 경우는 거기서 막음
-     */
+    // 메모리 목록을 바꾸거나(database) 설정 파일의 라우트와 비교하고(compare), DB에서 만든 라우트를 돌려줌.
+    // - 실패하면 오류 신호로 끝나고 메모리 목록은 이전 그대로임
+    // - RouteService만 부름: 겹쳐 부르는 것과 원천이 properties인 경우는 거기서 막음
     public Mono<RouteLoadDomainServiceOutput> load() {
         /* =================================================================
          * 2. 선조회

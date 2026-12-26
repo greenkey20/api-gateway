@@ -205,6 +205,8 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::runnersMustNotBeUsed),
                 violation("CommandLineRunner 구현", "commandlinerunner",
                         ArchitectureRules::runnersMustNotBeUsed),
+                violation("_로 시작하지 않는 private 메서드", "privatemethodname",
+                        ArchitectureRules::privateMethodsMustStartWithUnderscore),
                 violation("정한 곳 밖의 nimbus-jose-jwt", "joselibrary",
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
@@ -303,6 +305,8 @@ class ArchitectureRuleSelfTest {
                         (Function<String, ArchRule>) ArchitectureRules::qualifierMustNotBeUsed),
                 Named.of("ApplicationRunner 금지",
                         (Function<String, ArchRule>) ArchitectureRules::runnersMustNotBeUsed),
+                Named.of("private 메서드 이름",
+                        (Function<String, ArchRule>) ArchitectureRules::privateMethodsMustStartWithUnderscore),
                 Named.of("JWT 라이브러리 위치",
                         (Function<String, ArchRule>) ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }

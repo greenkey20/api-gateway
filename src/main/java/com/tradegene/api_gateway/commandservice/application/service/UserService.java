@@ -19,7 +19,13 @@ public class UserService implements UserUseCase {
 
     @Override
     public Mono<UserLoginUseCaseOutput> login(UserLoginUseCaseInput input) {
+        /* =================================================================
+         * DomainService 호출
+         * ================================================================= */
         return userDomainService.login(_setLoginDomainServiceInput(input))
+                /* =================================================================
+                 * 출력값 조립
+                 * ================================================================= */
                 .map(this::_setLoginUseCaseOutput);
     }
 

@@ -50,6 +50,9 @@ public class RouteService implements RouteUseCase {
     }
 
     private Mono<Void> _load() {
+        /* =================================================================
+         * DomainService 호출
+         * ================================================================= */
         return routeDomainService.load()
                 .doOnNext(this::_logSuccess)
                 .doOnError(this::_logFailure)

@@ -20,7 +20,7 @@ public class FixtureController {
         return Mono.just("");
     }
 
-    private String helper() {
+    private String _helper() {
         return "";
     }
 }

@@ -60,13 +60,14 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
         // 이 안에서 찍는 로그의 [traceId] 칸을 채움. 필터의 Reactor Context는 여기서 보이지 않아 요청 속성에서 읽음
         try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestAttributes.TRACE_ID_MDC_KEY,
                 exchange.getAttribute(RequestAttributes.TRACE_ID))) {
-            return handleError(exchange, ex);
+            return _handleError(exchange, ex);
         }
     }
 
-    private Mono<Void> handleError(ServerWebExchange exchange, Throwable ex) {
+    private Mono<Void> _handleError(ServerWebExchange exchange, Throwable ex) {
         ServerHttpRequest request = exchange.getRequest();
-        if (ex instanceof DomainException domainException) {
+        if (ex instanceof DomainException) {
+            DomainException domainException = (DomainException) ex;
             ErrorInfo errorInfo = domainException.getErrorInfo();
             String reason = FailureReasonException.reasonOf(domainException);
             if (reason != null) {
@@ -80,60 +81,61 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
                 log.warn("요청 거절 method={} path={} errorCode={}",
                         request.getMethod(), request.getPath().value(), errorInfo.getCode());
             }
-            return domainException(exchange, domainException, errorInfo.getHttpStatus().value());
+            return _domainException(exchange, domainException, errorInfo.getHttpStatus().value());
         }
 
-        if (ex instanceof ResponseStatusException rse && rse.getStatusCode().is4xxClientError()) {
-            int originalStatus = rse.getStatusCode().value();
+        if (ex instanceof ResponseStatusException && ((ResponseStatusException) ex).getStatusCode().is4xxClientError()) {
+            int originalStatus = ((ResponseStatusException) ex).getStatusCode().value();
             if (originalStatus == HttpStatus.NOT_FOUND.value()) {
-                return domainException(exchange, new DomainException(ErrorInfo.ERROR_1003), originalStatus);
+                return _domainException(exchange, new DomainException(ErrorInfo.ERROR_1003), originalStatus);
             }
             // 요청 본문·헤더 값은 기록하지 않음. 프레임워크가 거절한 요청이라 스택 없이 한 줄만 남김
             log.warn("요청 거절 method={} path={} status={}", request.getMethod(), request.getPath().value(), originalStatus);
             // 1009는 ErrorInfo의 상태(대표값 400) 대신 원래 4xx 상태로 응답함
-            return domainException(exchange, new DomainException(ErrorInfo.ERROR_1009), originalStatus);
+            return _domainException(exchange, new DomainException(ErrorInfo.ERROR_1009), originalStatus);
         }
 
-        ErrorInfo downstreamError = downstreamError(ex);
+        ErrorInfo downstreamError = _downstreamError(ex);
         if (downstreamError != null) {
             log.error("대상 서비스 호출 실패 method={} path={} errorCode={}",
                     request.getMethod(), request.getPath().value(), downstreamError.getCode(), ex);
-            return domainException(exchange, new DomainException(downstreamError), downstreamError.getHttpStatus().value());
+            return _domainException(exchange, new DomainException(downstreamError), downstreamError.getHttpStatus().value());
         }
 
         if (exchange.getAttribute(RequestAttributes.CLIENT_DISCONNECTED) != null) {
             // 게이트웨이 고장이 아니므로 ERROR 건수에 섞이지 않게 함
             log.warn("클라이언트가 먼저 끊음 method={} path={}", request.getMethod(), request.getPath().value());
-            return exception(exchange, ex);
+            return _exception(exchange, ex);
         }
 
         // 요청 본문·헤더 값(토큰 포함)은 기록하지 않고 메서드·경로만 남김
         log.error("게이트웨이 내부 오류 method={} path={}", request.getMethod(), request.getPath().value(), ex);
-        return exception(exchange, ex);
+        return _exception(exchange, ex);
     }
 
-    /** 하위 서비스에 연결하지 못했거나 응답 시간이 지난 예외의 오류 코드. 아니면 null. */
-    private ErrorInfo downstreamError(Throwable ex) {
+    // 하위 서비스에 연결하지 못했거나 응답 시간이 지난 예외의 오류 코드. 아니면 null.
+    private ErrorInfo _downstreamError(Throwable ex) {
         if (ex instanceof ConnectException || ex instanceof NoRouteToHostException || ex instanceof UnknownHostException) {
             return ErrorInfo.ERROR_1005;
         }
-        if (ex instanceof ResponseStatusException rse && rse.getStatusCode().value() == HttpStatus.GATEWAY_TIMEOUT.value()) {
+        if (ex instanceof ResponseStatusException
+                && ((ResponseStatusException) ex).getStatusCode().value() == HttpStatus.GATEWAY_TIMEOUT.value()) {
             return ErrorInfo.ERROR_1006;
         }
         return null;
     }
 
-    private Mono<Void> domainException(ServerWebExchange exchange, DomainException ex, int status) {
+    private Mono<Void> _domainException(ServerWebExchange exchange, DomainException ex, int status) {
         ErrorDto errorMessage = new ErrorDto();
         errorMessage.setErrorCode(ex.getErrorInfo().getCode());
         errorMessage.setErrorMessage(ex.getErrorInfo().getMessage());
         errorMessage.setExtraMessage(ex.getMessage());
 
-        return writeError(exchange, status, errorMessage);
+        return _writeError(exchange, status, errorMessage);
     }
 
-    /** 처리하지 않은 예외 = 9999. starter RestErrorHandler.exception과 같게 extraMessage = 예외 문구 (없으면 null). */
-    private Mono<Void> exception(ServerWebExchange exchange, Throwable ex) {
+    // 처리하지 않은 예외 = 9999. starter RestErrorHandler.exception과 같게 extraMessage = 예외 문구 (없으면 null).
+    private Mono<Void> _exception(ServerWebExchange exchange, Throwable ex) {
         ErrorInfo errorInfo = ErrorInfo.ERROR_9999;
 
         ErrorDto errorMessage = new ErrorDto();
@@ -141,10 +143,10 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
         errorMessage.setErrorMessage(errorInfo.getMessage());
         errorMessage.setExtraMessage(ex.getMessage());
 
-        return writeError(exchange, errorInfo.getHttpStatus().value(), errorMessage);
+        return _writeError(exchange, errorInfo.getHttpStatus().value(), errorMessage);
     }
 
-    private Mono<Void> writeError(ServerWebExchange exchange, int status, ErrorDto errorMessage) {
+    private Mono<Void> _writeError(ServerWebExchange exchange, int status, ErrorDto errorMessage) {
         exchange.getAttributes().put(RequestAttributes.ERROR_CODE, errorMessage.getErrorCode());
 
         byte[] body;

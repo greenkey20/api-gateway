@@ -45,10 +45,10 @@ public class ReservedPathFilter implements GlobalFilter, Ordered {
     private boolean _isReserved(PathContainer path) {
         String firstSegment = null;
         for (PathContainer.Element element : path.elements()) {
-            if (!(element instanceof PathContainer.PathSegment segment)) {
+            if (!(element instanceof PathContainer.PathSegment)) {
                 continue;
             }
-            String value = segment.valueToMatch();
+            String value = ((PathContainer.PathSegment) element).valueToMatch();
             if (DOT_SEGMENTS.contains(value) || value.indexOf('/') >= 0 || value.indexOf('\\') >= 0) {
                 return true;
             }

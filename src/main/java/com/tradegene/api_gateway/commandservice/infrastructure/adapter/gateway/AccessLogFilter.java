@@ -137,9 +137,9 @@ public class AccessLogFilter implements WebFilter, Ordered {
 
     // 응답을 보내던 중의 오류는 전역 예외 처리기가 응답으로 바꾸지 못함 → 오류 코드를 여기서 적음
     private void _writeAborted(RequestLog requestLog, Throwable ex) {
-        if (ex instanceof DomainException domainException) {
+        if (ex instanceof DomainException) {
             Map<String, Object> attributes = requestLog.getExchange().getAttributes();
-            attributes.put(RequestAttributes.ERROR_CODE, domainException.getErrorInfo().getCode());
+            attributes.put(RequestAttributes.ERROR_CODE, ((DomainException) ex).getErrorInfo().getCode());
             String reason = FailureReasonException.reasonOf(ex);
             if (reason != null) {
                 attributes.put(RequestAttributes.FAILURE_REASON, reason);
@@ -153,8 +153,8 @@ public class AccessLogFilter implements WebFilter, Ordered {
     // 응답이 끝나면 reactor-netty가 응답 객체의 채널을 늘 닫힌 것으로 보이는 가짜로 바꿈 → 요청을 받을 때 실제 채널을 잡아 둠
     private Channel _clientChannel(ServerHttpResponse response) {
         try {
-            return ServerHttpResponseDecorator.getNativeResponse(response) instanceof Connection connection
-                    ? connection.channel() : null;
+            Object nativeResponse = ServerHttpResponseDecorator.getNativeResponse(response);
+            return nativeResponse instanceof Connection ? ((Connection) nativeResponse).channel() : null;
         } catch (IllegalStateException e) {
             // 실제 연결이 없는 모의 응답은 네이티브 응답을 주지 않음
             return null;

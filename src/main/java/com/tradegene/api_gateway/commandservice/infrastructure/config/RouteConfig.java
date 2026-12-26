@@ -40,14 +40,14 @@ public class RouteConfig {
         }
     }
 
-    /** 이 빈이 있어 라이브러리는 설정 파일용 빈을 따로 만들지 않음. DB 목록을 쓸 때는 설정 파일의 라우트를 넘기지 않음. */
+    // 이 빈이 있어 라이브러리는 설정 파일용 빈을 따로 만들지 않음. DB 목록을 쓸 때는 설정 파일의 라우트를 넘기지 않음.
     @Bean
     public PropertiesRouteDefinitionLocator propertiesRouteDefinitionLocator(GatewayProperties gatewayProperties) {
         return new PropertiesRouteDefinitionLocator(
                 Code.ROUTE_SOURCE_DATABASE.equals(routeSource) ? new GatewayProperties() : gatewayProperties);
     }
 
-    /** 맞는 라우트가 없는 /app/** 요청: 아직 적재하지 못했으면 503·1008, 적재했으면 등록하지 않은 경로이므로 404·1003. */
+    // 맞는 라우트가 없는 /app/** 요청: 아직 적재하지 못했으면 503·1008, 적재했으면 등록하지 않은 경로이므로 404·1003.
     @Bean
     public SimpleUrlHandlerMapping unmatchedRouteHandlerMapping(RouteCacheStore routeCacheStore) {
         WebHandler handler = exchange -> Mono.error(routeCacheStore.isLoaded()

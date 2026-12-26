@@ -30,7 +30,4 @@ public final class RequestAttributes {
 
     // 로그 한 줄의 [traceId] 칸을 채우는 MDC 이름 (logback-spring.xml)
     public static final String TRACE_ID_MDC_KEY = "traceId";
-
-    private RequestAttributes() {
-    }
 }

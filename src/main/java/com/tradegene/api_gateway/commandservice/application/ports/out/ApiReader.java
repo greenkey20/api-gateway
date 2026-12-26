@@ -7,7 +7,7 @@ import reactor.core.publisher.Mono;
 /** API 목록 조회. */
 public interface ApiReader {
 
-    /** 취소한 행도 찾음. 없으면 빈 Mono. */
+    // 취소한 행도 찾음. 없으면 빈 Mono.
     Mono<Api> findByApiId(Long apiId);
 
     Flux<Api> findByCancelYn(String cancelYn);

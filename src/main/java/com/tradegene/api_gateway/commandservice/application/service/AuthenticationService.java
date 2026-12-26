@@ -22,7 +22,13 @@ public class AuthenticationService implements AuthenticationUseCase {
 
     @Override
     public Mono<AuthenticationVerifyUseCaseOutput> verify(AuthenticationVerifyUseCaseInput input) {
+        /* =================================================================
+         * DomainService 호출
+         * ================================================================= */
         return Mono.fromCallable(() -> authenticationDomainService.verify(_setVerifyDomainServiceInput(input)))
+                /* =================================================================
+                 * 출력값 조립
+                 * ================================================================= */
                 .map(this::_setVerifyUseCaseOutput);
     }
 

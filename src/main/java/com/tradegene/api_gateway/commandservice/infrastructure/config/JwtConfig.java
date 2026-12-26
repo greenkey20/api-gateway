@@ -1,26 +1,11 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.config;
 
-import com.nimbusds.jose.EncryptionMethod;
-import com.nimbusds.jose.JOSEException;
-import com.nimbusds.jose.JWEAlgorithm;
-import com.nimbusds.jose.JWEDecrypter;
-import com.nimbusds.jose.JWEHeader;
-import com.nimbusds.jose.JWEObject;
-import com.nimbusds.jose.Payload;
+import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.DirectDecrypter;
 import com.nimbusds.jose.crypto.DirectEncrypter;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.utils.CommonUtil;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.CompressionException;
-import io.jsonwebtoken.JwsHeader;
-import io.jsonwebtoken.JwtException;
-import io.jsonwebtoken.JwtParser;
-import io.jsonwebtoken.JwtParserBuilder;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.SigningKeyResolverAdapter;
-import io.jsonwebtoken.UnsupportedJwtException;
+import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
@@ -105,7 +90,7 @@ public class JwtConfig {
                 .build());
     }
 
-    /** 게이트웨이 토큰 서명 키 (발급·확인 공용). */
+    // 게이트웨이 토큰 서명 키 (발급·확인 공용).
     @Bean
     public Key gatewayJwtKey(Environment environment) {
         return _hmacKey(GATEWAY_SECRET_PROPERTY, _required(environment, GATEWAY_SECRET_PROPERTY),
@@ -119,7 +104,7 @@ public class JwtConfig {
                 .build());
     }
 
-    /** 웹 세션 쿠키 해독기 (여러 스레드가 같이 써도 됨). 암호 방식(dir·A256GCM)과 내용은 AuthenticationDomainService가 확인함. */
+    // 웹 세션 쿠키 해독기 (여러 스레드가 같이 써도 됨). 암호 방식(dir·A256GCM)과 내용은 AuthenticationDomainService가 확인함.
     @Bean
     public JWEDecrypter webSessionDecrypter(Environment environment) {
         byte[] key = _webSessionKey(_required(environment, WEB_SESSION_SECRET_PROPERTY));

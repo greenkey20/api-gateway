@@ -17,7 +17,7 @@ public abstract class FixtureDomainService {
         this.model = model;
     }
 
-    private io.jsonwebtoken.Claims claims() {
+    private io.jsonwebtoken.Claims _claims() {
         return null;
     }
 }

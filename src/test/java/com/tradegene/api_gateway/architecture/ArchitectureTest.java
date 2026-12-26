@@ -211,4 +211,8 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule Runner를_쓰지_않음 =
             ArchitectureRules.runnersMustNotBeUsed(BASE);
+
+    @ArchTest
+    static final ArchRule private_메서드는_밑줄로_시작 =
+            ArchitectureRules.privateMethodsMustStartWithUnderscore(BASE);
 }

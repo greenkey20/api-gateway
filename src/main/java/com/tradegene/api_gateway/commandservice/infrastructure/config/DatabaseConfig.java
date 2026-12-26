@@ -60,7 +60,7 @@ public class DatabaseConfig {
     @Value("${gateway.database.statement-timeout}")
     private Duration statementTimeout;
 
-    /** dispose: 종료할 때 연결을 닫고 끝날 때까지 기다림. */
+    // dispose: 종료할 때 연결을 닫고 끝날 때까지 기다림.
     @Bean(destroyMethod = "dispose")
     public ConnectionPool connectionPool(Environment environment) {
         _checkLimits();
