@@ -559,9 +559,9 @@ public final class ArchitectureRules {
                 .because("값 설정은 도메인 서비스가 하고 StoreImpl은 저장만 함 (기존 서비스와 같은 역할)");
     }
 
-    /** adapter.database의 StoreImpl은 업무 검사를 하지 않음: DomainException을 쓰지 않음. */
-    public static ArchRule databaseStoreImplMustNotUseDomainException(String base) {
-        return noClasses().that().resideInAPackage(cs(base) + ".infrastructure.adapter.database..")
+    /** StoreImpl은 업무 검사를 하지 않음: DomainException을 쓰지 않음 (DB, 메모리 목록 모두). */
+    public static ArchRule storeImplMustNotUseDomainException(String base) {
+        return noClasses().that().resideInAPackage(cs(base) + ".infrastructure.adapter..")
                 .and().haveSimpleNameEndingWith("StoreImpl")
                 .should().dependOnClassesThat().haveFullyQualifiedName(ex(base) + ".DomainException")
                 .because("검사는 도메인 서비스가 하고 StoreImpl은 저장만 함 (기존 서비스와 같은 역할)");

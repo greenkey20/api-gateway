@@ -2,6 +2,7 @@ package com.tradegene.api_gateway.commandservice.domain.service;
 
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiReader;
 import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
+import com.tradegene.api_gateway.commandservice.application.ports.out.RouteReader;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
@@ -17,6 +18,7 @@ import org.springframework.web.util.pattern.PatternParseException;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,7 +27,9 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -55,12 +59,19 @@ public class RouteDomainService {
     private static final Pattern API_PATH =
             Pattern.compile("(/((?!\\.{1,2}(/|$))[A-Za-z0-9._~-]+|\\{[A-Za-z_][A-Za-z0-9_]*\\}))+");
 
+    // 앞 두 칸(/app/<서비스>)을 떼는 필터 하나뿐 → 라우트 필터가 인증 뒤에 신원 헤더를 다시 넣을 수 없음
+    private static final String STRIP_SERVICE_PREFIX = "StripPrefix=2";
+
+    private static final String SERVICE_PORT = ":8000";
+
     private static final Pattern PATH_VARIABLE = Pattern.compile("\\{[^}]*\\}");
 
     // 오류 문구가 끝없이 길어지지 않게 앞의 몇 건만 적음
     private static final int MAX_REPORTED = 20;
 
     private final ApiReader apiReader;
+
+    private final RouteReader routeReader;
 
     private final RouteCacheStore routeCacheStore;
 
@@ -98,7 +109,7 @@ public class RouteDomainService {
          * ================================================================= */
         List<RouteLoadDomainServiceOutput.Row> routes = _setRoutes(apis);
         if (Code.ROUTE_SOURCE_COMPARE.equals(routeSource)) {
-            routeCacheStore.compare(routes);
+            _validSameAsProperties(routes);
         } else {
             routeCacheStore.replace(routes);
         }
@@ -203,10 +214,69 @@ public class RouteDomainService {
             row.setHttpMethod(api.getHttpMethod());
             row.setRequestPath(api.getRequestPath());
             row.setServiceName(api.getServiceName());
+            row.setPredicates(_setPredicates(api));
+            row.setFilters(List.of(STRIP_SERVICE_PREFIX));
+            row.setUri(URI.create("http://" + api.getServiceName() + SERVICE_PORT));
             row.setOrder(grid.size());
             grid.add(row);
         }
         return grid;
+    }
+
+    private List<String> _setPredicates(Api api) {
+        String path = "Path=" + api.getRequestPath();
+        return _isServiceUnit(api) ? List.of(path) : List.of(path, "Method=" + api.getHttpMethod());
+    }
+
+    // 설정 파일의 라우트와 다르면 다른 점을 모두 적어 거절함
+    private void _validSameAsProperties(List<RouteLoadDomainServiceOutput.Row> routes) {
+        Map<String, RouteLoadDomainServiceOutput.Row> database = _byId(routes);
+        Map<String, RouteLoadDomainServiceOutput.Row> properties = _byId(routeReader.findAll());
+
+        List<String> differences = new ArrayList<>();
+        TreeSet<String> ids = new TreeSet<>(database.keySet());
+        ids.addAll(properties.keySet());
+        for (String id : ids) {
+            if (!properties.containsKey(id)) {
+                differences.add(id + "(DB에만 있음)");
+            } else if (!database.containsKey(id)) {
+                differences.add(id + "(설정 파일에만 있음)");
+            } else {
+                String fields = _differentFields(database.get(id), properties.get(id));
+                if (!fields.isEmpty()) {
+                    differences.add(id + "(" + fields + " 다름)");
+                }
+            }
+        }
+        if (!differences.isEmpty()) {
+            throw new DomainException(ErrorInfo.ERROR_1008,
+                    "설정 파일의 라우트와 다름 " + differences.size() + "건: " + String.join(", ", differences));
+        }
+    }
+
+    private Map<String, RouteLoadDomainServiceOutput.Row> _byId(List<RouteLoadDomainServiceOutput.Row> routes) {
+        Map<String, RouteLoadDomainServiceOutput.Row> byId = new HashMap<>();
+        for (RouteLoadDomainServiceOutput.Row route : routes) {
+            if (byId.putIfAbsent(route.getRouteId(), route) != null) {
+                throw new DomainException(ErrorInfo.ERROR_1008, "라우트 id가 겹침: " + route.getRouteId());
+            }
+        }
+        return byId;
+    }
+
+    // 순서값은 보지 않음: 설정 파일에는 순서값이 없고, 서비스 단위 라우트는 경로가 서로 겹치지 않음
+    private String _differentFields(RouteLoadDomainServiceOutput.Row database, RouteLoadDomainServiceOutput.Row properties) {
+        List<String> fields = new ArrayList<>();
+        if (!Objects.equals(database.getPredicates(), properties.getPredicates())) {
+            fields.add("predicates");
+        }
+        if (!Objects.equals(database.getFilters(), properties.getFilters())) {
+            fields.add("filters");
+        }
+        if (!Objects.equals(database.getUri(), properties.getUri())) {
+            fields.add("uri");
+        }
+        return String.join(" ", fields);
     }
 
     private RouteLoadDomainServiceOutput _setLoadDomainServiceOutput(List<RouteLoadDomainServiceOutput.Row> routes) {

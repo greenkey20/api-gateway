@@ -163,8 +163,8 @@ class ArchitectureTest {
             ArchitectureRules.databaseStoreImplMustNotCallEntitySetters(BASE);
 
     @ArchTest
-    static final ArchRule DB용_StoreImpl은_DomainException을_쓰지_않음 =
-            ArchitectureRules.databaseStoreImplMustNotUseDomainException(BASE);
+    static final ArchRule StoreImpl은_DomainException을_쓰지_않음 =
+            ArchitectureRules.storeImplMustNotUseDomainException(BASE);
 
     // ApiStoreImpl에 save가 있어 대상이 0건이 아님
     @ArchTest
