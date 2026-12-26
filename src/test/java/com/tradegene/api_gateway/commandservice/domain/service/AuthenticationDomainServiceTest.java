@@ -85,7 +85,7 @@ class AuthenticationDomainServiceTest {
     }
 
     @Test
-    @DisplayName("유효한 common 토큰은 userId(long)·사번(sub)을 돌려줌")
+    @DisplayName("유효한 common 토큰은 userId(long)·로그인 아이디(sub)를 돌려줌")
     void 유효한_토큰_통과() {
         AuthenticationVerifyDomainServiceOutput output = domainService.verify(input(TestJwtTokens.validToken()));
 
@@ -208,7 +208,7 @@ class AuthenticationDomainServiceTest {
     }
 
     @Test
-    @DisplayName("유효한 auth 토큰은 userId = sub(long)이고 사번은 null (토큰에 사번이 없음)")
+    @DisplayName("유효한 auth 토큰은 userId = sub(long)이고 로그인 아이디는 null (토큰에 로그인 아이디가 없음)")
     void 유효한_auth_토큰_통과() {
         AuthenticationVerifyDomainServiceOutput output = domainService.verify(
                 input(TestJwtTokens.validAuthToken(), TOKEN_SOURCE_AUTH));
@@ -392,7 +392,7 @@ class AuthenticationDomainServiceTest {
     }
 
     @Test
-    @DisplayName("웹 세션: user_id는 사용자 ID, username은 사번. 만료 뒤 15초 안은 통과")
+    @DisplayName("웹 세션: user_id는 사용자 ID, username은 로그인 아이디. 만료 뒤 15초 안은 통과")
     void 세션_통과() {
         long now = Instant.now().getEpochSecond();
         for (String token : new String[] {TestSessionCookies.validToken(), session("exp", now - 5),

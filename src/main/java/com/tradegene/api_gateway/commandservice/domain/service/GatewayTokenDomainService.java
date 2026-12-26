@@ -23,7 +23,7 @@ import java.util.UUID;
 
 /**
  * 게이트웨이 토큰 서명 (ADR-033): HS384, 유효 시간 10시간.
- * 클레임 = iss(게이트웨이)·sub(사번)·userId(사용자 ID 문자열, common 토큰과 같은 모양)·jti(임의 고유 값)·iat·exp.
+ * 클레임 = iss(게이트웨이)·sub(로그인 아이디)·userId(사용자 ID 문자열, common 토큰과 같은 모양)·jti(임의 고유 값)·iat·exp.
  * 확인은 AuthenticationDomainService가 함. 서명은 CPU 계산이고, jti 난수는 운영체제 난수원에서 읽음 (리눅스 /dev/urandom, 기다리지 않음).
  */
 @Component

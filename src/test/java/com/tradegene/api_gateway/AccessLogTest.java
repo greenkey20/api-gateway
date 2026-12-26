@@ -581,7 +581,7 @@ class AccessLogTest {
     /* ===== 로그인 ===== */
 
     @Test
-    @DisplayName("로그인 성공은 userId가 남고, 실패는 입력한 사번도 userId도 남지 않음")
+    @DisplayName("로그인 성공은 userId가 남고, 실패는 입력한 로그인 아이디도 userId도 남지 않음")
     void 로그인_userId(CapturedOutput output) throws Exception {
         common.script(socket -> RawDownstreamServer.respond(socket, 200, "application/json",
                 List.of("Set-Cookie: test_token=" + TestJwtTokens.validToken()), "{\"status\":\"success\",\"content\":{}}"));

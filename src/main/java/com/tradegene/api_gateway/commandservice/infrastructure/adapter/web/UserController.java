@@ -24,7 +24,7 @@ import java.net.Inet4Address;
 import java.net.InetSocketAddress;
 
 /**
- * SDK 로그인 API (ADR-033). 토큰 없이 부를 수 있는 업무 API는 이것 하나임.
+ * SDK 로그인 API (ADR-033). 지표와 헬스 말고 토큰 없이 부를 수 있는 것은 이 API 하나임.
  * gateway.login.enabled=true일 때만 만들어짐 (꺼져 있으면 404).
  */
 @RestController
@@ -44,7 +44,7 @@ public class UserController {
          * UseCase 호출
          * ================================================================= */
         return userUseCase.login(_setLoginUseCaseInput(request, exchange.getRequest()))
-                // 접근 로그의 userId 칸. 실패하면 입력한 사번도 남기지 않음
+                // 접근 로그의 userId 칸. 실패하면 입력한 로그인 아이디도 남기지 않음
                 .doOnNext(output -> exchange.getAttributes().put(RequestAttributes.USER_ID, output.getUserId()))
                 /* =================================================================
                  * 출력값 조립 (토큰이 든 응답은 저장되지 않게 함)

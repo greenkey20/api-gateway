@@ -27,7 +27,7 @@ import java.util.concurrent.TimeoutException;
 /**
  * common 호출 (WebClient). 자동 재전송은 HttpClientConfig에서 끔.
  * - 성공 = HTTP 200이고 본문 status가 success이고 test_token 쿠키가 비어 있지 않은 값으로 정확히 1개
- * - 거절(1001) = HTTP 400이고 본문 errorCode가 0002 (없는 사번·비밀번호 오류·횟수 초과·사용 정지)
+ * - 거절(1001) = HTTP 400이고 본문 errorCode가 0002 (없는 로그인 아이디·비밀번호 오류·횟수 초과·사용 정지)
  * - 그 밖의 응답·연결 실패·읽을 수 없는 본문 = 1005, 본문을 다 읽을 때까지 시간 제한을 넘으면 1006
  * trace_id는 Reactor Context(TraceIdFilter)에서 읽어 같은 이름의 헤더로 보냄. 없으면 만들지 않고 헤더를 뺌.
  * common의 오류 문구·비밀번호·토큰은 예외 문구와 로그에 넣지 않음.

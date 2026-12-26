@@ -23,7 +23,7 @@ import java.util.Map;
 /**
  * 발급처별 JWT 검증기(JwtParser) 설정: commonJwtParser(HS512)·authJwtParser(HS256)·gatewayJwtParser(HS384). 한 번 만들어 모든 요청이 같이 씀
  * (jjwt DefaultJwtParser는 만든 뒤 바뀌지 않음). 운영 키·클레임이 같다고 가정하지 않으므로 발급처마다 설정을 따로 둠 (CLAUDE.md 3절).
- * - 서명 키 = 설정 문자열의 UTF-8 바이트 (common·auth JwtProvider 발급과 같음). common = jwt.common.secret, auth = jwt.auth.secret. 키 파일 위치 = ADR-023
+ * - 서명 키 = 설정 문자열의 UTF-8 바이트 (common·auth JwtProvider 발급과 같음). common = jwt.common.secret, auth = jwt.auth.secret. 키 위치 = ADR-029
  *   게이트웨이 = jwt.gateway.secret. 발급(GatewayTokenDomainService)과 확인이 같은 키 빈(gatewayJwtKey)을 씀 (ADR-033)
  * - 키가 없거나 비었거나 알고리즘 최소 길이(HS512 64바이트·HS384 48바이트·HS256 32바이트) 미만이면 기동 실패.
  *   auth 기대 발급자(jwt.auth.issuer)가 없거나 비어도 기동 실패.

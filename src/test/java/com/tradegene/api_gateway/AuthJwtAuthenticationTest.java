@@ -48,7 +48,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 /**
  * auth JWT 인증·자격 증명 출처 테스트 (P3-2): jwt_token 쿠키·Bearer로 온 auth 토큰을 auth 규칙(HS256만·iss = 기대 발급자·
  * sub = 0보다 큰 숫자·exp 필수)으로 검증하고, 발급처를 섞은 토큰(AUTH-007)·출처 규칙(AUTH-010) 위반은 401·1001이며
- * 하위 서비스로 넘어가지 않는지 확인함. 사번 조회(P3-3) 전이라 검증을 통과한 auth 토큰도 필터가 401로 거절함 → HTTP로는
+ * 하위 서비스로 넘어가지 않는지 확인함. 로그인 아이디 조회(P3-3) 전이라 검증을 통과한 auth 토큰도 필터가 401로 거절함 → HTTP로는
  * 통과 경로를 볼 수 없고, auth 경로가 실제로 검증에 성공하는지는 같은 컨텍스트의 AuthenticationDomainService를 직접 불러 확인함.
  * 같은 이유로 P3-3 전에는 jwt_token 거절 테스트의 HTTP 401이 D4 때문일 수 있으므로, 거절 사유(검증 규칙) 증명은
  * 같은 토큰을 AuthenticationDomainService에 넣어 1001로 거절되는지 보는 확인이 함.
@@ -198,8 +198,8 @@ class AuthJwtAuthenticationTest {
     /* ===== jwt_token 쿠키 (auth 규칙) ===== */
 
     @Test
-    @DisplayName("검증을 통과하는 auth 토큰도 사번 조회(P3-3) 전에는 401·1001이고 하위 호출 0건")
-    void 유효한_auth_토큰_사번_조회_전_거절() throws Exception {
+    @DisplayName("검증을 통과하는 auth 토큰도 로그인 아이디 조회(P3-3) 전에는 401·1001이고 하위 호출 0건")
+    void 유효한_auth_토큰_로그인_아이디_조회_전_거절() throws Exception {
         assertRejected1001(get(cookie("jwt_token=" + TestJwtTokens.validAuthToken())));
     }
 
@@ -317,8 +317,8 @@ class AuthJwtAuthenticationTest {
     }
 
     @Test
-    @DisplayName("auth 토큰(HS256)을 Bearer로 보내면 auth 경로로 검증되지만 사번 조회(P3-3) 전이라 401·1001")
-    void auth_Bearer_사번_조회_전_거절() throws Exception {
+    @DisplayName("auth 토큰(HS256)을 Bearer로 보내면 auth 경로로 검증되지만 로그인 아이디 조회(P3-3) 전이라 401·1001")
+    void auth_Bearer_로그인_아이디_조회_전_거절() throws Exception {
         assertRejected1001(get(bearer(TestJwtTokens.validAuthToken())));
     }
 

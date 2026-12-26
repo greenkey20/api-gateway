@@ -10,7 +10,7 @@ import lombok.ToString;
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public class CommonLoginRequest {
 
-    private String userDefinedField;  // 사번
+    private String userDefinedField;  // 로그인 아이디
     @ToString.Exclude
     private String password;  // 비밀번호 (로그·toString에 남기지 않음)
     private String ldapLoginYn;  // LDAP 로그인 여부. 없으면 common이 오류를 냄

@@ -6,15 +6,21 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /** SourceRules를 실제 소스(src/main)에 적용하고, 규칙이 위반을 잡고 허용 모양을 통과시키는지도 확인함. */
 class SourceRuleTest {
@@ -27,12 +33,12 @@ class SourceRuleTest {
 
     private static final String ADAPTER = "commandservice/infrastructure/adapter/";
 
-    /** 파일 경로(MAIN 기준) → 소스. */
-    private static Map<String, String> sources() throws IOException {
+    /** 파일 경로(root 기준) → 소스. */
+    private static Map<String, String> sources(Path root) throws IOException {
         Map<String, String> sources = new TreeMap<>();
-        try (Stream<Path> files = Files.walk(MAIN)) {
+        try (Stream<Path> files = Files.walk(root)) {
             for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
-                sources.put(MAIN.relativize(file).toString().replace('\\', '/'), Files.readString(file, StandardCharsets.UTF_8));
+                sources.put(root.relativize(file).toString().replace('\\', '/'), Files.readString(file, StandardCharsets.UTF_8));
             }
         }
         return sources;
@@ -44,7 +50,7 @@ class SourceRuleTest {
 
     /** target에 맞는 소스가 1개 이상이고, 그중 violation인 파일이 없음. */
     private static void assertNone(BiPredicate<String, String> target, BiPredicate<String, String> violation) throws IOException {
-        Map<String, String> targets = sources();
+        Map<String, String> targets = sources(MAIN);
         targets.entrySet().removeIf(entry -> !target.test(entry.getKey(), entry.getValue()));
         assertThat(targets).as("검사 대상").isNotEmpty();
 
@@ -226,5 +232,31 @@ class SourceRuleTest {
         assertThat(SourceRules.hasSameNameSetter("output.setAccessToken(input.getToken());")).isFalse();
         assertThat(SourceRules.hasSameNameSetter("output.setUser(input.getUserId());")).isFalse();
         assertThat(SourceRules.hasSameNameSetter("// output.setUserId(input.getUserId());")).isFalse();
+    }
+
+    /* ===== 용어 ===== */
+
+    @Test
+    @DisplayName("소스와 테스트에 쓰지 않기로 한 말이 없음 (목록 = .claude/hooks/blocked-terms.json)")
+    void 쓰지_않는_말() throws IOException {
+        Map<String, Pattern> terms = new TreeMap<>();
+        for (JsonNode term : new ObjectMapper().readTree(Path.of(".claude/hooks/blocked-terms.json").toFile()).path("terms")) {
+            if ("all".equals(term.path("scope").asText())) {
+                terms.put(term.path("term").asText(), Pattern.compile(term.path("pattern").asText()));
+            }
+        }
+        assertThat(terms).isNotEmpty();
+
+        List<String> found = new ArrayList<>();
+        for (Path root : List.of(MAIN, Path.of("src/test/java"))) {
+            for (Map.Entry<String, String> source : sources(root).entrySet()) {
+                terms.forEach((term, pattern) -> {
+                    if (pattern.matcher(source.getValue()).find()) {
+                        found.add(source.getKey() + ": " + term);
+                    }
+                });
+            }
+        }
+        assertThat(found).isEmpty();
     }
 }
