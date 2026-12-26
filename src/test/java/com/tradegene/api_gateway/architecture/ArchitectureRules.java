@@ -21,6 +21,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.core.env.Environment;
 import org.springframework.data.relational.core.mapping.Table;
@@ -708,5 +710,13 @@ public final class ArchitectureRules {
         return noClasses().that().resideInAPackage(base + "..")
                 .should().dependOnClassesThat().areAssignableTo(Qualifier.class)
                 .because("@RequiredArgsConstructor의 생성자는 필드 이름으로 빈을 고름 (기존 서비스와 같은 모양)");
+    }
+
+    /** 기동한 뒤 할 일은 ApplicationReadyEvent로 받음: ApplicationRunner, CommandLineRunner를 구현하지 않음. */
+    public static ArchRule runnersMustNotBeUsed(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .should().beAssignableTo(ApplicationRunner.class)
+                .orShould().beAssignableTo(CommandLineRunner.class)
+                .because("기존 서비스는 @EventListener(ApplicationReadyEvent.class)로 받음");
     }
 }

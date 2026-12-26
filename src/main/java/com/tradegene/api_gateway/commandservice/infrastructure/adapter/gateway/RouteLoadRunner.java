@@ -4,8 +4,8 @@ import com.tradegene.api_gateway.commandservice.application.ports.in.RouteUseCas
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import reactor.core.Disposable;
 import reactor.core.Disposables;
@@ -19,7 +19,7 @@ import java.time.Duration;
  */
 @Component
 @RequiredArgsConstructor
-public class RouteLoadRunner implements ApplicationRunner, DisposableBean {
+public class RouteLoadRunner implements DisposableBean {
 
     private final RouteUseCase routeUseCase;
 
@@ -28,8 +28,8 @@ public class RouteLoadRunner implements ApplicationRunner, DisposableBean {
     @Value("${gateway.route.load-retry-interval}")
     private Duration retryInterval;
 
-    @Override
-    public void run(ApplicationArguments args) {
+    @EventListener(ApplicationReadyEvent.class)
+    public void load() {
         firstLoad.update(routeUseCase.reload()
                 .retryWhen(Retry.fixedDelay(Long.MAX_VALUE, retryInterval))
                 .subscribe());

@@ -199,6 +199,10 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig),
                 violation("생성자 인자의 @Qualifier", "qualifier",
                         ArchitectureRules::qualifierMustNotBeUsed),
+                violation("ApplicationRunner 구현", "applicationrunner",
+                        ArchitectureRules::runnersMustNotBeUsed),
+                violation("CommandLineRunner 구현", "commandlinerunner",
+                        ArchitectureRules::runnersMustNotBeUsed),
                 violation("정한 곳 밖의 nimbus-jose-jwt", "joselibrary",
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
@@ -295,6 +299,8 @@ class ArchitectureRuleSelfTest {
                         (Function<String, ArchRule>) ArchitectureRules::webHandlersMustReturnMono),
                 Named.of("@Qualifier 금지",
                         (Function<String, ArchRule>) ArchitectureRules::qualifierMustNotBeUsed),
+                Named.of("ApplicationRunner 금지",
+                        (Function<String, ArchRule>) ArchitectureRules::runnersMustNotBeUsed),
                 Named.of("JWT 라이브러리 위치",
                         (Function<String, ArchRule>) ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }

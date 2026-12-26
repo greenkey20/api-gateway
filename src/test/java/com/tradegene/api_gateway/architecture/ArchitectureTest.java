@@ -207,4 +207,8 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule Qualifier를_쓰지_않음 =
             ArchitectureRules.qualifierMustNotBeUsed(BASE);
+
+    @ArchTest
+    static final ArchRule Runner를_쓰지_않음 =
+            ArchitectureRules.runnersMustNotBeUsed(BASE);
 }
