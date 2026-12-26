@@ -2,11 +2,11 @@ package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 
 import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
-import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.config.GatewayProperties;
 import org.springframework.cloud.gateway.event.RefreshRoutesEvent;
 import org.springframework.cloud.gateway.event.RefreshRoutesResultEvent;
@@ -47,13 +47,14 @@ public class RouteCacheStoreImpl implements RouteCacheStore, RouteDefinitionLoca
 
     private final GatewayProperties gatewayProperties;
 
-    private final RouteSourceCode routeSource;
-
     private final AtomicReference<List<RouteDefinition>> definitions = new AtomicReference<>(List.of());
 
     private final AtomicReference<RefreshRoutesResultEvent> refreshResult = new AtomicReference<>();
 
     private final AtomicBoolean loaded = new AtomicBoolean();
+
+    @Value("${gateway.route.source}")
+    private String routeSource;
 
     @Override
     public Flux<RouteDefinition> getRouteDefinitions() {
@@ -115,7 +116,7 @@ public class RouteCacheStoreImpl implements RouteCacheStore, RouteDefinitionLoca
 
     @Override
     public boolean isLoaded() {
-        return routeSource != RouteSourceCode.DATABASE || loaded.get();
+        return !Code.ROUTE_SOURCE_DATABASE.equals(routeSource) || loaded.get();
     }
 
     private List<RouteDefinition> _toDefinitions(List<RouteLoadDomainServiceOutput.Row> routes) {

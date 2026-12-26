@@ -183,7 +183,7 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::codeClassesMustOnlyHoldConstants),
                 violation("Code의 메서드", "codemethod",
                         ArchitectureRules::codeClassesMustOnlyHoldConstants),
-                violation("승인하지 않은 enum", "codeenum",
+                violation("domain.code의 enum", "codeenum",
                         ArchitectureRules::codeClassesMustOnlyHoldConstants),
                 violation("UseCase를 구현하지 않는 서비스", "servicenousecase",
                         ArchitectureRules::applicationServicesMustImplementInboundPort),

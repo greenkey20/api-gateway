@@ -639,24 +639,16 @@ public final class ArchitectureRules {
 
     /**
      * domain.code에는 상수 클래스만 둠: public static final 필드만 있고 메서드가 없음.
-     * enum은 승인된 3개만 예외. 예외를 더하려면 승인이 필요함.
+     * enum도 두지 않음 (기존 서비스의 Code와 같은 모양).
      */
     public static ArchRule codeClassesMustOnlyHoldConstants(String base) {
         String code = cs(base) + ".domain.code";
-        Set<String> approvedEnums = Set.of(
-                code + ".TokenSourceCode", code + ".AuthenticationFailureCode", code + ".RouteSourceCode");
-        DescribedPredicate<JavaClass> approvedEnum = new DescribedPredicate<>("승인된 enum") {
-            @Override
-            public boolean test(JavaClass javaClass) {
-                return javaClass.isEnum() && approvedEnums.contains(javaClass.getName());
-            }
-        };
         ArchCondition<JavaClass> condition = new ArchCondition<>("public static final 상수만 있음") {
             @Override
             public void check(JavaClass javaClass, ConditionEvents events) {
                 String name = javaClass.getName();
                 if (javaClass.isEnum()) {
-                    events.add(SimpleConditionEvent.violated(javaClass, name + " 는 승인된 enum이 아님"));
+                    events.add(SimpleConditionEvent.violated(javaClass, name + " 는 enum임"));
                     return;
                 }
                 List<String> fields = javaClass.getFields().stream()
@@ -674,7 +666,6 @@ public final class ArchitectureRules {
             }
         };
         return classes().that().resideInAPackage(code + "..")
-                .and(not(approvedEnum))
                 .should(condition)
                 .because("코드 값은 기존 서비스의 Code처럼 상수로만 둠");
     }

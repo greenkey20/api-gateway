@@ -20,7 +20,7 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 import org.springframework.cloud.gateway.config.GatewayProperties;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.service.RouteDomainService;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteCacheStoreImpl;
@@ -101,10 +101,11 @@ class DevRouteConfigTest {
                 IntStream.range(0, SERVICES.size()).mapToObj(i -> FakeApiReader.serviceRow(i + 1, SERVICES.get(i))).toList());
         FakeRouteCacheStore loaded = new FakeRouteCacheStore();
         Duration limit = Duration.ofSeconds(10);
-        RouteDomainService routeDomainService = new RouteDomainService(apiReader, loaded, RouteSourceCode.DATABASE);
+        RouteDomainService routeDomainService = new RouteDomainService(apiReader, loaded);
+        ReflectionTestUtils.setField(routeDomainService, "routeSource", Code.ROUTE_SOURCE_DATABASE);
         ReflectionTestUtils.setField(routeDomainService, "loadTimeout", limit);
         List<RouteLoadDomainServiceOutput.Row> routes = routeDomainService.load().block(limit).getGrid();
-        RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, gatewayProperties, RouteSourceCode.COMPARE);
+        RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, gatewayProperties);
 
         assertThat(gatewayProperties.getRoutes()).hasSize(30);
         assertThat(loaded.replaced()).isEqualTo(routes);

@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
@@ -41,12 +41,13 @@ class RouteDomainServiceTest {
     private static final Duration LIMIT = Duration.ofSeconds(10);
 
     private static RouteDomainService service(FakeApiReader apiReader, FakeRouteCacheStore routeCacheStore, Duration loadTimeout) {
-        return service(apiReader, routeCacheStore, RouteSourceCode.DATABASE, loadTimeout);
+        return service(apiReader, routeCacheStore, Code.ROUTE_SOURCE_DATABASE, loadTimeout);
     }
 
-    private static RouteDomainService service(FakeApiReader apiReader, FakeRouteCacheStore routeCacheStore, RouteSourceCode routeSource,
+    private static RouteDomainService service(FakeApiReader apiReader, FakeRouteCacheStore routeCacheStore, String routeSource,
             Duration loadTimeout) {
-        RouteDomainService routeDomainService = new RouteDomainService(apiReader, routeCacheStore, routeSource);
+        RouteDomainService routeDomainService = new RouteDomainService(apiReader, routeCacheStore);
+        ReflectionTestUtils.setField(routeDomainService, "routeSource", routeSource);
         ReflectionTestUtils.setField(routeDomainService, "loadTimeout", loadTimeout);
         return routeDomainService;
     }
@@ -196,7 +197,7 @@ class RouteDomainServiceTest {
     @DisplayName("잘못된 행이 있으면 저장소를 부르지 않음 (교체와 비교 모두)")
     void 잘못된_행이면_반영하지_않음() {
         List<Api> apis = List.of(serviceRow(1, "bond-order"), changed(a -> a.setHttpMethod("FOO")));
-        for (RouteSourceCode routeSource : List.of(RouteSourceCode.DATABASE, RouteSourceCode.COMPARE)) {
+        for (String routeSource : List.of(Code.ROUTE_SOURCE_DATABASE, Code.ROUTE_SOURCE_COMPARE)) {
             FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
             RouteDomainService routeDomainService =
                     service(new FakeApiReader(apis), routeCacheStore, routeSource, LIMIT);
@@ -208,11 +209,11 @@ class RouteDomainServiceTest {
     }
 
     @Test
-    @DisplayName("COMPARE면 비교만 하고 교체하지 않음")
+    @DisplayName("compare면 비교만 하고 교체하지 않음")
     void 비교만_함() {
         FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
         RouteDomainService routeDomainService = service(new FakeApiReader(List.of(serviceRow(1, "bond-order"))),
-                routeCacheStore, RouteSourceCode.COMPARE, LIMIT);
+                routeCacheStore, Code.ROUTE_SOURCE_COMPARE, LIMIT);
 
         RouteLoadDomainServiceOutput output = routeDomainService.load().block(LIMIT);
 
@@ -254,14 +255,14 @@ class RouteDomainServiceTest {
         AtomicBoolean readInNonBlockingThread = new AtomicBoolean();
         apiReader.answers(() -> Flux.just(serviceRow(1, "bond-order")).publishOn(Schedulers.parallel())
                 .doOnComplete(() -> readInNonBlockingThread.set(Schedulers.isInNonBlockingThread())));
-        for (RouteSourceCode routeSource : List.of(RouteSourceCode.DATABASE, RouteSourceCode.COMPARE)) {
+        for (String routeSource : List.of(Code.ROUTE_SOURCE_DATABASE, Code.ROUTE_SOURCE_COMPARE)) {
             FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
             readInNonBlockingThread.set(false);
 
             service(apiReader, routeCacheStore, routeSource, LIMIT).load().block(LIMIT);
 
             assertThat(readInNonBlockingThread).isTrue();
-            assertThat(routeSource == RouteSourceCode.COMPARE ? routeCacheStore.compared() : routeCacheStore.replaced()).hasSize(1);
+            assertThat(Code.ROUTE_SOURCE_COMPARE.equals(routeSource) ? routeCacheStore.compared() : routeCacheStore.replaced()).hasSize(1);
             assertThat(routeCacheStore.calledInNonBlockingThread()).isFalse();
         }
     }

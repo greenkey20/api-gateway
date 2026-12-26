@@ -9,8 +9,7 @@ import com.nimbusds.jose.JWEAlgorithm;
 import com.nimbusds.jose.JWEDecrypter;
 import com.nimbusds.jose.JWEHeader;
 import com.nimbusds.jose.JWEObject;
-import com.tradegene.api_gateway.commandservice.domain.code.AuthenticationFailureCode;
-import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
@@ -37,7 +36,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * 발급처별 JWT 검증. 출처(TokenSourceCode)가 규칙을 정함: test_token = common, jwt_token = auth,
+ * 발급처별 JWT 검증. 출처(Code.TOKEN_SOURCE_…)가 규칙을 정함: test_token = common, jwt_token = auth,
  * Bearer = 서명 확인 전에 토큰 헤더 alg만 읽어 HS512 → common·HS256 → auth·HS384 → 게이트웨이 (그 밖·읽기 실패 = 거절). 읽은 alg는 경로 선택에만 씀.
  * - common (HS512): 클레임 sub = 로그인 아이디·userId = 사용자 ID 문자열. exp 필수·iss 없음·sub·userId 모양을 이 클래스가 봄
  * - auth (HS256): 클레임 sub = 사용자 ID 문자열·iss. exp 필수·sub 모양을 이 클래스가 보고, iss = 기대 발급자는 authJwtParser가 봄.
@@ -47,7 +46,7 @@ import java.util.regex.Pattern;
  *   만료 = exp와 발급 시각(iat) + 10시간 중 먼저 오는 쪽, 15초까지 허용. 로그인 직후 쿠키의 exp는 30일 뒤라 exp만 보면 화면의 10시간과 맞지 않음
  * 서명·알고리즘 고정·zip 거절·만료(시각 오차 0)는 발급처별 JwtParser(JwtConfig)가 함.
  * 실패는 사유와 관계없이 DomainException(ERROR_1001) 하나로 끝냄 → 응답·예외 문구에 토큰·클레임·라이브러리 예외 문구를 넣지 않음.
- * 사유는 게이트웨이가 정한 코드(AuthenticationFailureCode)만 원인으로 붙임 → 접근 로그용.
+ * 사유는 게이트웨이가 정한 코드(Code.AUTHENTICATION_FAILURE_…)만 원인으로 붙임 → 접근 로그용.
  */
 @Component
 @RequiredArgsConstructor
@@ -92,66 +91,62 @@ public class AuthenticationDomainService {
         /* =================================================================
          * 3. 거래정합성 검증 (발급처 고르기, 서명·알고리즘·만료, 클레임) → 5. 출력값 조립
          * ================================================================= */
-        return switch (_resolveIssuer(input.getSource(), input.getToken())) {
-            case COMMON -> {
-                Claims claims = _parseClaims(commonJwtParser, input.getToken());
-                _validCommonClaims(claims);
-                yield _setCommonVerifyDomainServiceOutput(claims);
-            }
-            case AUTH -> {
-                Claims claims = _parseClaims(authJwtParser, input.getToken());
-                _validAuthClaims(claims);
-                yield _setAuthVerifyDomainServiceOutput(claims);
-            }
-            case GATEWAY -> {
-                Claims claims = _parseClaims(gatewayJwtParser, input.getToken());
-                _validGatewayClaims(claims);
-                // 클레임 모양이 common과 같음 (sub = 로그인 아이디, userId)
-                yield _setCommonVerifyDomainServiceOutput(claims);
-            }
-            case SESSION -> {
-                Map<String, Object> session = _decryptSession(input.getToken());
-                _validSession(session);
-                yield _setSessionVerifyDomainServiceOutput(session);
-            }
-            // 발급처를 고른 뒤에는 나올 수 없는 값
-            case BEARER -> throw _authenticationFailed(AuthenticationFailureCode.VERIFICATION_ERROR);
-        };
+        String issuer = _resolveIssuer(input.getSource(), input.getToken());
+        if (Code.TOKEN_SOURCE_COMMON.equals(issuer)) {
+            Claims claims = _parseClaims(commonJwtParser, input.getToken());
+            _validCommonClaims(claims);
+            return _setCommonVerifyDomainServiceOutput(claims);
+        }
+        if (Code.TOKEN_SOURCE_AUTH.equals(issuer)) {
+            Claims claims = _parseClaims(authJwtParser, input.getToken());
+            _validAuthClaims(claims);
+            return _setAuthVerifyDomainServiceOutput(claims);
+        }
+        if (Code.TOKEN_SOURCE_GATEWAY.equals(issuer)) {
+            Claims claims = _parseClaims(gatewayJwtParser, input.getToken());
+            _validGatewayClaims(claims);
+            // 클레임 모양이 common과 같음 (sub = 로그인 아이디, userId)
+            return _setCommonVerifyDomainServiceOutput(claims);
+        }
+        if (Code.TOKEN_SOURCE_SESSION.equals(issuer)) {
+            Map<String, Object> session = _decryptSession(input.getToken());
+            _validSession(session);
+            return _setSessionVerifyDomainServiceOutput(session);
+        }
+        // 정하지 않은 출처는 거절
+        throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_VERIFICATION_ERROR);
     }
 
     // 토큰이 없거나 비어 있거나 출처가 없으면 인증 실패 (필수 누락 0001이 아니라 인증 실패 1001로 통일)
     private void _checkVerifyInput(AuthenticationVerifyDomainServiceInput input) {
         if (input == null || CommonUtil.isNullOrBlank(input.getToken())) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MISSING);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MISSING);
         }
         if (input.getSource() == null) {
-            throw _authenticationFailed(AuthenticationFailureCode.VERIFICATION_ERROR);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_VERIFICATION_ERROR);
         }
     }
 
-    // 출처 → 발급처 (COMMON·AUTH·GATEWAY·SESSION). Bearer는 토큰 헤더 alg로 고름
-    private TokenSourceCode _resolveIssuer(TokenSourceCode source, String token) {
-        return switch (source) {
-            case COMMON -> TokenSourceCode.COMMON;
-            case AUTH -> TokenSourceCode.AUTH;
-            case GATEWAY -> TokenSourceCode.GATEWAY;
-            case SESSION -> TokenSourceCode.SESSION;
-            case BEARER -> _resolveBearerIssuer(_readHeaderAlgorithm(token));
-        };
+    // 출처 → 발급처. 쿠키는 출처가 곧 발급처이고, Bearer는 토큰 헤더 alg로 고름
+    private String _resolveIssuer(String source, String token) {
+        if (Code.TOKEN_SOURCE_BEARER.equals(source)) {
+            return _resolveBearerIssuer(_readHeaderAlgorithm(token));
+        }
+        return source;
     }
 
     // HS512 → common, HS256 → auth, HS384 → 게이트웨이, 그 밖(none·RS256 등) → 1001
-    private TokenSourceCode _resolveBearerIssuer(String algorithm) {
+    private String _resolveBearerIssuer(String algorithm) {
         if (SignatureAlgorithm.HS512.getValue().equals(algorithm)) {
-            return TokenSourceCode.COMMON;
+            return Code.TOKEN_SOURCE_COMMON;
         }
         if (SignatureAlgorithm.HS256.getValue().equals(algorithm)) {
-            return TokenSourceCode.AUTH;
+            return Code.TOKEN_SOURCE_AUTH;
         }
         if (SignatureAlgorithm.HS384.getValue().equals(algorithm)) {
-            return TokenSourceCode.GATEWAY;
+            return Code.TOKEN_SOURCE_GATEWAY;
         }
-        throw _authenticationFailed(AuthenticationFailureCode.ALGORITHM_NOT_ALLOWED);
+        throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_ALGORITHM_NOT_ALLOWED);
     }
 
     // 서명 확인 전 헤더(첫 세그먼트, Base64URL → JSON 객체)의 alg 문자열. 경로 선택에만 쓰고, 고른 JwtParser가 알고리즘을 다시 강제함.
@@ -159,17 +154,17 @@ public class AuthenticationDomainService {
     private String _readHeaderAlgorithm(String token) {
         int headerEnd = token.indexOf('.');
         if (headerEnd <= 0) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
         }
         JsonNode header;
         try {
             byte[] headerBytes = Base64.getUrlDecoder().decode(token.substring(0, headerEnd));
             header = HEADER_READER.readTree(headerBytes);
         } catch (IOException | RuntimeException e) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
         }
         if (header == null || !header.isObject() || !header.path(HEADER_ALGORITHM).isTextual()) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
         }
         return header.path(HEADER_ALGORITHM).asText();
     }
@@ -190,23 +185,23 @@ public class AuthenticationDomainService {
         try {
             jwe = JWEObject.parse(token);
         } catch (ParseException | RuntimeException e) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
         }
         // 토큰 헤더가 고른 방식을 따르지 않고, 정한 방식일 때만 풂. 압축은 풀기 전에 거절
         JWEHeader header = jwe.getHeader();
         if (!JWEAlgorithm.DIR.equals(header.getAlgorithm()) || !EncryptionMethod.A256GCM.equals(header.getEncryptionMethod())
                 || header.getCompressionAlgorithm() != null) {
-            throw _authenticationFailed(AuthenticationFailureCode.ALGORITHM_NOT_ALLOWED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_ALGORITHM_NOT_ALLOWED);
         }
         Map<String, Object> session;
         try {
             jwe.decrypt(webSessionDecrypter);
             session = jwe.getPayload().toJSONObject();
         } catch (JOSEException | RuntimeException e) {
-            throw _authenticationFailed(AuthenticationFailureCode.SIGNATURE_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_SIGNATURE_INVALID);
         }
         if (session == null) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
         }
         return session;
     }
@@ -214,62 +209,62 @@ public class AuthenticationDomainService {
     private void _validSession(Map<String, Object> session) {
         // 정수가 아니거나 long 범위를 넘으면 Long이 아님
         if (!(session.get(Claims.EXPIRATION) instanceof Long expiration) || !(session.get(Claims.ISSUED_AT) instanceof Long issuedAt)) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
         long now = Instant.now().getEpochSecond();
         if (issuedAt > now + SESSION_CLOCK_SKEW_SECONDS) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
         if (Math.min(expiration, issuedAt + SESSION_MAX_AGE_SECONDS) <= now - SESSION_CLOCK_SKEW_SECONDS) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_EXPIRED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_EXPIRED);
         }
         if (!(session.get(SESSION_USER_ID) instanceof Long userId) || userId <= 0
                 || !_isValidSubject(session.get(SESSION_EMPLOYEE_NUMBER))) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
     }
 
     // 예외의 종류만 봄 (문구는 보지 않음)
-    private AuthenticationFailureCode _failureCode(RuntimeException e) {
+    private String _failureCode(RuntimeException e) {
         if (e instanceof ExpiredJwtException) {
-            return AuthenticationFailureCode.TOKEN_EXPIRED;
+            return Code.AUTHENTICATION_FAILURE_TOKEN_EXPIRED;
         }
         if (e instanceof SignatureException) {
-            return AuthenticationFailureCode.SIGNATURE_INVALID;
+            return Code.AUTHENTICATION_FAILURE_SIGNATURE_INVALID;
         }
         // 정한 알고리즘이 아니거나(JwtConfig) 서명이 없음
         if (e instanceof UnsupportedJwtException) {
-            return AuthenticationFailureCode.ALGORITHM_NOT_ALLOWED;
+            return Code.AUTHENTICATION_FAILURE_ALGORITHM_NOT_ALLOWED;
         }
         // JwtParser가 값을 요구하는 클레임은 iss뿐임
         if (e instanceof InvalidClaimException) {
-            return AuthenticationFailureCode.ISSUER_INVALID;
+            return Code.AUTHENTICATION_FAILURE_ISSUER_INVALID;
         }
         // 사용 시작 시각(nbf)이 아직 오지 않음
         if (e instanceof PrematureJwtException) {
-            return AuthenticationFailureCode.CLAIM_INVALID;
+            return Code.AUTHENTICATION_FAILURE_CLAIM_INVALID;
         }
         if (e instanceof JwtException || e instanceof IllegalArgumentException) {
-            return AuthenticationFailureCode.TOKEN_MALFORMED;
+            return Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED;
         }
-        return AuthenticationFailureCode.VERIFICATION_ERROR;
+        return Code.AUTHENTICATION_FAILURE_VERIFICATION_ERROR;
     }
 
     // 응답은 사유와 관계없이 같고, 사유 코드는 접근 로그에만 남음
-    private DomainException _authenticationFailed(AuthenticationFailureCode failureCode) {
+    private DomainException _authenticationFailed(String failureCode) {
         DomainException exception = new DomainException(ErrorInfo.ERROR_1001);
-        exception.initCause(new FailureReasonException(failureCode.name()));
+        exception.initCause(new FailureReasonException(failureCode));
         return exception;
     }
 
     private void _validCommonClaims(Claims claims) {
         // exp 필수: jjwt 0.11.5는 exp가 없으면 만료 검사를 건너뛰고 통과시킴
         if (claims.get(Claims.EXPIRATION) == null) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
         // iss는 auth 발급 토큰에만 있음 → common 토큰으로 받지 않음
         if (claims.containsKey(Claims.ISSUER)) {
-            throw _authenticationFailed(AuthenticationFailureCode.ISSUER_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_ISSUER_INVALID);
         }
         _validEmployeeClaims(claims);
     }
@@ -278,7 +273,7 @@ public class AuthenticationDomainService {
     private void _validGatewayClaims(Claims claims) {
         // exp 필수: jjwt 0.11.5는 exp가 없으면 만료 검사를 건너뛰고 통과시킴
         if (claims.get(Claims.EXPIRATION) == null) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
         _validEmployeeClaims(claims);
     }
@@ -286,10 +281,10 @@ public class AuthenticationDomainService {
     // sub = 로그인 아이디, userId = 사용자 ID (common·게이트웨이 공통)
     private void _validEmployeeClaims(Claims claims) {
         if (!_isValidSubject(claims.get(Claims.SUBJECT))) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
         if (_parseUserId(claims.get(CLAIM_USER_ID)) == null) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
     }
 
@@ -297,11 +292,11 @@ public class AuthenticationDomainService {
     private void _validAuthClaims(Claims claims) {
         // exp 필수: jjwt 0.11.5는 exp가 없으면 만료 검사를 건너뛰고 통과시킴
         if (claims.get(Claims.EXPIRATION) == null) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
         // sub = 사용자 ID (common userId와 같은 규칙)
         if (_parseUserId(claims.get(Claims.SUBJECT)) == null) {
-            throw _authenticationFailed(AuthenticationFailureCode.CLAIM_INVALID);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
     }
 

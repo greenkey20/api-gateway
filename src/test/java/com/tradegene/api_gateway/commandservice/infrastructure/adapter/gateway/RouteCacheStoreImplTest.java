@@ -20,8 +20,9 @@ import org.springframework.cloud.gateway.filter.FilterDefinition;
 import org.springframework.cloud.gateway.handler.predicate.PredicateDefinition;
 import org.springframework.cloud.gateway.route.CachingRouteLocator;
 import org.springframework.cloud.gateway.route.RouteDefinition;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.exception.DomainException;
 
@@ -59,7 +60,7 @@ class RouteCacheStoreImplTest {
         fromFile.setFilters(List.of(new FilterDefinition("StripPrefix=2")));
         GatewayProperties properties = new GatewayProperties();
         properties.setRoutes(List.of(fromFile));
-        RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, properties, RouteSourceCode.COMPARE);
+        RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, properties);
         routeCacheStore.compare(rows("rule"));
 
         change.accept(fromFile);
@@ -74,8 +75,9 @@ class RouteCacheStoreImplTest {
         CachingRouteLocator source = new CachingRouteLocator(Flux::empty);
         AtomicReference<RouteCacheStoreImpl> store = new AtomicReference<>();
         AtomicReference<Runnable> refresh = new AtomicReference<>();
-        store.set(new RouteCacheStoreImpl(event -> refresh.get().run(), new GatewayProperties(), RouteSourceCode.DATABASE));
+        store.set(new RouteCacheStoreImpl(event -> refresh.get().run(), new GatewayProperties()));
         RouteCacheStoreImpl routeCacheStore = store.get();
+        ReflectionTestUtils.setField(routeCacheStore, "routeSource", Code.ROUTE_SOURCE_DATABASE);
         Runnable succeed = () -> routeCacheStore.onApplicationEvent(new RefreshRoutesResultEvent(source));
         List<Runnable> failures = List.of(
                 () -> routeCacheStore.onApplicationEvent(new RefreshRoutesResultEvent(source, new IllegalStateException("test"))),

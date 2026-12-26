@@ -2,7 +2,7 @@ package com.tradegene.api_gateway.commandservice.domain.service;
 
 import com.tradegene.api_gateway.commandservice.application.dto.CommonLoginResponse;
 import com.tradegene.api_gateway.commandservice.application.ports.out.CommonClient;
-import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.dto.GatewayTokenIssueDomainServiceInput;
@@ -67,7 +67,7 @@ public class UserDomainService {
     private AuthenticationVerifyDomainServiceOutput _verifyCommonToken(CommonLoginResponse response) {
         AuthenticationVerifyDomainServiceInput verifyInput = new AuthenticationVerifyDomainServiceInput();
         verifyInput.setToken(response.getToken());
-        verifyInput.setSource(TokenSourceCode.COMMON);
+        verifyInput.setSource(Code.TOKEN_SOURCE_COMMON);
         try {
             return authenticationDomainService.verify(verifyInput);
         } catch (DomainException e) {

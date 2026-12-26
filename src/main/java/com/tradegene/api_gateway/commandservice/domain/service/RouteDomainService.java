@@ -3,7 +3,6 @@ package com.tradegene.api_gateway.commandservice.domain.service;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiReader;
 import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
-import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
@@ -65,7 +64,8 @@ public class RouteDomainService {
 
     private final RouteCacheStore routeCacheStore;
 
-    private final RouteSourceCode routeSource;
+    @Value("${gateway.route.source}")
+    private String routeSource;
 
     @Value("${gateway.route.load-timeout}")
     private Duration loadTimeout;
@@ -97,7 +97,7 @@ public class RouteDomainService {
          * 4. 컴포넌트 호출
          * ================================================================= */
         List<RouteLoadDomainServiceOutput.Row> routes = _setRoutes(apis);
-        if (routeSource == RouteSourceCode.COMPARE) {
+        if (Code.ROUTE_SOURCE_COMPARE.equals(routeSource)) {
             routeCacheStore.compare(routes);
         } else {
             routeCacheStore.replace(routes);
