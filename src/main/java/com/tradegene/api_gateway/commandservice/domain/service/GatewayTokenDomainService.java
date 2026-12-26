@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.GatewayTokenIssueDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.GatewayTokenIssueDomainServiceOutput;
+import com.tradegene.api_gateway.exception.DomainException;
+import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.utils.CommonUtil;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.SerializationException;
@@ -39,6 +42,11 @@ public class GatewayTokenDomainService {
 
     public GatewayTokenIssueDomainServiceOutput issue(GatewayTokenIssueDomainServiceInput input) {
         /* =================================================================
+         * 1. 입력값 검증
+         * ================================================================= */
+        _checkIssueInput(input);
+
+        /* =================================================================
          * 4. 컴포넌트 호출 (서명)
          * ================================================================= */
         Instant issuedAt = Instant.now();
@@ -61,6 +69,18 @@ public class GatewayTokenDomainService {
         output.setToken(token);
         output.setExpiresIn(VALIDITY.toSeconds());
         return output;
+    }
+
+    private void _checkIssueInput(GatewayTokenIssueDomainServiceInput input) {
+        // 사용자 ID
+        if (input.getUserId() == null) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "사용자 ID");
+        }
+
+        // 로그인 아이디
+        if (CommonUtil.isNullOrBlank(input.getEmployeeNumber())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "아이디");
+        }
     }
 
     // 원인 예외 문구에는 클레임이 들어갈 수 있어 넘기지 않음

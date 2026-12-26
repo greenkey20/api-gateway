@@ -7,6 +7,7 @@ import com.tradegene.api_gateway.commandservice.domain.dto.*;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.utils.CommonUtil;
+import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -71,10 +72,7 @@ public class UserDomainService {
     }
 
     private GatewayTokenIssueDomainServiceInput _setIssueDomainServiceInput(AuthenticationVerifyDomainServiceOutput identity) {
-        GatewayTokenIssueDomainServiceInput issueInput = new GatewayTokenIssueDomainServiceInput();
-        issueInput.setUserId(identity.getUserId());
-        issueInput.setEmployeeNumber(identity.getEmployeeNumber());
-        return issueInput;
+        return MapperUtil.copyProperties(identity, GatewayTokenIssueDomainServiceInput.class);
     }
 
     private UserLoginDomainServiceOutput _setLoginDomainServiceOutput(AuthenticationVerifyDomainServiceOutput identity,

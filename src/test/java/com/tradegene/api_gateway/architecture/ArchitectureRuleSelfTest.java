@@ -207,6 +207,8 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::runnersMustNotBeUsed),
                 violation("_로 시작하지 않는 private 메서드", "privatemethodname",
                         ArchitectureRules::privateMethodsMustStartWithUnderscore),
+                violation("MapperUtil 밖의 BeanUtils", "beanutils",
+                        ArchitectureRules::beanUtilsMustOnlyBeUsedInMapperUtil),
                 violation("정한 곳 밖의 nimbus-jose-jwt", "joselibrary",
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
@@ -307,6 +309,8 @@ class ArchitectureRuleSelfTest {
                         (Function<String, ArchRule>) ArchitectureRules::runnersMustNotBeUsed),
                 Named.of("private 메서드 이름",
                         (Function<String, ArchRule>) ArchitectureRules::privateMethodsMustStartWithUnderscore),
+                Named.of("BeanUtils 위치",
+                        (Function<String, ArchRule>) ArchitectureRules::beanUtilsMustOnlyBeUsedInMapperUtil),
                 Named.of("JWT 라이브러리 위치",
                         (Function<String, ArchRule>) ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }

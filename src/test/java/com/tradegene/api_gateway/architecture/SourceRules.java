@@ -28,6 +28,8 @@ public final class SourceRules {
 
     private static final Pattern SECTION_COMMENT = Pattern.compile("/\\* =+\\s*\\n\\s*\\* \\S");
 
+    private static final Pattern SAME_NAME_SETTER = Pattern.compile("\\.set(\\w+)\\(\\s*\\w+\\.get\\1\\(\\)\\s*\\)");
+
     private SourceRules() {
     }
 
@@ -79,5 +81,10 @@ public final class SourceRules {
     /** 구역 주석(등호 줄 아래에 제목)이 하나라도 있는지. */
     static boolean hasSectionComment(String source) {
         return SECTION_COMMENT.matcher(source).find();
+    }
+
+    /** 이름이 같은 칸을 b.setX(a.getX())로 하나씩 옮기는지. */
+    static boolean hasSameNameSetter(String source) {
+        return SAME_NAME_SETTER.matcher(code(source)).find();
     }
 }

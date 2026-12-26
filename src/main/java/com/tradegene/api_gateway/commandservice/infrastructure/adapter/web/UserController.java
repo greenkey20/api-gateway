@@ -5,6 +5,7 @@ import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCase
 import com.tradegene.api_gateway.commandservice.application.ports.in.UserUseCase;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginResponse;
+import com.tradegene.api_gateway.utils.MapperUtil;
 import com.tradegene.api_gateway.web.ApiResponse;
 import com.tradegene.api_gateway.web.RequestAttributes;
 import lombok.RequiredArgsConstructor;
@@ -54,9 +55,7 @@ public class UserController {
     }
 
     private UserLoginUseCaseInput _setLoginUseCaseInput(UserLoginRequest request, ServerHttpRequest httpRequest) {
-        UserLoginUseCaseInput input = new UserLoginUseCaseInput();
-        input.setUserDefinedField(request.getUserDefinedField());
-        input.setPassword(request.getPassword());
+        UserLoginUseCaseInput input = MapperUtil.copyProperties(request, UserLoginUseCaseInput.class);
         input.setLoginIpAddress(_remoteIpv4(httpRequest.getRemoteAddress()));
         return input;
     }
@@ -71,11 +70,8 @@ public class UserController {
     }
 
     private UserLoginResponse _setLoginResponse(UserLoginUseCaseOutput output) {
-        UserLoginResponse response = new UserLoginResponse();
-        response.setAccessToken(output.getAccessToken());
+        UserLoginResponse response = MapperUtil.copyProperties(output, UserLoginResponse.class);
         response.setTokenType(TOKEN_TYPE);
-        response.setExpiresIn(output.getExpiresIn());
-        response.setUserId(output.getUserId());
         return response;
     }
 }

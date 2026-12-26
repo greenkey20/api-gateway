@@ -6,6 +6,7 @@ import com.tradegene.api_gateway.commandservice.application.ports.in.Authenticat
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.service.AuthenticationDomainService;
+import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -33,16 +34,10 @@ public class AuthenticationService implements AuthenticationUseCase {
     }
 
     private AuthenticationVerifyDomainServiceInput _setVerifyDomainServiceInput(AuthenticationVerifyUseCaseInput input) {
-        AuthenticationVerifyDomainServiceInput domainServiceInput = new AuthenticationVerifyDomainServiceInput();
-        domainServiceInput.setToken(input.getToken());
-        domainServiceInput.setSource(input.getSource());
-        return domainServiceInput;
+        return MapperUtil.copyProperties(input, AuthenticationVerifyDomainServiceInput.class);
     }
 
     private AuthenticationVerifyUseCaseOutput _setVerifyUseCaseOutput(AuthenticationVerifyDomainServiceOutput domainServiceOutput) {
-        AuthenticationVerifyUseCaseOutput output = new AuthenticationVerifyUseCaseOutput();
-        output.setUserId(domainServiceOutput.getUserId());
-        output.setEmployeeNumber(domainServiceOutput.getEmployeeNumber());
-        return output;
+        return MapperUtil.copyProperties(domainServiceOutput, AuthenticationVerifyUseCaseOutput.class);
     }
 }

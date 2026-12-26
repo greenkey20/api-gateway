@@ -8,6 +8,7 @@ import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServic
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
@@ -198,11 +199,8 @@ public class RouteDomainService {
 
         List<RouteLoadDomainServiceOutput.Row> grid = new ArrayList<>();
         for (Api api : sorted) {
-            RouteLoadDomainServiceOutput.Row row = new RouteLoadDomainServiceOutput.Row();
+            RouteLoadDomainServiceOutput.Row row = MapperUtil.copyProperties(api, RouteLoadDomainServiceOutput.Row.class);
             row.setRouteId(_isServiceUnit(api) ? api.getServiceName() : api.getServiceName() + "." + api.getApiIdentification());
-            row.setHttpMethod(api.getHttpMethod());
-            row.setRequestPath(api.getRequestPath());
-            row.setServiceName(api.getServiceName());
             row.setPredicates(_setPredicates(api));
             row.setFilters(List.of(STRIP_SERVICE_PREFIX));
             row.setUri(URI.create("http://" + api.getServiceName() + SERVICE_PORT));

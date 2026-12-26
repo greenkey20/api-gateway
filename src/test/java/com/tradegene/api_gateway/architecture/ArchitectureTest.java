@@ -215,4 +215,8 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule private_메서드는_밑줄로_시작 =
             ArchitectureRules.privateMethodsMustStartWithUnderscore(BASE);
+
+    @ArchTest
+    static final ArchRule BeanUtils는_MapperUtil에서만 =
+            ArchitectureRules.beanUtilsMustOnlyBeUsedInMapperUtil(BASE);
 }

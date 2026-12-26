@@ -19,6 +19,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -727,5 +728,13 @@ public final class ArchitectureRules {
                 .and().doNotHaveModifier(JavaModifier.SYNTHETIC)
                 .should().haveNameStartingWith("_")
                 .because("기존 서비스의 이름 규칙");
+    }
+
+    /** BeanUtils를 직접 쓰지 않음: 값 복사는 utils의 MapperUtil로만 함. */
+    public static ArchRule beanUtilsMustOnlyBeUsedInMapperUtil(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .and().doNotHaveFullyQualifiedName(base + ".utils.MapperUtil")
+                .should().dependOnClassesThat().areAssignableTo(BeanUtils.class)
+                .because("기존 서비스는 MapperUtil.copyProperties를 씀");
     }
 }

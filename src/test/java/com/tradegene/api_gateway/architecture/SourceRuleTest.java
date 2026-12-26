@@ -210,4 +210,21 @@ class SourceRuleTest {
         assertThat(SourceRules.hasSectionComment("/* =====\n     * 1. 입력값 검증\n     * ===== */")).isTrue();
         assertThat(SourceRules.hasSectionComment("// 1. 입력값 검증\n/* 입력값 */")).isFalse();
     }
+
+    /* ===== 값 복사 ===== */
+
+    @Test
+    @DisplayName("컨트롤러와 application service는 이름이 같은 칸을 하나씩 옮기지 않음 (MapperUtil.copyProperties를 씀)")
+    void 값_복사() throws IOException {
+        assertNone((path, source) -> isIn(path, APPLICATION_SERVICE, ADAPTER + "web/"), (path, source) -> SourceRules.hasSameNameSetter(source));
+    }
+
+    @Test
+    @DisplayName("setter와 getter의 칸 이름이 같을 때만 찾음")
+    void 값_복사를_찾음() {
+        assertThat(SourceRules.hasSameNameSetter("output.setUserId(input.getUserId());")).isTrue();
+        assertThat(SourceRules.hasSameNameSetter("output.setAccessToken(input.getToken());")).isFalse();
+        assertThat(SourceRules.hasSameNameSetter("output.setUser(input.getUserId());")).isFalse();
+        assertThat(SourceRules.hasSameNameSetter("// output.setUserId(input.getUserId());")).isFalse();
+    }
 }

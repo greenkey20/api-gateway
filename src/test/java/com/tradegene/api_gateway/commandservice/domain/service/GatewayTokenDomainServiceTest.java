@@ -1,17 +1,21 @@
 package com.tradegene.api_gateway.commandservice.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.tradegene.api_gateway.commandservice.domain.dto.GatewayTokenIssueDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.GatewayTokenIssueDomainServiceOutput;
+import com.tradegene.api_gateway.exception.DomainException;
+import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.support.TestJwtTokens;
 
 import io.jsonwebtoken.Claims;
@@ -27,10 +31,23 @@ class GatewayTokenDomainServiceTest {
     private final GatewayTokenDomainService domainService = new GatewayTokenDomainService(key);
 
     private GatewayTokenIssueDomainServiceOutput issue() {
+        return domainService.issue(input(42L, "E12345"));
+    }
+
+    private static GatewayTokenIssueDomainServiceInput input(Long userId, String employeeNumber) {
         GatewayTokenIssueDomainServiceInput input = new GatewayTokenIssueDomainServiceInput();
-        input.setUserId(42L);
-        input.setEmployeeNumber("E12345");
-        return domainService.issue(input);
+        input.setUserId(userId);
+        input.setEmployeeNumber(employeeNumber);
+        return input;
+    }
+
+    @Test
+    @DisplayName("사용자 ID나 로그인 아이디가 비면 토큰을 만들지 않고 0001로 거절")
+    void 입력이_비면_거절() {
+        for (GatewayTokenIssueDomainServiceInput input : List.of(input(null, "E12345"), input(42L, null), input(42L, " "))) {
+            assertThatThrownBy(() -> domainService.issue(input)).isInstanceOfSatisfying(DomainException.class,
+                    e -> assertThat(e.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_0001));
+        }
     }
 
     private Jws<Claims> parse(String token) {

@@ -6,6 +6,7 @@ import com.tradegene.api_gateway.commandservice.application.ports.in.UserUseCase
 import com.tradegene.api_gateway.commandservice.domain.dto.UserLoginDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.UserLoginDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.service.UserDomainService;
+import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -30,18 +31,10 @@ public class UserService implements UserUseCase {
     }
 
     private UserLoginDomainServiceInput _setLoginDomainServiceInput(UserLoginUseCaseInput input) {
-        UserLoginDomainServiceInput domainServiceInput = new UserLoginDomainServiceInput();
-        domainServiceInput.setUserDefinedField(input.getUserDefinedField());
-        domainServiceInput.setPassword(input.getPassword());
-        domainServiceInput.setLoginIpAddress(input.getLoginIpAddress());
-        return domainServiceInput;
+        return MapperUtil.copyProperties(input, UserLoginDomainServiceInput.class);
     }
 
     private UserLoginUseCaseOutput _setLoginUseCaseOutput(UserLoginDomainServiceOutput domainServiceOutput) {
-        UserLoginUseCaseOutput output = new UserLoginUseCaseOutput();
-        output.setAccessToken(domainServiceOutput.getAccessToken());
-        output.setExpiresIn(domainServiceOutput.getExpiresIn());
-        output.setUserId(domainServiceOutput.getUserId());
-        return output;
+        return MapperUtil.copyProperties(domainServiceOutput, UserLoginUseCaseOutput.class);
     }
 }

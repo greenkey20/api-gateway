@@ -147,10 +147,14 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     }
 
     // 로그인 아이디가 없는 신원(검증을 통과한 auth 토큰)은 하위로 보내지 않음 (employee_number를 비우거나 대체값으로 채우지 않음).
+    // 사용자 ID가 없으면 user_id 헤더에 글자 null이 들어가 하위 서비스가 0으로 읽으므로 함께 거절함.
     // P3-3에서 이 자리를 로그인 아이디 조회(common-query detail-all)로 로그인 아이디를 채우는 단계로 바꿈
     private void _validIdentity(AuthenticationVerifyUseCaseOutput output) {
         if (output.getEmployeeNumber() == null) {
             throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_EMPLOYEE_NUMBER_MISSING);
+        }
+        if (output.getUserId() == null) {
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CLAIM_INVALID);
         }
     }
 
