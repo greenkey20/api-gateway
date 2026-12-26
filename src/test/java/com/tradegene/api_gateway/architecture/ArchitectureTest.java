@@ -82,10 +82,9 @@ class ArchitectureTest {
     static final ArchRule 서블릿에_의존하지_않음 =
             ArchitectureRules.mustNotDependOnServlet(BASE);
 
-    // application.dto·domain.dto에 클래스가 있어 대상이 0건이 아님
     @ArchTest
-    static final ArchRule DTO와_model은_record가_아님 =
-            ArchitectureRules.dtoAndModelClassesMustNotBeRecords(BASE);
+    static final ArchRule record를_쓰지_않음 =
+            ArchitectureRules.recordsMustNotBeUsed(BASE);
 
     // 필드가 있는 클래스가 늘 있어 대상이 0건이 아님
     @ArchTest

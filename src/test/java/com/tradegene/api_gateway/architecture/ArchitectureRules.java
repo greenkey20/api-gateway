@@ -207,20 +207,11 @@ public final class ArchitectureRules {
                 .because("WebFlux 전용 모듈임");
     }
 
-    /**
-     * DTO·model 패키지의 최상위 클래스는 record가 아님 (참고 모듈과 같은 일반 클래스).
-     * 다른 클래스 안에 둔 중첩 값 묶음(record)은 허용하므로 최상위 클래스만 봄.
-     */
-    public static ArchRule dtoAndModelClassesMustNotBeRecords(String base) {
-        String c = cs(base);
-        return classes().that().resideInAnyPackage(
-                        c + ".application.dto..",
-                        c + ".domain.dto..",
-                        c + ".domain.model..",
-                        c + ".infrastructure.adapter.dto..")
-                .and().areTopLevelClasses()
-                .should().notBeAssignableTo(Record.class)
-                .because("DTO·model은 record 대신 일반 클래스로 둠");
+    /** record를 쓰지 않음 (안쪽 클래스 포함). 값 묶음은 lombok을 붙인 일반 클래스로 둠. */
+    public static ArchRule recordsMustNotBeUsed(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .should().beAssignableTo(Record.class)
+                .because("기존 서비스는 record를 쓰지 않음");
     }
 
     /**
