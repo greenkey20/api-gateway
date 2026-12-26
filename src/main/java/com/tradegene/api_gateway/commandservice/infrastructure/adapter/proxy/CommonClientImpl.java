@@ -112,8 +112,19 @@ public class CommonClientImpl implements CommonClient {
             throw _unavailable("test_token 쿠키가 1개가 아니거나 비어 있음 count=" + tokens.size(), traceId);
         }
 
+        /* =================================================================
+         * DTO 생성
+         * ================================================================= */
         CommonLoginResponse loginResponse = new CommonLoginResponse();
+
+        /* =================================================================
+         * DTO Setting
+         * ================================================================= */
         loginResponse.setToken(tokens.get(0));
+
+        /* =================================================================
+         * DTO return
+         * ================================================================= */
         return loginResponse;
     }
 

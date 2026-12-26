@@ -34,7 +34,7 @@ import java.util.Set;
  *    하나만, 그것도 1개만 있을 때 그 발급처 토큰으로 씀.
  *    test_token·jwt_token 함께, 같은 이름 쿠키·Authorization 중복, 이름 모를 쿠키만, 아무것도 없음 → 거절
  * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256·게이트웨이 HS384·웹 세션 JWE)
- * 3. 로그인 아이디 없이 통과한 신원(auth 토큰)은 거절 (로그인 아이디 조회 전, 아래 _validIdentity)
+ * 3. 로그인 아이디 없이 통과한 신원(auth 토큰)과 사용자 ID가 없는 신원은 거절 (로그인 아이디 조회 전, 아래 _validIdentity)
  * 4. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
  *    Authorization과 test_token·jwt_token·웹 세션 쿠키(조각 포함)를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
  * 5. 세션 쿠키로 온 변경 요청(POST)과 웹소켓은 Origin이 있어야 함. 없으면 403·1002 (ADR-038)
@@ -64,7 +64,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final String EMPLOYEE_NUMBER_HEADER = "employee_number";
 
     private final AuthenticationUseCase authenticationUseCase;
-
     private final WebSessionCookieResolver webSessionCookieResolver;
 
     @Override

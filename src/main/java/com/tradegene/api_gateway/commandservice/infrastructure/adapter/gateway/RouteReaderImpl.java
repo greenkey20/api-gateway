@@ -37,11 +37,22 @@ public class RouteReaderImpl implements RouteReader {
             filters.add(_text(filter.getName(), filter.getArgs()));
         }
 
+        /* =================================================================
+         * DTO 생성
+         * ================================================================= */
         RouteLoadDomainServiceOutput.Row row = new RouteLoadDomainServiceOutput.Row();
+
+        /* =================================================================
+         * DTO Setting
+         * ================================================================= */
         row.setRouteId(route.getId());
         row.setPredicates(predicates);
         row.setFilters(filters);
         row.setUri(route.getUri());
+
+        /* =================================================================
+         * DTO return
+         * ================================================================= */
         return row;
     }
 

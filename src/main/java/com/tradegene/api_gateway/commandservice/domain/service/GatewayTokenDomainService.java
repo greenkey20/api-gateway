@@ -12,6 +12,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.SerializationException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.security.Key;
@@ -26,6 +27,7 @@ import java.util.UUID;
  * 클레임 = iss(게이트웨이)·sub(로그인 아이디)·userId(사용자 ID 문자열, common 토큰과 같은 모양)·jti(임의 고유 값)·iat·exp.
  * 확인은 AuthenticationDomainService가 함. 서명은 CPU 계산이고, jti 난수는 운영체제 난수원에서 읽음 (리눅스 /dev/urandom, 기다리지 않음).
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class GatewayTokenDomainService {
@@ -73,7 +75,7 @@ public class GatewayTokenDomainService {
 
     private void _checkIssueInput(GatewayTokenIssueDomainServiceInput input) {
         // 사용자 ID
-        if (input.getUserId() == null) {
+        if (CommonUtil.isNullOrZero(input.getUserId())) {
             throw new DomainException(ErrorInfo.ERROR_0001, "사용자 ID");
         }
 

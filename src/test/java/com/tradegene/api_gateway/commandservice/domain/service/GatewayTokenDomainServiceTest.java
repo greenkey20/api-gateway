@@ -44,7 +44,7 @@ class GatewayTokenDomainServiceTest {
     @Test
     @DisplayName("사용자 ID나 로그인 아이디가 비면 토큰을 만들지 않고 0001로 거절")
     void 입력이_비면_거절() {
-        for (GatewayTokenIssueDomainServiceInput input : List.of(input(null, "E12345"), input(42L, null), input(42L, " "))) {
+        for (GatewayTokenIssueDomainServiceInput input : List.of(input(null, "E12345"), input(0L, "E12345"), input(42L, null), input(42L, " "))) {
             assertThatThrownBy(() -> domainService.issue(input)).isInstanceOfSatisfying(DomainException.class,
                     e -> assertThat(e.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_0001));
         }

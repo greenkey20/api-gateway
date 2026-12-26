@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cloud.gateway.config.GatewayProperties;
+import org.springframework.core.env.MapPropertySource;
+
+import java.util.Map;
 
 import com.tradegene.api_gateway.commandservice.application.ports.out.RouteCacheStore;
 
@@ -39,5 +43,14 @@ class RouteConfigTest {
             assertThat(context).hasFailed();
             assertThat(context.getStartupFailure()).hasStackTraceContaining(PROPERTY + " 설정은 properties, compare, database 중 하나여야 함");
         });
+    }
+
+    // withPropertyValues는 값 끝의 공백을 떼므로 설정 원천에 직접 넣음
+    @Test
+    @DisplayName("끝에 공백이 있는 값도 고쳐 읽지 않고 기동 실패")
+    void 끝에_공백() {
+        contextRunner.withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .addFirst(new MapPropertySource("test", Map.of(PROPERTY, "database "))))
+                .run(context -> assertThat(context).hasFailed());
     }
 }

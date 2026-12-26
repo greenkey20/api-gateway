@@ -14,6 +14,7 @@ import com.tradegene.api_gateway.utils.CommonUtil;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.SignatureException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -36,6 +37,7 @@ import java.util.regex.Pattern;
  * 실패는 사유와 관계없이 DomainException(ERROR_1001) 하나로 끝냄 → 응답·예외 문구에 토큰·클레임·라이브러리 예외 문구를 넣지 않음.
  * 사유는 게이트웨이가 정한 코드(Code.AUTHENTICATION_FAILURE_…)만 원인으로 붙임 → 접근 로그용.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AuthenticationDomainService {
@@ -61,13 +63,10 @@ public class AuthenticationDomainService {
     // readerFor는 변환기를 만들 때 미리 준비함 → 첫 요청이 겹쳐도 이벤트 루프가 잠금을 기다리지 않음
     private static final ObjectReader HEADER_READER = new ObjectMapper().readerFor(JsonNode.class);
 
-    // JwtParser 빈이 발급처마다 하나씩이라 필드 이름으로 빈을 고름 → 이름을 바꾸면 다른 발급처의 검증기가 들어옴
+    // JwtParser 빈이 발급처마다 하나씩이라 필드 이름으로 빈을 고름 → 이름을 서로 바꾸면 다른 발급처의 검증기가 들어옴
     private final JwtParser commonJwtParser;
-
     private final JwtParser authJwtParser;
-
     private final JwtParser gatewayJwtParser;
-
     private final JWEDecrypter webSessionDecrypter;
 
     public AuthenticationVerifyDomainServiceOutput verify(AuthenticationVerifyDomainServiceInput input) {
@@ -77,32 +76,15 @@ public class AuthenticationDomainService {
         _checkVerifyInput(input);
 
         /* =================================================================
-         * 3. 거래정합성 검증 (발급처 고르기, 서명·알고리즘·만료, 클레임) → 5. 출력값 조립
+         * 3. 거래정합성 검증
          * ================================================================= */
         String issuer = _resolveIssuer(input.getSource(), input.getToken());
-        if (Code.TOKEN_SOURCE_COMMON.equals(issuer)) {
-            Claims claims = _parseClaims(commonJwtParser, input.getToken());
-            _validCommonClaims(claims);
-            return _setCommonVerifyDomainServiceOutput(claims);
-        }
-        if (Code.TOKEN_SOURCE_AUTH.equals(issuer)) {
-            Claims claims = _parseClaims(authJwtParser, input.getToken());
-            _validAuthClaims(claims);
-            return _setAuthVerifyDomainServiceOutput(claims);
-        }
-        if (Code.TOKEN_SOURCE_GATEWAY.equals(issuer)) {
-            Claims claims = _parseClaims(gatewayJwtParser, input.getToken());
-            _validGatewayClaims(claims);
-            // 클레임 모양이 common과 같음 (sub = 로그인 아이디, userId)
-            return _setCommonVerifyDomainServiceOutput(claims);
-        }
-        if (Code.TOKEN_SOURCE_SESSION.equals(issuer)) {
-            Map<String, Object> session = _decryptSession(input.getToken());
-            _validSession(session);
-            return _setSessionVerifyDomainServiceOutput(session);
-        }
-        // 정하지 않은 출처는 거절
-        throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_VERIFICATION_ERROR);
+        Map<String, Object> claims = _verifyClaims(issuer, input.getToken());
+
+        /* =================================================================
+         * 5. 출력값 조립
+         * ================================================================= */
+        return _setVerifyDomainServiceOutput(issuer, claims);
     }
 
     // 토큰이 없거나 비어 있거나 출처가 없으면 인증 실패 (필수 누락 0001이 아니라 인증 실패 1001로 통일)
@@ -113,6 +95,32 @@ public class AuthenticationDomainService {
         if (input.getSource() == null) {
             throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_VERIFICATION_ERROR);
         }
+    }
+
+    // 발급처마다 서명·알고리즘·만료와 클레임을 확인하고, 확인한 클레임을 돌려줌
+    private Map<String, Object> _verifyClaims(String issuer, String token) {
+        if (Code.TOKEN_SOURCE_COMMON.equals(issuer)) {
+            Claims claims = _parseClaims(commonJwtParser, token);
+            _validCommonClaims(claims);
+            return claims;
+        }
+        if (Code.TOKEN_SOURCE_AUTH.equals(issuer)) {
+            Claims claims = _parseClaims(authJwtParser, token);
+            _validAuthClaims(claims);
+            return claims;
+        }
+        if (Code.TOKEN_SOURCE_GATEWAY.equals(issuer)) {
+            Claims claims = _parseClaims(gatewayJwtParser, token);
+            _validGatewayClaims(claims);
+            return claims;
+        }
+        if (Code.TOKEN_SOURCE_SESSION.equals(issuer)) {
+            Map<String, Object> session = _decryptSession(token);
+            _validSession(session);
+            return session;
+        }
+        // 정하지 않은 출처는 거절
+        throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_VERIFICATION_ERROR);
     }
 
     // 출처 → 발급처. 쿠키는 출처가 곧 발급처이고, Bearer는 토큰 헤더 alg로 고름
@@ -312,7 +320,19 @@ public class AuthenticationDomainService {
         return parsed > 0 ? parsed : null;
     }
 
-    private AuthenticationVerifyDomainServiceOutput _setCommonVerifyDomainServiceOutput(Claims claims) {
+    // 정하지 않은 발급처는 _verifyClaims가 이미 거절함
+    private AuthenticationVerifyDomainServiceOutput _setVerifyDomainServiceOutput(String issuer, Map<String, Object> claims) {
+        if (Code.TOKEN_SOURCE_AUTH.equals(issuer)) {
+            return _setAuthVerifyDomainServiceOutput(claims);
+        }
+        if (Code.TOKEN_SOURCE_SESSION.equals(issuer)) {
+            return _setSessionVerifyDomainServiceOutput(claims);
+        }
+        // 게이트웨이 토큰은 클레임 모양이 common과 같음 (sub = 로그인 아이디, userId)
+        return _setCommonVerifyDomainServiceOutput(claims);
+    }
+
+    private AuthenticationVerifyDomainServiceOutput _setCommonVerifyDomainServiceOutput(Map<String, Object> claims) {
         AuthenticationVerifyDomainServiceOutput output = new AuthenticationVerifyDomainServiceOutput();
         output.setUserId(_parseUserId(claims.get(CLAIM_USER_ID)));
         output.setEmployeeNumber((String) claims.get(Claims.SUBJECT));
@@ -327,7 +347,7 @@ public class AuthenticationDomainService {
     }
 
     // auth 토큰에는 로그인 아이디가 없음 → employeeNumber는 채우지 않음 (대체값 금지)
-    private AuthenticationVerifyDomainServiceOutput _setAuthVerifyDomainServiceOutput(Claims claims) {
+    private AuthenticationVerifyDomainServiceOutput _setAuthVerifyDomainServiceOutput(Map<String, Object> claims) {
         AuthenticationVerifyDomainServiceOutput output = new AuthenticationVerifyDomainServiceOutput();
         output.setUserId(_parseUserId(claims.get(Claims.SUBJECT)));
         return output;

@@ -9,6 +9,7 @@ import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.utils.CommonUtil;
 import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -16,14 +17,13 @@ import reactor.core.publisher.Mono;
  * SDK 로그인 순서 (ADR-033): 필수값 확인 → common 로그인 → common 토큰 확인 → 게이트웨이 토큰 발행.
  * common 토큰은 사용자 ID·로그인 아이디를 얻는 데만 쓰고 버림. 확인되지 않으면 게이트웨이 토큰을 발행하지 않음.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class UserDomainService {
 
     private final CommonClient commonClient;
-
     private final AuthenticationDomainService authenticationDomainService;
-
     private final GatewayTokenDomainService gatewayTokenDomainService;
 
     public Mono<UserLoginDomainServiceOutput> login(UserLoginDomainServiceInput input) {
@@ -39,11 +39,15 @@ public class UserDomainService {
              * ================================================================= */
             return commonClient.login(input.getUserDefinedField(), input.getPassword(), input.getLoginIpAddress())
                     .map(this::_verifyCommonToken)
-                    /* =================================================================
-                     * 5. 출력값 조립
-                     * ================================================================= */
-                    .map(identity -> _setLoginDomainServiceOutput(identity,
-                            gatewayTokenDomainService.issue(_setIssueDomainServiceInput(identity))));
+                    .map(identity -> {
+                        GatewayTokenIssueDomainServiceOutput issueOutput =
+                                gatewayTokenDomainService.issue(_setIssueDomainServiceInput(identity));
+
+                        /* =================================================================
+                         * 5. 출력값 조립
+                         * ================================================================= */
+                        return _setLoginDomainServiceOutput(identity, issueOutput);
+                    });
         });
     }
 

@@ -8,8 +8,8 @@ import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServic
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
-import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -32,6 +32,7 @@ import java.util.stream.Collectors;
  * - API 단위: 표준 메서드 1개, 경로 /app/<서비스>/ 아래의 경로 1개. 칸은 글자 또는 {변수}
  * 경로가 늘 /app/<서비스>/로 시작하므로 DB 값으로 게이트웨이의 예약 경로나 클러스터 밖 주소로 가는 라우트를 만들 수 없음.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class RouteDomainService {
@@ -62,9 +63,7 @@ public class RouteDomainService {
     private static final int MAX_REPORTED = 20;
 
     private final ApiReader apiReader;
-
     private final RouteReader routeReader;
-
     private final RouteCacheStore routeCacheStore;
 
     @Value("${gateway.route.source}")
@@ -197,9 +196,16 @@ public class RouteDomainService {
                         .thenComparing(Api::getHttpMethod))
                 .toList();
 
+        /* =================================================================
+         * DTO 생성
+         * ================================================================= */
         List<RouteLoadDomainServiceOutput.Row> grid = new ArrayList<>();
+
+        /* =================================================================
+         * DTO Setting
+         * ================================================================= */
         for (Api api : sorted) {
-            RouteLoadDomainServiceOutput.Row row = MapperUtil.copyProperties(api, RouteLoadDomainServiceOutput.Row.class);
+            RouteLoadDomainServiceOutput.Row row = new RouteLoadDomainServiceOutput.Row();
             row.setRouteId(_isServiceUnit(api) ? api.getServiceName() : api.getServiceName() + "." + api.getApiIdentification());
             row.setPredicates(_setPredicates(api));
             row.setFilters(List.of(STRIP_SERVICE_PREFIX));
@@ -207,6 +213,10 @@ public class RouteDomainService {
             row.setOrder(grid.size());
             grid.add(row);
         }
+
+        /* =================================================================
+         * DTO return
+         * ================================================================= */
         return grid;
     }
 

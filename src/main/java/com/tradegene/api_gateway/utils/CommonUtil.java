@@ -6,4 +6,8 @@ public class CommonUtil {
     public static boolean isNullOrBlank(String obj) {
         return obj == null || obj.isBlank();
     }
+
+    public static boolean isNullOrZero(Long obj) {
+        return obj == null || obj == 0;
+    }
 }

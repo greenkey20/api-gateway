@@ -8,10 +8,12 @@ import com.tradegene.api_gateway.commandservice.domain.dto.UserLoginDomainServic
 import com.tradegene.api_gateway.commandservice.domain.service.UserDomainService;
 import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
 /** 사용자 UseCase 구현. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserService implements UserUseCase {

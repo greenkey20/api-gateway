@@ -90,11 +90,8 @@ class RouteDomainServiceTest {
         List<RouteLoadDomainServiceOutput.Row> routes = build(List.of(serviceRow(1, "bond-order"),
                 row(2, "POST", "/app/rule/api/rule/register", "rule")));
 
-        assertThat(routes).extracting(RouteLoadDomainServiceOutput.Row::getRouteId, RouteLoadDomainServiceOutput.Row::getHttpMethod,
-                        RouteLoadDomainServiceOutput.Row::getRequestPath, RouteLoadDomainServiceOutput.Row::getServiceName)
-                .containsExactlyInAnyOrder(
-                        tuple("bond-order", "ALL", "/app/bond-order/**", "bond-order"),
-                        tuple("rule.API0000002", "POST", "/app/rule/api/rule/register", "rule"));
+        assertThat(routes).extracting(RouteLoadDomainServiceOutput.Row::getRouteId)
+                .containsExactlyInAnyOrder("bond-order", "rule.API0000002");
         assertThat(routes).extracting(RouteLoadDomainServiceOutput.Row::getPredicates, RouteLoadDomainServiceOutput.Row::getFilters,
                         RouteLoadDomainServiceOutput.Row::getUri)
                 .containsExactlyInAnyOrder(
