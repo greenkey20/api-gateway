@@ -1,6 +1,9 @@
 # 개인 작업 규칙 (git·svn 모두 제외)
 CLAUDE.local.md
 
+# 근거 확인 스크립트가 읽는 계정 목록 (이름을 올리지 않음)
+.claude/excluded-authors.local
+
 # 빌드·실행 산출물
 build/
 .gradle/
