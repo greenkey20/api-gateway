@@ -7,6 +7,7 @@ import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.Commo
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.web.RequestAttributes;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,13 +27,14 @@ import java.util.concurrent.TimeoutException;
 /**
  * common 호출 (WebClient). 자동 재전송은 HttpClientConfig에서 끔.
  * - 성공 = HTTP 200이고 본문 status가 success이고 test_token 쿠키가 비어 있지 않은 값으로 정확히 1개
- * - 거절(1001) = HTTP 400이고 본문 errorCode가 0002 (없는 사번·비밀번호 오류·횟수 초과·사용 정지)
+ * - 거절(1001) = HTTP 400이고 본문 errorCode가 0002 (없는 로그인 아이디·비밀번호 오류·횟수 초과·사용 정지)
  * - 그 밖의 응답·연결 실패·읽을 수 없는 본문 = 1005, 본문을 다 읽을 때까지 시간 제한을 넘으면 1006
  * trace_id는 Reactor Context(TraceIdFilter)에서 읽어 같은 이름의 헤더로 보냄. 없으면 만들지 않고 헤더를 뺌.
  * common의 오류 문구·비밀번호·토큰은 예외 문구와 로그에 넣지 않음.
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class CommonClientImpl implements CommonClient {
 
     private static final String LOGIN_PATH = "/api/user/login";
@@ -52,13 +54,8 @@ public class CommonClientImpl implements CommonClient {
 
     private final WebClient commonWebClient;
 
-    private final Duration timeout;
-
-    // lombok @RequiredArgsConstructor는 @Value를 생성자로 옮기지 않아 생성자를 직접 씀
-    public CommonClientImpl(WebClient commonWebClient, @Value("${gateway.common.timeout}") Duration timeout) {
-        this.commonWebClient = commonWebClient;
-        this.timeout = timeout;
-    }
+    @Value("${gateway.common.timeout}")
+    private Duration timeout;
 
     @Override
     public Mono<CommonLoginResponse> login(String userDefinedField, String password, String loginIpAddress) {
@@ -115,12 +112,23 @@ public class CommonClientImpl implements CommonClient {
             throw _unavailable("test_token 쿠키가 1개가 아니거나 비어 있음 count=" + tokens.size(), traceId);
         }
 
+        /* =================================================================
+         * DTO 생성
+         * ================================================================= */
         CommonLoginResponse loginResponse = new CommonLoginResponse();
+
+        /* =================================================================
+         * DTO Setting
+         * ================================================================= */
         loginResponse.setToken(tokens.get(0));
+
+        /* =================================================================
+         * DTO return
+         * ================================================================= */
         return loginResponse;
     }
 
-    // Set-Cookie 원문에서 test_token 값만 모음. ClientResponse.cookies()는 이름·경로가 같은 쿠키를 하나로 합쳐 중복을 알 수 없음
+    /** Set-Cookie 원문에서 test_token 값만 모음. ClientResponse.cookies()는 이름·경로가 같은 쿠키를 하나로 합쳐 중복을 알 수 없음 */
     private List<String> _commonTokens(List<String> setCookieHeaders) {
         String prefix = COMMON_TOKEN_COOKIE + "=";
         return setCookieHeaders.stream()

@@ -5,7 +5,7 @@
 | 상태 | 채택 |
 | 결정일 | 2026-12-14 |
 | 결정자 | 사용자 |
-| 관련 | 이슈 #1 (P0-3), `docs/ai-context/admin-ui.md`·`repository-overview.md` 5절, open-questions Q24, ADR-009 |
+| 관련 | 이슈 #1 (P0-3), `docs/ai-context/admin-ui.md`·`repository-overview.md` 5절, open-questions Q24 |
 
 ## 1. 배경 (Context)
 

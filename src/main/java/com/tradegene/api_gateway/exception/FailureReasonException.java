@@ -12,6 +12,6 @@ public class FailureReasonException extends RuntimeException {
 
     /** ex의 원인에 담긴 사유 코드. 없으면 null. */
     public static String reasonOf(Throwable ex) {
-        return ex.getCause() instanceof FailureReasonException reason ? reason.getMessage() : null;
+        return ex.getCause() instanceof FailureReasonException ? ex.getCause().getMessage() : null;
     }
 }

@@ -1,6 +1,6 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 
-import com.tradegene.api_gateway.commandservice.domain.code.AuthenticationFailureCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.exception.FailureReasonException;
@@ -45,16 +45,16 @@ public class WebSessionCookieResolver {
             }
             Matcher matcher = NAME.matcher(entry.getKey());
             if (!matcher.matches()) {
-                throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+                throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
             }
             // 같은 이름이 둘 이상이거나 http·https 이름이 함께 오면 어느 쪽을 믿을지 알 수 없음
             if (entry.getValue().size() != 1 || (baseName != null && !baseName.equals(matcher.group(1)))) {
-                throw _authenticationFailed(AuthenticationFailureCode.CREDENTIAL_DUPLICATED);
+                throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CREDENTIAL_DUPLICATED);
             }
             baseName = matcher.group(1);
             String value = entry.getValue().get(0).getValue();
             if (value.isEmpty()) {
-                throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+                throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
             }
             if (matcher.group(2) == null) {
                 whole = value;
@@ -66,18 +66,18 @@ public class WebSessionCookieResolver {
             return whole;
         }
         if (whole != null) {
-            throw _authenticationFailed(AuthenticationFailureCode.CREDENTIAL_DUPLICATED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_CREDENTIAL_DUPLICATED);
         }
         // 번호는 0부터 빠짐없이 이어져야 함
         if (chunks.lastKey() != chunks.size() - 1) {
-            throw _authenticationFailed(AuthenticationFailureCode.TOKEN_MALFORMED);
+            throw _authenticationFailed(Code.AUTHENTICATION_FAILURE_TOKEN_MALFORMED);
         }
         return String.join("", chunks.values());
     }
 
-    private DomainException _authenticationFailed(AuthenticationFailureCode failureCode) {
+    private DomainException _authenticationFailed(String failureCode) {
         DomainException exception = new DomainException(ErrorInfo.ERROR_1001);
-        exception.initCause(new FailureReasonException(failureCode.name()));
+        exception.initCause(new FailureReasonException(failureCode));
         return exception;
     }
 }

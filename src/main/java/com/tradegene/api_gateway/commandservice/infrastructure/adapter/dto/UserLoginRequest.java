@@ -9,7 +9,7 @@ import lombok.ToString;
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public class UserLoginRequest {
 
-    private String userDefinedField;  // 사번
+    private String userDefinedField;  // 로그인 아이디
     @ToString.Exclude
     private String password;  // 비밀번호 (로그·toString에 남기지 않음)
 }

@@ -21,9 +21,9 @@ import java.util.Map;
  * 테스트용 JWT 생성기 (common·auth·게이트웨이). 모든 토큰은 테스트 안에서 정한 가짜 키로 서명함 (실제 서명 키 사용 금지, CLAUDE.md 8절).
  * TEST_SECRET·AUTH_TEST_SECRET·AUTH_ISSUER·GATEWAY_TEST_SECRET은 src/test/resources/config/application.properties의
  * jwt.common.secret·jwt.auth.secret·jwt.auth.issuer·jwt.gateway.secret과 같은 값이어야 함.
- * common 토큰 모양 = common 발급과 같음 (UserDomainService 750~753·JwtProvider: sub = 사번, userId·roles = 문자열, iat·exp, kid 헤더, HS512).
+ * common 토큰 모양 = common 발급과 같음 (UserDomainService 750~753·JwtProvider: sub = 로그인 아이디, userId·roles = 문자열, iat·exp, kid 헤더, HS512).
  * auth 토큰 모양 = auth 발급과 같음 (auth JwtProvider.generateToken: sub = 사용자 ID 문자열, iat·exp·iss, kid 헤더, HS256).
- * 게이트웨이 토큰 모양 = GatewayTokenDomainService 발급과 같음 (sub = 사번, userId 문자열, iss·jti·iat·exp, HS384).
+ * 게이트웨이 토큰 모양 = GatewayTokenDomainService 발급과 같음 (sub = 로그인 아이디, userId 문자열, iss·jti·iat·exp, HS384).
  */
 public final class TestJwtTokens {
 

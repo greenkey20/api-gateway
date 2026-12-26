@@ -5,6 +5,7 @@ import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCase
 import com.tradegene.api_gateway.commandservice.application.ports.in.UserUseCase;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginResponse;
+import com.tradegene.api_gateway.utils.MapperUtil;
 import com.tradegene.api_gateway.web.ApiResponse;
 import com.tradegene.api_gateway.web.RequestAttributes;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,7 @@ import java.net.Inet4Address;
 import java.net.InetSocketAddress;
 
 /**
- * SDK 로그인 API (ADR-033). 토큰 없이 부를 수 있는 업무 API는 이것 하나임.
+ * SDK 로그인 API (ADR-033). 지표와 헬스 말고 토큰 없이 부를 수 있는 것은 이 API 하나임.
  * gateway.login.enabled=true일 때만 만들어짐 (꺼져 있으면 404).
  */
 @RestController
@@ -43,7 +44,7 @@ public class UserController {
          * UseCase 호출
          * ================================================================= */
         return userUseCase.login(_setLoginUseCaseInput(request, exchange.getRequest()))
-                // 접근 로그의 userId 칸. 실패하면 입력한 사번도 남기지 않음
+                // 접근 로그의 userId 칸. 실패하면 입력한 로그인 아이디도 남기지 않음
                 .doOnNext(output -> exchange.getAttributes().put(RequestAttributes.USER_ID, output.getUserId()))
                 /* =================================================================
                  * 출력값 조립 (토큰이 든 응답은 저장되지 않게 함)
@@ -54,28 +55,25 @@ public class UserController {
     }
 
     private UserLoginUseCaseInput _setLoginUseCaseInput(UserLoginRequest request, ServerHttpRequest httpRequest) {
-        UserLoginUseCaseInput input = new UserLoginUseCaseInput();
-        input.setUserDefinedField(request.getUserDefinedField());
-        input.setPassword(request.getPassword());
+        UserLoginUseCaseInput input = MapperUtil.copyProperties(request, UserLoginUseCaseInput.class);
         input.setLoginIpAddress(_remoteIpv4(httpRequest.getRemoteAddress()));
         return input;
     }
 
-    // 실제 접속 주소만 씀 (X-Forwarded-For는 보지 않음, server.forward-headers-strategy=none).
-    // IPv6이거나 주소를 모르면 null (common 이력의 IP 칸이 15자). 이름 풀이를 하는 메서드는 부르지 않음
+    /**
+     * 실제 접속 주소만 씀 (X-Forwarded-For는 보지 않음, server.forward-headers-strategy=none).
+     * IPv6이거나 주소를 모르면 null (common 이력의 IP 칸이 15자). 이름 풀이를 하는 메서드는 부르지 않음
+     */
     private String _remoteIpv4(InetSocketAddress remoteAddress) {
-        if (remoteAddress != null && remoteAddress.getAddress() instanceof Inet4Address address) {
-            return address.getHostAddress();
+        if (remoteAddress != null && remoteAddress.getAddress() instanceof Inet4Address) {
+            return remoteAddress.getAddress().getHostAddress();
         }
         return null;
     }
 
     private UserLoginResponse _setLoginResponse(UserLoginUseCaseOutput output) {
-        UserLoginResponse response = new UserLoginResponse();
-        response.setAccessToken(output.getAccessToken());
+        UserLoginResponse response = MapperUtil.copyProperties(output, UserLoginResponse.class);
         response.setTokenType(TOKEN_TYPE);
-        response.setExpiresIn(output.getExpiresIn());
-        response.setUserId(output.getUserId());
         return response;
     }
 }

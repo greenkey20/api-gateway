@@ -140,7 +140,7 @@ class ApiStoreTest {
         return LocalDateTime.ofInstant(Instant.now(), ZoneOffset.ofHours(9)).truncatedTo(ChronoUnit.MICROS);
     }
 
-    // 다른 예외로 감싸이지 않고 그대로 나와야 전역 예외 처리가 0001로 응답함
+    /** 다른 예외로 감싸이지 않고 그대로 나와야 전역 예외 처리가 0001로 응답함 */
     private static void assertRequired(Throwable error) {
         assertThat(error).isExactlyInstanceOf(DomainException.class)
                 .hasMessage(ErrorInfo.ERROR_0001.getMessage() + " - 아이디");
@@ -182,7 +182,7 @@ class ApiStoreTest {
                 .isEqualTo(saved.getLastModifiedAt());
     }
 
-    // equals는 BaseEntity의 칸을 보지 않으므로 칸마다 비교함
+    /** equals는 BaseEntity의 칸을 보지 않으므로 칸마다 비교함 */
     @Test
     @DisplayName("조회: 저장한 객체와 다시 조회한 객체는 기록 칸까지 모두 같고(시각은 마이크로초까지), 없는 번호는 빈 결과임")
     void 조회() {

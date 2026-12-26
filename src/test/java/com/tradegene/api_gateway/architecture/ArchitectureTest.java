@@ -1,13 +1,5 @@
 package com.tradegene.api_gateway.architecture;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -90,19 +82,26 @@ class ArchitectureTest {
     static final ArchRule 서블릿에_의존하지_않음 =
             ArchitectureRules.mustNotDependOnServlet(BASE);
 
-    // application.dto·domain.dto에 클래스가 있어 대상이 0건이 아님
     @ArchTest
-    static final ArchRule DTO와_model은_record가_아님 =
-            ArchitectureRules.dtoAndModelClassesMustNotBeRecords(BASE);
+    static final ArchRule record를_쓰지_않음 =
+            ArchitectureRules.recordsMustNotBeUsed(BASE);
 
     // 필드가 있는 클래스가 늘 있어 대상이 0건이 아님
     @ArchTest
     static final ArchRule 필드_주입을_쓰지_않음 =
             ArchitectureRules.noFieldInjection(BASE);
 
+    @ArchTest
+    static final ArchRule 설정_값은_필드로_받음 =
+            ArchitectureRules.valuesMustBeInjectedIntoFields(BASE);
+
+    @ArchTest
+    static final ArchRule Environment는_비밀을_읽는_설정에서만 =
+            ArchitectureRules.environmentMustOnlyBeUsedForSecrets(BASE);
+
     // application.service·domain.service·adapter.gateway에 static 아닌 필드가 있어 대상이 0건이 아님
     @ArchTest
-    static final ArchRule service와_adapter의_필드는_final =
+    static final ArchRule service와_adapter의_필드는_설정_값_말고는_final =
             ArchitectureRules.serviceAndAdapterFieldsMustBeFinal(BASE);
 
     // 접미사를 정한 패키지(application.dto·ports.in·service, domain.dto·service)에 클래스가 있어 대상이 0건이 아님
@@ -164,22 +163,13 @@ class ArchitectureTest {
             ArchitectureRules.databaseStoreImplMustNotCallEntitySetters(BASE);
 
     @ArchTest
-    static final ArchRule DB용_StoreImpl은_DomainException을_쓰지_않음 =
-            ArchitectureRules.databaseStoreImplMustNotUseDomainException(BASE);
+    static final ArchRule StoreImpl은_DomainException을_쓰지_않음 =
+            ArchitectureRules.storeImplMustNotUseDomainException(BASE);
 
     // ApiStoreImpl에 save가 있어 대상이 0건이 아님
     @ArchTest
     static final ArchRule DB용_StoreImpl에는_포트_메서드만 =
             ArchitectureRules.databaseStoreImplMustOnlyHavePortMethods(BASE);
-
-    // 규칙이 아니라 소스를 봄 (이유는 declaresCodeConstructor 주석). 파일이 없으면 읽기 예외로 실패함
-    @ArchTest
-    static void Code에_직접_쓴_생성자가_없음(JavaClasses classes) throws IOException {
-        Path source = Path.of("src/main/java", BASE.split("\\.")).resolve("commandservice/domain/code/Code.java");
-
-        assertThat(ArchitectureRules.declaresCodeConstructor(Files.readString(source, StandardCharsets.UTF_8)))
-                .as("Code.java에 직접 쓴 생성자가 있음 (기존 서비스의 Code에는 없음)").isFalse();
-    }
 
     // ErrorInfo 등이 늘 있어 대상이 0건이 아님
     @ArchTest
@@ -213,4 +203,20 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule JWT_라이브러리는_domain_service와_config에서만 =
             ArchitectureRules.jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig(BASE);
+
+    @ArchTest
+    static final ArchRule Qualifier를_쓰지_않음 =
+            ArchitectureRules.qualifierMustNotBeUsed(BASE);
+
+    @ArchTest
+    static final ArchRule Runner를_쓰지_않음 =
+            ArchitectureRules.runnersMustNotBeUsed(BASE);
+
+    @ArchTest
+    static final ArchRule private_메서드는_밑줄로_시작 =
+            ArchitectureRules.privateMethodsMustStartWithUnderscore(BASE);
+
+    @ArchTest
+    static final ArchRule BeanUtils는_MapperUtil에서만 =
+            ArchitectureRules.beanUtilsMustOnlyBeUsedInMapperUtil(BASE);
 }

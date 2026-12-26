@@ -1,6 +1,5 @@
 package com.tradegene.api_gateway.architecture;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -84,17 +82,23 @@ class ArchitectureRuleSelfTest {
                 violation("org.apache.catalina 의존", "catalina",
                         ArchitectureRules::mustNotDependOnServlet),
                 violation("application.dto record", "recordappdto",
-                        ArchitectureRules::dtoAndModelClassesMustNotBeRecords),
+                        ArchitectureRules::recordsMustNotBeUsed),
                 violation("domain.dto record", "recorddomaindto",
-                        ArchitectureRules::dtoAndModelClassesMustNotBeRecords),
+                        ArchitectureRules::recordsMustNotBeUsed),
                 violation("adapter.dto record", "recordadapterdto",
-                        ArchitectureRules::dtoAndModelClassesMustNotBeRecords),
+                        ArchitectureRules::recordsMustNotBeUsed),
+                violation("클래스 안쪽의 record", "recordnested",
+                        ArchitectureRules::recordsMustNotBeUsed),
                 violation("domain.model record", "recordmodel",
-                        ArchitectureRules::dtoAndModelClassesMustNotBeRecords),
+                        ArchitectureRules::recordsMustNotBeUsed),
                 violation("@Autowired 필드 주입", "fieldautowired",
                         ArchitectureRules::noFieldInjection),
-                violation("@Value 필드 주입", "fieldvalue",
-                        ArchitectureRules::noFieldInjection),
+                violation("생성자 인자의 @Value", "valueconstructor",
+                        ArchitectureRules::valuesMustBeInjectedIntoFields),
+                violation("메서드 인자의 @Value", "valuemethod",
+                        ArchitectureRules::valuesMustBeInjectedIntoFields),
+                violation("비밀이 아닌 설정을 읽는 Environment", "environmentuse",
+                        ArchitectureRules::environmentMustOnlyBeUsedForSecrets),
                 violation("application.service final 아닌 필드", "nonfinalservice",
                         ArchitectureRules::serviceAndAdapterFieldsMustBeFinal),
                 violation("adapter.proxy final 아닌 필드", "nonfinaladapter",
@@ -152,9 +156,11 @@ class ArchitectureRuleSelfTest {
                 violation("StoreImpl의 BaseEntity setter 호출", "storeimplsetterbase",
                         ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
                 violation("StoreImpl의 DomainException", "storeimplexception",
-                        ArchitectureRules::databaseStoreImplMustNotUseDomainException),
+                        ArchitectureRules::storeImplMustNotUseDomainException),
+                violation("메모리 목록 StoreImpl의 DomainException", "storeimplexceptiongateway",
+                        ArchitectureRules::storeImplMustNotUseDomainException),
                 violation("StoreImpl의 람다 안 DomainException", "storeimplexceptionlambda",
-                        ArchitectureRules::databaseStoreImplMustNotUseDomainException),
+                        ArchitectureRules::storeImplMustNotUseDomainException),
                 violation("StoreImpl의 private 보조 메서드", "storeimplhelper",
                         ArchitectureRules::databaseStoreImplMustOnlyHavePortMethods),
                 violation("StoreImpl의 포트에 없는 public 메서드", "storeimplextramethod",
@@ -181,7 +187,7 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::codeClassesMustOnlyHoldConstants),
                 violation("Code의 메서드", "codemethod",
                         ArchitectureRules::codeClassesMustOnlyHoldConstants),
-                violation("승인하지 않은 enum", "codeenum",
+                violation("domain.code의 enum", "codeenum",
                         ArchitectureRules::codeClassesMustOnlyHoldConstants),
                 violation("UseCase를 구현하지 않는 서비스", "servicenousecase",
                         ArchitectureRules::applicationServicesMustImplementInboundPort),
@@ -193,6 +199,16 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::webHandlersMustReturnMono),
                 violation("정한 곳 밖의 jjwt", "jwtlibrary",
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig),
+                violation("생성자 인자의 @Qualifier", "qualifier",
+                        ArchitectureRules::qualifierMustNotBeUsed),
+                violation("ApplicationRunner 구현", "applicationrunner",
+                        ArchitectureRules::runnersMustNotBeUsed),
+                violation("CommandLineRunner 구현", "commandlinerunner",
+                        ArchitectureRules::runnersMustNotBeUsed),
+                violation("_로 시작하지 않는 private 메서드", "privatemethodname",
+                        ArchitectureRules::privateMethodsMustStartWithUnderscore),
+                violation("MapperUtil 밖의 BeanUtils", "beanutils",
+                        ArchitectureRules::beanUtilsMustOnlyBeUsedInMapperUtil),
                 violation("정한 곳 밖의 nimbus-jose-jwt", "joselibrary",
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
@@ -237,11 +253,15 @@ class ArchitectureRuleSelfTest {
                         (Function<String, ArchRule>) ArchitectureRules::mustNotDependOnOtherTradegeneModules),
                 Named.of("서블릿 금지",
                         (Function<String, ArchRule>) ArchitectureRules::mustNotDependOnServlet),
-                Named.of("DTO·model record 금지",
-                        (Function<String, ArchRule>) ArchitectureRules::dtoAndModelClassesMustNotBeRecords),
+                Named.of("record 금지",
+                        (Function<String, ArchRule>) ArchitectureRules::recordsMustNotBeUsed),
                 Named.of("필드 주입 금지",
                         (Function<String, ArchRule>) ArchitectureRules::noFieldInjection),
-                Named.of("service·adapter 필드 final",
+                Named.of("@Value는 필드에만",
+                        (Function<String, ArchRule>) ArchitectureRules::valuesMustBeInjectedIntoFields),
+                Named.of("Environment는 비밀을 읽는 설정에서만",
+                        (Function<String, ArchRule>) ArchitectureRules::environmentMustOnlyBeUsedForSecrets),
+                Named.of("service·adapter 필드는 @Value 말고는 final",
                         (Function<String, ArchRule>) ArchitectureRules::serviceAndAdapterFieldsMustBeFinal),
                 Named.of("패키지별 이름 접미사",
                         (Function<String, ArchRule>) ArchitectureRules::classNamesMustMatchPackageSuffix),
@@ -268,7 +288,7 @@ class ArchitectureRuleSelfTest {
                 Named.of("StoreImpl은 엔티티 값을 바꾸지 않음",
                         (Function<String, ArchRule>) ArchitectureRules::databaseStoreImplMustNotCallEntitySetters),
                 Named.of("StoreImpl은 DomainException을 쓰지 않음",
-                        (Function<String, ArchRule>) ArchitectureRules::databaseStoreImplMustNotUseDomainException),
+                        (Function<String, ArchRule>) ArchitectureRules::storeImplMustNotUseDomainException),
                 Named.of("StoreImpl에는 포트 메서드만",
                         (Function<String, ArchRule>) ArchitectureRules::databaseStoreImplMustOnlyHavePortMethods),
                 Named.of("공통 클래스의 위치",
@@ -283,6 +303,14 @@ class ArchitectureRuleSelfTest {
                         (Function<String, ArchRule>) ArchitectureRules::domainServicesMustBeAnnotatedWithComponent),
                 Named.of("웹 어댑터 반환 Mono",
                         (Function<String, ArchRule>) ArchitectureRules::webHandlersMustReturnMono),
+                Named.of("@Qualifier 금지",
+                        (Function<String, ArchRule>) ArchitectureRules::qualifierMustNotBeUsed),
+                Named.of("ApplicationRunner 금지",
+                        (Function<String, ArchRule>) ArchitectureRules::runnersMustNotBeUsed),
+                Named.of("private 메서드 이름",
+                        (Function<String, ArchRule>) ArchitectureRules::privateMethodsMustStartWithUnderscore),
+                Named.of("BeanUtils 위치",
+                        (Function<String, ArchRule>) ArchitectureRules::beanUtilsMustOnlyBeUsedInMapperUtil),
                 Named.of("JWT 라이브러리 위치",
                         (Function<String, ArchRule>) ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
@@ -295,27 +323,5 @@ class ArchitectureRuleSelfTest {
         JavaClasses classes = importFixture(base);
 
         assertThatCode(() -> rule.apply(base).check(classes)).doesNotThrowAnyException();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("Code.java 소스 검사는 직접 쓴 생성자를 모두 찾음")
-    @ValueSource(strings = {
-            "public class Code { public Code() { } }",
-            "public class Code { private Code() { } }",
-            "public class Code { Code () { } }",
-            "public class Code { public static final String URL = \"http://a\"; private Code() { } }"})
-    void Code_생성자를_찾음(String source) {
-        assertThat(ArchitectureRules.declaresCodeConstructor(source)).isTrue();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("Code.java 소스 검사는 주석과 문자열 안의 생성자 모양을 생성자로 보지 않음")
-    @ValueSource(strings = {
-            "public class Code { public static final String YES = \"Y\"; }",
-            "public class Code { // private Code() { }\n }",
-            "public class Code { /* private Code() {\n } */ }",
-            "public class Code { public static final String TEXT = \"private Code() { }\"; }"})
-    void Code_생성자가_없으면_통과(String source) {
-        assertThat(ArchitectureRules.declaresCodeConstructor(source)).isFalse();
     }
 }

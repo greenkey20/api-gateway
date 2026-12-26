@@ -50,7 +50,7 @@ class ApiStoreConcurrencyTest {
         PostgresTestContainer.executeAsOwner("TRUNCATE tagw.apis;");
     }
 
-    // 라우트 이름에 저장하는 사용자를 적어 두어 기록 칸과 비교함
+    /** 라우트 이름에 저장하는 사용자를 적어 두어 기록 칸과 비교함 */
     private Mono<Api> save(String employeeNumber) {
         Api api = new Api();
         api.setApiName(employeeNumber);

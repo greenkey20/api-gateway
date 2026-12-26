@@ -97,8 +97,9 @@
   - VERIFIED-SRC 예외: 게이트웨이 Jenkinsfile만 `SITE = ""` (인프라 r16625) → 이미지 `api_gateway`. 기존 차트 밖 별도 배포·전용 주소(NodePort)로 보임 (INFERRED, 인프라 의도 미확인)
   - `podAntiAffinity` `requiredDuringScheduling…` (`topologyKey: kubernetes.io/hostname`) → 같은 앱 파드는 노드마다 1개, 복제 수 > 노드 수면 `Pending`
   - 검사: startup·readiness = `/metrics/health/readiness`, liveness = `/metrics/health/liveness` (startup 20초 대기·10초 주기·10회, readiness 5초·5초·10회, liveness 30초·15초·3회)
+  - 로그 볼륨 `/logs` = `emptyDir` (115, 145행). 파드가 없어지면 파일 로그도 없어짐
   - Prometheus 어노테이션 포트 = `service.microservice.<모듈>`, 경로 = values `prometheus.path`
   - VERIFIED-SRC dev values `replicas` 28개 모듈 모두 `1`
 - UNCONFIRMED 개발 서버가 쓰는 차트 (`tradegene-woori` vs `tradegene-woori-dev`)
   - 저장소만으로는 알 수 없음 (ArgoCD 앱 설정 없음)
-  - 차트 선택은 인프라에 위임 (open-questions Q10 해결, ADR-009 기각)
+  - 차트 선택은 인프라에 위임 (open-questions Q10 해결). 배포를 부탁할 때 기존 MSA와 같은 namespace를 요청함 → `http://<서비스명>:8000` 호출 전제

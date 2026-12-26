@@ -36,7 +36,7 @@ public class LoopbackOnlyConnectionFactoryConfiguration {
         };
     }
 
-    // 문구에 실제 주소를 넣지 않음
+    /** 문구에 실제 주소를 넣지 않음 */
     private static void _checkHost(ConnectionFactory connectionFactory, String beanName) {
         Object driver = connectionFactory;
         while (driver instanceof Wrapped<?> wrapped) {

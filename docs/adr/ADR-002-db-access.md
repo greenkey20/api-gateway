@@ -5,7 +5,7 @@
 | 상태 | 채택 |
 | 결정일 | 2026-12-14 |
 | 결정자 | 사용자 |
-| 관련 | 이슈 #2 (P1-1), ADR-001 "남은 위험" DB 항목, ADR-007 4절, ai-context PAT-011·014·015·016·027, open-questions Q8·Q9·Q20·Q21·Q24 |
+| 관련 | 이슈 #2 (P1-1), ADR-001 "남은 위험" DB 항목, ai-context PAT-011·014·015·016·027, open-questions Q8·Q9·Q20·Q21·Q24 |
 
 ## 1. 배경 (Context)
 
@@ -80,7 +80,7 @@
   3. B의 장점인 "기존 관례 일치"는 드라이버·URL 수준에 그침 (1-1절). JPA·`BaseEntity`·Querydsl은 B에서도 못 씀
 - 근거에서 뺀 것 (Codex 검토 반영): "BlockHound 엄격 운영" — 양쪽 모두 테스트에서 실행된 경로만 검사하므로 A만의 검증상 장점으로 쓰지 않음
 - 설계 방향 (구현 = P2·P4, 세부 값은 미결 항목에 따름)
-  - 의존 방향 (모듈 `CLAUDE.md` 7절): `adapter/web` → `ports/in` UseCase → `application/service`(트랜잭션 경계, `TransactionalOperator`) → `domain/service` → `ports/out` Reader/Store(`Mono`·`Flux` 반환) ← `infrastructure/adapter/database`(구현, `DatabaseClient`·`R2dbcEntityTemplate`)
+  - 의존 방향 (모듈 `CLAUDE.md` 7절): `adapter/web` → `ports/in` UseCase → `application/service`(트랜잭션 경계, `@Transactional`) → `domain/service` → `ports/out` Reader/Store(`Mono`·`Flux` 반환) ← `infrastructure/adapter/database`(구현, `DatabaseClient`·`R2dbcEntityTemplate`)
   - 게이트웨이 필터(`infrastructure/adapter/gateway`)는 정책 스냅샷 holder만 의존, DB 포트에 의존하지 않음 [제안 — ArchUnit 규칙 후보]
   - 정책 재적재 = `REPEATABLE READ` 읽기 전용 트랜잭션 하나로 정책 표 전체를 읽고, 검증한 뒤 스냅샷을 원자적으로 교체 (`AtomicReference`). 일부만 읽히거나 검증 실패면 교체하지 않음 [제안]
     - PostgreSQL 기본 `READ COMMITTED`는 SELECT마다 스냅샷이 달라 여러 표가 다른 시점으로 섞일 수 있음 (Codex 검토 지적, PostgreSQL 문서 "Transaction Isolation" 기준 = 가정) → 트랜잭션 전체가 한 스냅샷을 보는 `REPEATABLE READ`를 씀
@@ -195,7 +195,7 @@
 
 ## 8. 참고 (References)
 
-- 모듈 `CLAUDE.md` 1·2·5·7절, ADR-001 (WebFlux), ADR-004 (starter 미사용), ADR-007 4절
+- 모듈 `CLAUDE.md` 1·2·5·7절, ADR-001 (WebFlux), ADR-004 (starter 미사용)
 - ai-context `persistence.md`, `patterns.md` (PAT-011·014·015·016·025·027), `open-questions.md` (Q8·Q9·Q20·Q21·Q24)
 - 참고 모듈 (확인됨(소스), 2026-12-14 Grep·Glob): `bond_market_making_order`·`risk_management` `build.gradle`·`application-*.properties`·저장소 클래스, `algorithm_matching_engine`·`exture` `build.gradle`
 - 노션 작업 일지 "P1-1 ADR-002 DB 접근 방식 결정 (#2)"

@@ -256,6 +256,7 @@ class GatewayErrorResponseTest {
     void 오류_코드_표() {
         Map<String, Integer> expected = Map.ofEntries(
                 Map.entry("0001", 400),
+                Map.entry("0002", 400),
                 Map.entry("0003", 400),
                 Map.entry("1001", 401),
                 Map.entry("1002", 403),
@@ -263,7 +264,6 @@ class GatewayErrorResponseTest {
                 Map.entry("1004", 429),
                 Map.entry("1005", 503),
                 Map.entry("1006", 504),
-                Map.entry("1007", 409),
                 Map.entry("1008", 503),
                 Map.entry("1009", 400),
                 Map.entry("9999", 500));
@@ -306,6 +306,6 @@ class GatewayErrorResponseTest {
         assertThat(ErrorInfo.valueOfCode("9999")).isEqualTo(ErrorInfo.ERROR_9999);
         assertThat(ErrorInfo.valueOfCode(null)).isNull();
         assertThat(ErrorInfo.valueOfCode(" ")).isNull();
-        assertThat(ErrorInfo.valueOfCode("0002")).isNull();
+        assertThat(ErrorInfo.valueOfCode("1007")).isNull();
     }
 }

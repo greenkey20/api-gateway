@@ -19,6 +19,12 @@ import java.time.Duration;
 @Configuration
 public class HttpClientConfig {
 
+    @Value("${gateway.common.url}")
+    private String commonUrl;
+
+    @Value("${gateway.common.connect-timeout}")
+    private Duration commonConnectTimeout;
+
     /** reactor-netty의 자동 재전송을 끔: 기본값은 연결이 끊기면 POST도 한 번 다시 보낼 수 있음 (ADR-032). */
     @Bean
     public HttpClientCustomizer disableRetryHttpClientCustomizer() {
@@ -26,16 +32,14 @@ public class HttpClientConfig {
     }
 
     @Bean
-    public WebClient commonWebClient(WebClient.Builder builder, ObjectProvider<HttpClientCustomizer> customizers,
-            @Value("${gateway.common.url}") String url,
-            @Value("${gateway.common.connect-timeout}") Duration connectTimeout) {
+    public WebClient commonWebClient(WebClient.Builder builder, ObjectProvider<HttpClientCustomizer> customizers) {
         HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(connectTimeout.toMillis()));
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, Math.toIntExact(commonConnectTimeout.toMillis()));
         for (HttpClientCustomizer customizer : customizers.orderedStream().toList()) {
             httpClient = customizer.customize(httpClient);
         }
 
-        return builder.baseUrl(url)
+        return builder.baseUrl(commonUrl)
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
                 .build();
     }

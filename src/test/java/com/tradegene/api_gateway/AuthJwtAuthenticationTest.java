@@ -32,7 +32,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.service.AuthenticationDomainService;
@@ -48,7 +48,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 /**
  * auth JWT 인증·자격 증명 출처 테스트 (P3-2): jwt_token 쿠키·Bearer로 온 auth 토큰을 auth 규칙(HS256만·iss = 기대 발급자·
  * sub = 0보다 큰 숫자·exp 필수)으로 검증하고, 발급처를 섞은 토큰(AUTH-007)·출처 규칙(AUTH-010) 위반은 401·1001이며
- * 하위 서비스로 넘어가지 않는지 확인함. 사번 조회(P3-3) 전이라 검증을 통과한 auth 토큰도 필터가 401로 거절함 → HTTP로는
+ * 하위 서비스로 넘어가지 않는지 확인함. 로그인 아이디 조회(P3-3) 전이라 검증을 통과한 auth 토큰도 필터가 401로 거절함 → HTTP로는
  * 통과 경로를 볼 수 없고, auth 경로가 실제로 검증에 성공하는지는 같은 컨텍스트의 AuthenticationDomainService를 직접 불러 확인함.
  * 같은 이유로 P3-3 전에는 jwt_token 거절 테스트의 HTTP 401이 D4 때문일 수 있으므로, 거절 사유(검증 규칙) 증명은
  * 같은 토큰을 AuthenticationDomainService에 넣어 1001로 거절되는지 보는 확인이 함.
@@ -154,9 +154,9 @@ class AuthJwtAuthenticationTest {
         return claims;
     }
 
-    /* ===== 검증기 주입 (D3: @Qualifier로 빈 이름대로 받음) ===== */
+    /* ===== 검증기 주입 (필드 이름으로 빈을 고름) ===== */
 
-    private static AuthenticationVerifyDomainServiceInput input(String token, TokenSourceCode source) {
+    private static AuthenticationVerifyDomainServiceInput input(String token, String source) {
         AuthenticationVerifyDomainServiceInput input = new AuthenticationVerifyDomainServiceInput();
         input.setToken(token);
         input.setSource(source);
@@ -164,37 +164,42 @@ class AuthJwtAuthenticationTest {
     }
 
     /** 같은 토큰이 스프링 컨텍스트의 AuthenticationDomainService에서도 1001로 거절되는지 (HTTP 401이 D4 때문만이 아님을 보임). */
-    private void assertDomainRejected1001(String token, TokenSourceCode source) {
+    private void assertDomainRejected1001(String token, String source) {
         assertThatThrownBy(() -> authenticationDomainService.verify(input(token, source)))
                 .isInstanceOfSatisfying(DomainException.class,
                         e -> assertThat(e.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_1001));
     }
 
     @Test
-    @DisplayName("스프링 컨텍스트의 AuthenticationDomainService가 common·auth 검증기를 맞게 받음 (각 출처에서 통과, 바꿔 넣으면 거절)")
+    @DisplayName("스프링 컨텍스트의 AuthenticationDomainService가 common·auth·게이트웨이 검증기를 맞게 받음 (각 출처에서 통과, 바꿔 넣으면 거절)")
     void 검증기_주입_확인() {
         AuthenticationVerifyDomainServiceOutput common = authenticationDomainService.verify(
-                input(TestJwtTokens.validToken(), TokenSourceCode.COMMON));
+                input(TestJwtTokens.validToken(), Code.TOKEN_SOURCE_COMMON));
         AuthenticationVerifyDomainServiceOutput auth = authenticationDomainService.verify(
-                input(TestJwtTokens.validAuthToken(), TokenSourceCode.AUTH));
+                input(TestJwtTokens.validAuthToken(), Code.TOKEN_SOURCE_AUTH));
         AuthenticationVerifyDomainServiceOutput bearerAuth = authenticationDomainService.verify(
-                input(TestJwtTokens.validAuthToken(), TokenSourceCode.BEARER));
+                input(TestJwtTokens.validAuthToken(), Code.TOKEN_SOURCE_BEARER));
+        AuthenticationVerifyDomainServiceOutput gateway = authenticationDomainService.verify(
+                input(TestJwtTokens.validGatewayToken(), Code.TOKEN_SOURCE_GATEWAY));
 
         assertThat(common.getEmployeeNumber()).isEqualTo(TestJwtTokens.EMPLOYEE_NUMBER);
         assertThat(auth.getUserId()).isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
         assertThat(auth.getEmployeeNumber()).isNull();
         assertThat(bearerAuth.getUserId()).isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
-        assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validToken(), TokenSourceCode.AUTH)))
+        assertThat(gateway.getEmployeeNumber()).isEqualTo(TestJwtTokens.EMPLOYEE_NUMBER);
+        assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validToken(), Code.TOKEN_SOURCE_GATEWAY)))
                 .isInstanceOf(DomainException.class);
-        assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validAuthToken(), TokenSourceCode.COMMON)))
+        assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validToken(), Code.TOKEN_SOURCE_AUTH)))
+                .isInstanceOf(DomainException.class);
+        assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validAuthToken(), Code.TOKEN_SOURCE_COMMON)))
                 .isInstanceOf(DomainException.class);
     }
 
     /* ===== jwt_token 쿠키 (auth 규칙) ===== */
 
     @Test
-    @DisplayName("검증을 통과하는 auth 토큰도 사번 조회(P3-3) 전에는 401·1001이고 하위 호출 0건")
-    void 유효한_auth_토큰_사번_조회_전_거절() throws Exception {
+    @DisplayName("검증을 통과하는 auth 토큰도 로그인 아이디 조회(P3-3) 전에는 401·1001이고 하위 호출 0건")
+    void 유효한_auth_토큰_로그인_아이디_조회_전_거절() throws Exception {
         assertRejected1001(get(cookie("jwt_token=" + TestJwtTokens.validAuthToken())));
     }
 
@@ -209,22 +214,22 @@ class AuthJwtAuthenticationTest {
     @MethodSource("authIssuerViolations")
     void AUTH_006_iss_규칙_위반_거절(String caseName, String token) throws Exception {
         assertRejected1001(get(cookie("jwt_token=" + token)));
-        assertDomainRejected1001(token, TokenSourceCode.AUTH);
+        assertDomainRejected1001(token, Code.TOKEN_SOURCE_AUTH);
     }
 
     static Stream<Arguments> mixedIssuers() {
         return Stream.of(
-                Arguments.of("test_token에 auth 토큰(HS256·iss)", "test_token", TestJwtTokens.validAuthToken(), TokenSourceCode.COMMON),
-                Arguments.of("jwt_token에 common 토큰(HS512)", "jwt_token", TestJwtTokens.validToken(), TokenSourceCode.AUTH),
+                Arguments.of("test_token에 auth 토큰(HS256·iss)", "test_token", TestJwtTokens.validAuthToken(), Code.TOKEN_SOURCE_COMMON),
+                Arguments.of("jwt_token에 common 토큰(HS512)", "jwt_token", TestJwtTokens.validToken(), Code.TOKEN_SOURCE_AUTH),
                 Arguments.of("jwt_token에 auth 키 바이트로 HS512 서명한 auth 모양 토큰", "jwt_token", TestJwtTokens.sign(
                         TestJwtTokens.AUTH_TEST_SECRET, SignatureAlgorithm.HS512, TestJwtTokens.authClaims(),
-                        TestJwtTokens.AUTH_USER_ID, future()), TokenSourceCode.AUTH));
+                        TestJwtTokens.AUTH_USER_ID, future()), Code.TOKEN_SOURCE_AUTH));
     }
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("AUTH-007 쿠키 이름과 맞지 않는 발급처 토큰은 401·1001")
     @MethodSource("mixedIssuers")
-    void AUTH_007_발급처_섞인_토큰_거절(String caseName, String cookieName, String token, TokenSourceCode source)
+    void AUTH_007_발급처_섞인_토큰_거절(String caseName, String cookieName, String token, String source)
             throws Exception {
         assertRejected1001(get(cookie(cookieName + "=" + token)));
         assertDomainRejected1001(token, source);
@@ -246,7 +251,7 @@ class AuthJwtAuthenticationTest {
     @MethodSource("badAuthTokens")
     void auth_토큰_규칙_위반_거절(String caseName, String token) throws Exception {
         assertRejected1001(get(cookie("jwt_token=" + token)));
-        assertDomainRejected1001(token, TokenSourceCode.AUTH);
+        assertDomainRejected1001(token, Code.TOKEN_SOURCE_AUTH);
     }
 
     /* ===== 자격 증명 출처 (ADR-011, AUTH-010) ===== */
@@ -312,8 +317,8 @@ class AuthJwtAuthenticationTest {
     }
 
     @Test
-    @DisplayName("auth 토큰(HS256)을 Bearer로 보내면 auth 경로로 검증되지만 사번 조회(P3-3) 전이라 401·1001")
-    void auth_Bearer_사번_조회_전_거절() throws Exception {
+    @DisplayName("auth 토큰(HS256)을 Bearer로 보내면 auth 경로로 검증되지만 로그인 아이디 조회(P3-3) 전이라 401·1001")
+    void auth_Bearer_로그인_아이디_조회_전_거절() throws Exception {
         assertRejected1001(get(bearer(TestJwtTokens.validAuthToken())));
     }
 

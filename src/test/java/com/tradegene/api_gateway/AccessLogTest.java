@@ -88,7 +88,7 @@ class AccessLogTest {
     @TestConfiguration
     static class DefectRoute {
 
-        // 본문을 읽다 끊긴 뒤 게이트웨이 코드에서 결함이 난 상황
+        /** 본문을 읽다 끊긴 뒤 게이트웨이 코드에서 결함이 난 상황 */
         @Bean
         RouterFunction<ServerResponse> defectRoute() {
             return RouterFunctions.route(RequestPredicates.POST("/test-defect"), request -> request.bodyToMono(String.class)
@@ -581,7 +581,7 @@ class AccessLogTest {
     /* ===== 로그인 ===== */
 
     @Test
-    @DisplayName("로그인 성공은 userId가 남고, 실패는 입력한 사번도 userId도 남지 않음")
+    @DisplayName("로그인 성공은 userId가 남고, 실패는 입력한 로그인 아이디도 userId도 남지 않음")
     void 로그인_userId(CapturedOutput output) throws Exception {
         common.script(socket -> RawDownstreamServer.respond(socket, 200, "application/json",
                 List.of("Set-Cookie: test_token=" + TestJwtTokens.validToken()), "{\"status\":\"success\",\"content\":{}}"));

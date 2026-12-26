@@ -4,7 +4,7 @@
 - 보내기 전: `Dockerfile`·`Jenkinsfile` SVN 커밋 (메시지가 "커밋해 두었습니다"를 전제로 함)
 - 보내는 메시지 = 1절 (2026-12-17 사용자 결정: Jenkins 잡·helm 템플릿·values-dev는 담당자가 기존 모듈과 같게 처리하므로 자세히 쓰지 않음)
 - 2절 = 담당자가 물어볼 때 답할 참고 내용. 근거 = 기존 rule-query 템플릿(`k8s/helm/tradegene/tradegene-woori/templates/rule-query/`)·values-dev 칸 이름 (확인됨(소스), 값은 읽지 않음)
-- 서명 키 Secret은 요청하지 않음 (ADR-023: 기존 MSA처럼 설정 파일에 둠)
+- 서명 키 Secret은 요청하지 않음 (ADR-029: 기존 MSA처럼 설정 파일에 둠)
 
 ## 1. 보내는 메시지
 

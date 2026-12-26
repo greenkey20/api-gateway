@@ -89,7 +89,7 @@ class UserLoginTest {
 
     /* ===== 보조 ===== */
 
-    // 클라이언트 로그가 같은 출력에 섞이지 않게 JDK HttpClient를 씀 (WebTestClient는 DEBUG에서 요청 본문을 남김)
+    /** 클라이언트 로그가 같은 출력에 섞이지 않게 JDK HttpClient를 씀 (WebTestClient는 DEBUG에서 요청 본문을 남김) */
     private HttpResponse<String> login(String json) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/user/login"))
                 .timeout(Duration.ofSeconds(20))

@@ -18,13 +18,13 @@
 | PAT-005 | 하위 호출 헤더 전파 (Feign·Kafka) | 적용 (계약만) | http-trace.md 1절, kafka.md |
 | PAT-006 | CORS | 적용 | http-trace.md 1절 |
 | PAT-007 | 로그 한 줄 형식·logger별 레벨 | 적용 | monitoring.md 1절 |
-| PAT-008 | 컨트롤러 인자·결과 AOP 로그 | 미적용 | monitoring.md 2절 |
+| PAT-008 | 컨트롤러 인자·결과 AOP 로그 | 승인된 예외 | monitoring.md 2절 |
 | PAT-009 | 지표·헬스 경로 | 적용 | monitoring.md 3절 |
 | PAT-010 | 관리 API 이름·논리 삭제 | 적용 | api-conventions.md 2절 |
 | PAT-011 | `scroll` keyset 조회 | 적용 | api-conventions.md 3절 |
 | PAT-012 | 계층·이름 규칙 | 부분 적용 | api-conventions.md 1절 |
 | PAT-013 | 입력 검증 (DomainService `_check…`) | 적용 | api-conventions.md 4절 |
-| PAT-014 | 트랜잭션 위치 | 부분 적용 | api-conventions.md 4절 |
+| PAT-014 | 트랜잭션 위치 | 적용 | api-conventions.md 4절 |
 | PAT-015 | 등록/수정 기록 칸 `BaseEntity` | 부분 적용 | persistence.md 3절 |
 | PAT-016 | 표 이름·키 | 적용 | persistence.md 2절 |
 | PAT-017 | Redis 직렬화·키 이름 | 부분 적용 | redis.md |
@@ -37,16 +37,16 @@
 | PAT-024 | exture 관리 API 형식 | 미적용 | admin-ui.md 4절 |
 | PAT-025 | starter 자동 설정 | 미적용 | http-trace.md 3절 |
 | PAT-026 | 이름 규칙·HTTPRoute | 적용 | repository-overview.md 5절 |
-| PAT-027 | helm env·DB 접속 전달 | 부분 적용 | repository-overview.md 5절 |
-| PAT-028 | actuator `restart` 노출 | 미적용 | monitoring.md 3절 |
+| PAT-027 | helm env·DB 접속 전달 | 적용 | repository-overview.md 5절 |
+| PAT-028 | actuator `restart` 노출 | 적용 (노출은 `prometheus,health`만) | monitoring.md 3절 |
 | PAT-029 | 소스 작성 관례 (설정 파일·들여쓰기·빈 패키지) | 적용 | 이 문서 PAT-029 |
 | PAT-030 | lombok 의존 선언 | 적용 | code-conventions.md 2절 |
 | PAT-031 | DTO 모양 (`@Data` 클래스) | 적용 | code-conventions.md 3.2 |
 | PAT-032 | DTO 이름·위치 | 적용 | code-conventions.md 3.2 |
 | PAT-033 | Controller 모양 | 부분 적용 | code-conventions.md 3.1 |
 | PAT-034 | 포트 인터페이스·메서드 이름 | 부분 적용 | code-conventions.md 3.3 |
-| PAT-035 | 서비스 클래스 모양 | 부분 적용 | code-conventions.md 3.4 |
-| PAT-036 | 업무 정합성 검증 `_valid…` | 부분 적용 | code-conventions.md 3.4 |
+| PAT-035 | 서비스 클래스 모양 | 적용 | code-conventions.md 3.4 |
+| PAT-036 | 업무 정합성 검증 `_valid…` | 적용 | code-conventions.md 3.4 |
 | PAT-037 | 오류 enum·예외·`ErrorDto` 모양 | 적용 | code-conventions.md 3.5·3.6 |
 | PAT-038 | 코드 상수 클래스 `Code` | 적용 | code-conventions.md 3.5 |
 | PAT-039 | 엔티티 모양 | 부분 적용 | code-conventions.md 3.5 |
@@ -55,7 +55,7 @@
 | PAT-042 | logger (`@Slf4j`) | 적용 | code-conventions.md 3.9 |
 | PAT-043 | 주석·import·공백 | 적용 | code-conventions.md 3.10 |
 | PAT-044 | 테스트 작성 (모듈별 차이) | 관례 없음 | code-conventions.md 3.11 |
-| PAT-045 | starter 유틸 의존 (`MapperUtil`·`@QueryString` 등) | 미적용 | code-conventions.md 3.1 |
+| PAT-045 | starter 유틸 의존 (`MapperUtil`·`@QueryString` 등) | 부분 적용 | code-conventions.md 3.1 |
 
 ## PAT-001 공통 응답 형식 `ApiResponse`
 
@@ -85,7 +85,7 @@
 - 이유: starter `ErrorInfo`에 코드를 더하면 starter 변경 = 전 모듈 재배포
 - 사용 범위: starter 사용 모듈. 예외 = common·auth JWT 필터가 HTTP 401에 `ERROR_9999` 코드와 단독 `ErrorDto`(`ApiResponse` 없음)를 반환 (`common/.../JwtAuthenticationFilter.java` 131행, `auth/.../JwtAuthenticationFilter.java` 86행; `auth.md` 2절)
 - 게이트웨이 결정 (2026-12-14 사용자 승인): starter와 분리한 4자리 숫자 코드 `1001`~`1006`을 401·403·404·429·503·504에 각각 배정
-- 게이트웨이 결정 보완 (2026-12-14 사용자 승인, ADR-014·#29): 범용 오류는 starter 값을 같은 뜻으로 재사용 (`0001`·`0003` = 400, `9999` = 500, `ErrorInfo`는 고치지 않음). 게이트웨이 고유 상황은 1xxx (`1007` 중복 등록 409, `1008` 정책 미적재·DB 불가 503). ~~`9999`의 `extraMessage`에 예외 문구를 넣지 않음 (AVOID)~~ → 12/16 starter와 같게 `DomainException`은 `문구 - 추가`(ADR-019), 그 밖 예외도 `ex.getMessage()`(ADR-020)
+- 게이트웨이 결정 보완 (2026-12-14 사용자 승인, ADR-014·#29): 범용 오류는 starter 값을 같은 뜻으로 재사용 (`0001`·`0002`·`0003` = 400, `9999` = 500, `ErrorInfo`는 고치지 않음). 업무 규칙 위반은 `0002` (12/26 고침). 게이트웨이 고유 상황은 1xxx (`1008` 정책 미적재·DB 불가 503 등). `extraMessage`는 starter와 같게 `DomainException`은 `문구 - 추가`(ADR-019), 그 밖 예외도 `ex.getMessage()`(ADR-020)
 - 게이트웨이 결정 보완 (2026-12-16 사용자 결정, ADR-017·P2-2): 프레임워크가 거절한 404 외 4xx(405·415·400 등)는 원래 상태 + 게이트웨이 코드 `1009`, `extraMessage` = `1009` 문구 (ADR-019, 거절 사유 원문 없음), WARN 한 줄. starter는 입력 해석 실패를 `0003`으로 내므로 관리 API 본문 해석 실패의 코드는 P4-2에서 다시 확인
 - 추가 사실 (VERIFIED-SRC, #29 조사): `RestErrorHandler`는 `HttpMessageNotReadableException`·`MethodArgumentTypeMismatchException` → `0003`, `MissingServletRequestParameterException` → `0001`, 그 밖의 `Exception` → `9999`이며 `extraMessage` = `ex.getMessage()`. 참고 모듈(`bond_market_making_order`·`risk_management`)에 409·중복 등록 처리 선례 없음, 업무 규칙 위반 = `ERROR_0002`(400). 화면 `tradegene-web/src/api/common/handler.ts` 42~50은 `errorCode`로 분기하지 않고 그대로 넘김
 
@@ -150,13 +150,13 @@
 
 - 사실: 모든 `@RestController` 인자·결과를 INFO, 예외 때 인자를 ERROR로 기록
 - 근거: `tradegene-starter/…/aop/RestControllerAop.java` 21~46 (VERIFIED-SRC)
-- 적용: 미적용
-- 이유: 게이트웨이는 본문·토큰을 기록하지 않음
+- 적용: 승인된 예외 (ADR-018 4-3절). 두지 않음
+- 이유: 비밀번호와 토큰이 든 요청과 응답 본문을 기록하지 않음
 
 ## PAT-009 지표·헬스 경로
 
 - 사실: `management.endpoints.web.base-path=/metrics`, `exposure.include=prometheus,health`, 태그 `application`, 프로브 `/metrics/health/readiness`·`liveness`
-- 근거: `bond_market_making_order/src/main/resources/application-dev.properties` 21~23, `algorithm_matching_engine/…/application.properties` 11~14, helm exture deployment 24~28·122~144 (VERIFIED-SRC, 12/15 줄 번호 정정)
+- 근거: `bond_market_making_order/src/main/resources/application-dev.properties` 21~23, helm exture deployment 24~28·122~144 (VERIFIED-SRC, 12/15 줄 번호 정정)
 - 설정 위치 차이: bond·risk = dev·prod·test 프로필 파일에만, `probes.enabled` 없음 / 매칭엔진 = 기본 파일 + `probes.enabled=true`. 배포 템플릿 startupProbe도 readiness 경로를 씀 (monitoring.md 3절)
 - 적용: 적용
 - 이유: 기존 Prometheus 수집·프로브 설정 그대로
@@ -212,7 +212,7 @@
 
 - 사실: `@Transactional`은 application service에 둠, 조회는 `readOnly = true`. 예외 = common `UserDomainService`의 `REQUIRES_NEW` 3곳(로그인 실패 기록용, INFERRED)
 - 근거: common application 17 파일 / domain 1, `common_query/…/application/service/UserService.java` 53 (VERIFIED-SRC)
-- 적용: 부분 적용. 위치(application service)는 그대로, 방식은 reactive 트랜잭션 `TransactionalOperator` (ADR-002 채택 R2DBC 2026-12-14, Q8 해결). 참고 모듈의 "트랜잭션 안에서 Feign·Kafka 호출"(bond `BondMarketMakingOrderService.java:61·94·100`, VERIFIED-SRC)은 따르지 않음 → 커밋 뒤 신호 발행 [제안]
+- 적용: 적용. application service 메서드에 `@Transactional` (하나은행 123/148, 산업은행 163/176). `Mono`를 돌려주는 메서드에서도 되는지는 P4-2에서 테스트로 확인 (ADR-002). 참고 모듈의 "트랜잭션 안에서 Feign·Kafka 호출"(bond `BondMarketMakingOrderService.java:61·94·100`, VERIFIED-SRC)은 따르지 않음 → 커밋 뒤 신호 발행 [제안]
 
 ## PAT-015 등록/수정 기록 칸 `BaseEntity`
 
@@ -236,7 +236,7 @@
 
 ## PAT-017 Redis 직렬화·키 이름
 
-- 사실: 키 String, 값 `GenericJackson2JsonRedisSerializer`(ISO 날짜). 키 이름 `<종류>:<대상>`. TTL은 bond_algorithm 업무 시계·MIM 지표 키에서 확인
+- 사실: 키 String, 값 `GenericJackson2JsonRedisSerializer`(ISO 날짜). 키 이름 `<종류>:<대상>`. TTL은 `redisTemplate.expire(key, …)`로 정함 (산업은행 `data_management`의 `KrxMarketExecutionCandleCacheStoreImpl` 23, 29행)
 - 근거: `tradegene-starter/…/autoconfigure/RedisAutoConfiguration.java` 16~38, redis.md 2절 (VERIFIED-SRC)
 - 적용: 부분 적용. reactive 클라이언트로 같은 직렬화, 게이트웨이 접두 키 [제안]
 
@@ -291,7 +291,7 @@
 ## PAT-023 Thymeleaf 화면·경로 앞부분 처리
 
 - 사실: `@Controller`가 템플릿 이름 반환, `server.forward-headers-strategy=framework` + `th:href="@{…}"` → `/app/<이름>` 아래에서 링크 유지
-- 근거: `algorithm_matching_engine/…/adapter/web/MyPageRouter.java` 23~, `application.properties` 7 (VERIFIED-SRC), exture 화면 경로 유지 (REPORTED 12/11 사용자 확인)
+- 근거: `algorithm_matching_engine/…/adapter/web/MyPageRouter.java` 23~, 하나은행 저장소 `eugene_derivative_interface`의 `application-kprod.properties` 26 (VERIFIED-SRC), exture 화면 경로 유지 (REPORTED 12/11 사용자 확인)
 - 적용: 적용. 화면 인증 없음은 미적용 → 자체 로그인 [제안]
 
 ## PAT-024 exture 관리 API 형식
@@ -317,13 +317,13 @@
 
 - 사실: env `SPRING_PROFILES_ACTIVE`, 로그 레벨 4개 `ERROR` 고정, `DB_URL`·`DB_USER`·`DB_PASSWORD`(Secret 또는 values `plain`), `KAFKA_SERVERS`, `REDIS_HOST`·`REDIS_PORT`. dev 차트 6개 모두 `plain`. JWT 키용 칸 없음
 - 근거: `templates/exture/deployment.yaml` 66~109, values-dev 키 구조 (VERIFIED-SRC, 값은 읽지 않음)
-- 적용: 부분 적용. 같은 env 이름 사용, 서명 키는 Secret으로 받는 방식을 새로 요청 [제안] (Q21)
+- 적용: 적용. 같은 env 이름을 쓰고, 서명 키는 기존처럼 프로필 설정 파일에 둠 (ADR-029)
 
 ## PAT-028 actuator `restart` 노출
 
 - 사실: 매칭엔진 `management.endpoint.restart.access=unrestricted`, 노출 목록에 `restart,loggers` 포함
-- 근거: `algorithm_matching_engine/src/main/resources/application.properties` 10·12 (VERIFIED-SRC, 12행은 12/15 추가)
-- 적용: 미적용. 게이트웨이는 `prometheus,health`만 노출 [제안]
+- 근거: `algorithm_matching_engine`의 기본 설정 파일 (VERIFIED-SRC). 사실만 적은 것이고 참고 대상이 아님
+- 적용: 매칭엔진만의 설정이라 따르지 않고, 기존 서비스와 같게 `prometheus,health`만 노출함 (설정 파일 하나은행 58개, 산업은행 50개가 모두 같음)
 
 ## PAT-029 소스 작성 관례 (설정 파일·들여쓰기·빈 패키지)
 
@@ -341,7 +341,7 @@
 
 - 사실: `configurations { compileOnly { extendsFrom annotationProcessor } }` + `compileOnly`·`annotationProcessor 'org.projectlombok:lombok'`, 버전은 Boot 관리
 - 근거: `bond_market_making_order/build.gradle` 16~20·61~63, `risk_management/build.gradle` 16~20·63~65 (VERIFIED-SRC)
-- 적용: 적용. 테스트용 lombok 선언은 넣지 않음 (기준 모듈에 없음)
+- 적용: 적용. 테스트용 lombok 선언은 넣지 않음 (BM과 RM에 없음)
 - 이유: 두 모듈 lombok 사용 파일 423개, DTO·서비스 모양이 lombok 전제
 
 ## PAT-031 DTO 모양
@@ -349,7 +349,7 @@
 - 사실: DTO = `@Data` 클래스. record·`@Builder`·정적 팩토리·직접 getter 0건. 목록은 중첩 `public static class Row`
 - 근거: code-conventions.md 3.2 (VERIFIED-SRC)
 - 적용: 적용. record 금지는 ArchUnit, 나머지는 reviewer. 예외 = `ApiResponse.success/error` (starter 모양)
-- 사용 범위: 표준 MSA. record는 RM의 포트·서비스 안 중첩 값 묶음 4건뿐
+- 사용 범위: 표준 MSA. record를 쓰는 파일은 하나은행 0개, 산업은행 0개 → 게이트웨이도 쓰지 않음
 
 ## PAT-032 DTO 이름·위치
 
@@ -361,7 +361,7 @@
 
 - 사실: `@RestController @RequiredArgsConstructor @RequestMapping`, `private final XxxUseCase`, `ResponseEntity<ApiResponse<…>>`, 변환 `_set…`, 구역 주석
 - 근거: code-conventions.md 3.1 (VERIFIED-SRC)
-- 적용: 부분 적용. 반환 `Mono<…>`, `@QueryString`·`MapperUtil` 미적용 (PAT-045)
+- 적용: 부분 적용. 반환 `Mono<…>`. DTO 복사는 `MapperUtil` (PAT-045). `@QueryString`은 MVC 전용이라 P4-2에서 정함
 
 ## PAT-034 포트 인터페이스·메서드 이름
 
@@ -373,13 +373,13 @@
 
 - 사실: `@RequiredArgsConstructor` + `private final`, `XxxService implements XxxUseCase`, DomainService 번호 구역 주석(입력값 검증~출력값 조립). 빈 애노테이션은 모듈마다 섞여 있으나 팀 규칙은 application `@Service`·domain `@Component` (REPORTED: 12/16 사용자 설명, 저장소 집계도 다수가 이 방향)
 - 근거: code-conventions.md 3.4 (VERIFIED-SRC)
-- 적용: 부분 적용. 빈 애노테이션 = application `@Service`·domain `@Component` (12/16 사용자 결정), 트랜잭션 = `TransactionalOperator` (PAT-014), `@Value` 필드 주입 금지
+- 적용: 적용. 빈 애노테이션 = application `@Service`·domain `@Component` (12/16 사용자 결정), 트랜잭션 = `@Transactional` (PAT-014), 설정 값 = `@Value` 필드
 
 ## PAT-036 업무 정합성 검증 `_valid…`
 
 - 사실: `_valid…` 메서드가 `throw new DomainException(ErrorInfo.ERROR_0002, "<문장>")`. PAT-013(`_check…Input`, `ERROR_0001`)의 짝
 - 근거: `bond_market_making_order/…/domain/service/BondMarketMakingOrderDomainService.java` 385~418 (VERIFIED-SRC)
-- 적용: 부분 적용. 게이트웨이 해당 코드(예 `ERROR_1007`), reactive 연산자 안에서 던짐 [제안]
+- 적용: 적용. `ERROR_0002`, 400 (ADR-014). reactive 연산자 안에서 던짐
 
 ## PAT-037 오류 enum·예외·`ErrorDto` 모양
 
@@ -421,21 +421,21 @@
 
 - 사실: 구역 주석 `/* ===== */`·칸 뒤 `//` 한글 중심, Javadoc 드묾. import = 일반 패키지 → `java.*` → static, 와일드카드 사용. Java 공백 4칸
 - 근거: code-conventions.md 3.10 (VERIFIED-SRC, IntelliJ 기본값이라는 판단은 INFERRED)
-- 적용: 적용 (reviewer). 클래스 주석은 인계 목적으로 둠
+- 적용: 적용 (소스 검사와 reviewer). 5개 이상이면 와일드카드. Javadoc은 인계 목적의 클래스와 메서드 설명에만 쓰고, 필드와 메서드 안의 설명은 `//`로 씀 (ADR-018)
 
 ## PAT-044 테스트 작성
 
 - 사실: BM 테스트 없음, RM = Mockito + 한글 메서드 이름, rule = 영문 이름 + 한글 `@DisplayName`
 - 근거: code-conventions.md 3.11 (VERIFIED-SRC)
-- 적용: 관례 없음 → 게이트웨이는 한글 메서드 이름 + 한글 `@DisplayName` (12/16)
+- 적용: 관례 없음 → 게이트웨이가 정함: 한글 메서드 이름 + 한글 `@DisplayName` (12/16)
 - 사용 범위: 팀은 테스트를 SVN에 올리지 않음 → 공통 관례로 일반화하지 않음
 
 ## PAT-045 starter 유틸 의존
 
 - 사실: 컨트롤러가 `MapperUtil.copyProperties`·`@QueryString`(starter MVC 리졸버)·`WorkContextUtil`을 씀
 - 근거: BM `…/web/BondMarketMakingOrderController.java` 217·459, `tradegene-starter/…/utils/MapperUtil.java` 33~38 (예외를 삼키고 덜 채운 객체 반환) (VERIFIED-SRC)
-- 적용: 미적용. 변환은 `_set…`에서 setter로, GET 질의 DTO 바인딩은 P4-2에서 정함 (open-questions Q25)
-- 이유: starter 미사용(ADR-004), 대체값 금지와 충돌
+- 적용: 부분 적용. `MapperUtil.copyProperties`는 게이트웨이 `utils`에 같은 코드로 두고 씀. 복사 오류를 넘기는 것은 대체값 금지의 예외 (ADR-018 4-3절). GET 질의 DTO 바인딩은 P4-2에서 정함 (open-questions Q25)
+- 이유: `@QueryString`과 `WorkContextUtil`은 MVC와 스레드 기준이라 WebFlux에서 쓸 수 없음
 
 ## 모듈 간 차이 요약
 

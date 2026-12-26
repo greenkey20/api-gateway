@@ -16,11 +16,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.core.env.Environment;
 import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -205,33 +210,55 @@ public final class ArchitectureRules {
                 .because("WebFlux 전용 모듈임");
     }
 
-    /**
-     * DTO·model 패키지의 최상위 클래스는 record가 아님 (참고 모듈과 같은 일반 클래스).
-     * 다른 클래스 안에 둔 중첩 값 묶음(record)은 허용하므로 최상위 클래스만 봄.
-     */
-    public static ArchRule dtoAndModelClassesMustNotBeRecords(String base) {
-        String c = cs(base);
-        return classes().that().resideInAnyPackage(
-                        c + ".application.dto..",
-                        c + ".domain.dto..",
-                        c + ".domain.model..",
-                        c + ".infrastructure.adapter.dto..")
-                .and().areTopLevelClasses()
-                .should().notBeAssignableTo(Record.class)
-                .because("DTO·model은 record 대신 일반 클래스로 둠");
+    /** record를 쓰지 않음 (안쪽 클래스 포함). 값 묶음은 lombok을 붙인 일반 클래스로 둠. */
+    public static ArchRule recordsMustNotBeUsed(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .should().beAssignableTo(Record.class)
+                .because("기존 서비스는 record를 쓰지 않음");
     }
 
     /**
      * 필드 주입 금지. ArchUnit GeneralCodingRules의 주입 애노테이션 조건을 기준 패키지 필드에만 적용함
      * (조건이 보는 애노테이션: Spring @Autowired·@Value, javax·jakarta @Inject·@Resource, Guice @Inject).
+     * 설정 값(@Value)은 기존 서비스처럼 필드로 받으므로 뺌.
      */
     public static ArchRule noFieldInjection(String base) {
         return noFields().that().areDeclaredInClassesThat().resideInAPackage(base + "..")
+                .and().areNotAnnotatedWith(Value.class)
                 .should(GeneralCodingRules.BE_ANNOTATED_WITH_AN_INJECTION_ANNOTATION)
-                .because("생성자 주입만 씀 (@RequiredArgsConstructor + private final)");
+                .because("다른 빈은 생성자 주입만 씀 (@RequiredArgsConstructor + private final)");
     }
 
-    /** service·adapter(dto 제외) 클래스의 static 아닌 필드는 final (요청 처리 중 상태를 두지 않음). */
+    /** 설정 값(@Value)은 필드로만 받음: 생성자와 메서드의 인자에 붙이지 않음. */
+    public static ArchRule valuesMustBeInjectedIntoFields(String base) {
+        ArchCondition<JavaClass> condition = new ArchCondition<>("생성자와 메서드의 인자에 @Value가 없음") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                javaClass.getCodeUnits().forEach(codeUnit -> {
+                    boolean annotated = codeUnit.isAnnotatedWith(Value.class)
+                            || codeUnit.getParameters().stream().anyMatch(parameter -> parameter.isAnnotatedWith(Value.class));
+                    if (annotated) {
+                        events.add(SimpleConditionEvent.violated(javaClass, codeUnit.getFullName() + " 에 @Value가 있음"));
+                    }
+                });
+            }
+        };
+        return classes().that().resideInAPackage(base + "..")
+                .should(condition)
+                .because("설정 값은 @Value 필드로 받음 (기존 서비스와 같은 모양)");
+    }
+
+    /** Environment는 JwtConfig와 DatabaseConfig만 씀 (서명 키 4개, DB 비밀번호). */
+    public static ArchRule environmentMustOnlyBeUsedForSecrets(String base) {
+        String config = cs(base) + ".infrastructure.config.";
+        return noClasses().that().resideInAPackage(base + "..")
+                .and().doNotHaveFullyQualifiedName(config + "JwtConfig")
+                .and().doNotHaveFullyQualifiedName(config + "DatabaseConfig")
+                .should().dependOnClassesThat().areAssignableTo(Environment.class)
+                .because("설정 값은 @Value로 받고, 오류 문구에 값이 나오면 안 되는 비밀 5개만 Environment로 읽음 (ADR-018)");
+    }
+
+    /** service·adapter(dto 제외) 클래스의 static 아닌 필드는 @Value 말고는 final (요청 처리 중 상태를 두지 않음). */
     public static ArchRule serviceAndAdapterFieldsMustBeFinal(String base) {
         String c = cs(base);
         return fields().that().areDeclaredInClassesThat(
@@ -241,6 +268,7 @@ public final class ArchitectureRules {
                                 c + ".infrastructure.adapter..")
                                 .and(not(resideInAPackage(c + ".infrastructure.adapter.dto.."))))
                 .and().areNotStatic()
+                .and().areNotAnnotatedWith(Value.class)
                 .should().beFinal()
                 .because("주입받은 의존만 필드로 두고 바꾸지 않음 (인스턴스 여러 대·동시 요청에서 상태를 두지 않음)");
     }
@@ -532,9 +560,9 @@ public final class ArchitectureRules {
                 .because("값 설정은 도메인 서비스가 하고 StoreImpl은 저장만 함 (기존 서비스와 같은 역할)");
     }
 
-    /** adapter.database의 StoreImpl은 업무 검사를 하지 않음: DomainException을 쓰지 않음. */
-    public static ArchRule databaseStoreImplMustNotUseDomainException(String base) {
-        return noClasses().that().resideInAPackage(cs(base) + ".infrastructure.adapter.database..")
+    /** StoreImpl은 업무 검사를 하지 않음: DomainException을 쓰지 않음 (DB, 메모리 목록 모두). */
+    public static ArchRule storeImplMustNotUseDomainException(String base) {
+        return noClasses().that().resideInAPackage(cs(base) + ".infrastructure.adapter..")
                 .and().haveSimpleNameEndingWith("StoreImpl")
                 .should().dependOnClassesThat().haveFullyQualifiedName(ex(base) + ".DomainException")
                 .because("검사는 도메인 서비스가 하고 StoreImpl은 저장만 함 (기존 서비스와 같은 역할)");
@@ -571,20 +599,6 @@ public final class ArchitectureRules {
                 .because("값을 만들거나 검사하는 보조 메서드는 도메인 서비스에 둠 (참고 모듈 bond_market_making_order, risk_management와 같은 모양)");
     }
 
-    // 문자열이나 문자 값, 또는 주석. 문자열 안의 //를 주석으로 보지 않게 함께 찾음
-    private static final Pattern LITERAL_OR_COMMENT = Pattern.compile(
-            "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')|/\\*.*?\\*/|//[^\\n]*", Pattern.DOTALL);
-
-    /**
-     * Code.java 소스에 직접 쓴 생성자가 있는지.
-     * 빈 public 생성자는 컴파일하면 자동 생성자와 같아 ArchUnit으로 구분할 수 없으므로 소스를 봄. 주석과 문자열 안은 보지 않음.
-     */
-    public static boolean declaresCodeConstructor(String source) {
-        String code = LITERAL_OR_COMMENT.matcher(source)
-                .replaceAll(match -> Matcher.quoteReplacement(match.group(1) == null ? " " : "\"\""));
-        return Pattern.compile("(?<![\\w$.])(?<!\\bnew\\s{1,100})Code\\s*\\(").matcher(code).find();
-    }
-
     /**
      * 모양 규칙이 패키지로 대상을 찾는 클래스는 정한 패키지에만 둠.
      * 같은 이름을 다른 패키지에 두면 모양 규칙이 보지 못함.
@@ -619,24 +633,16 @@ public final class ArchitectureRules {
 
     /**
      * domain.code에는 상수 클래스만 둠: public static final 필드만 있고 메서드가 없음.
-     * enum은 승인된 3개만 예외. 예외를 더하려면 승인이 필요함.
+     * enum도 두지 않음 (기존 서비스의 Code와 같은 모양).
      */
     public static ArchRule codeClassesMustOnlyHoldConstants(String base) {
         String code = cs(base) + ".domain.code";
-        Set<String> approvedEnums = Set.of(
-                code + ".TokenSourceCode", code + ".AuthenticationFailureCode", code + ".RouteSourceCode");
-        DescribedPredicate<JavaClass> approvedEnum = new DescribedPredicate<>("승인된 enum") {
-            @Override
-            public boolean test(JavaClass javaClass) {
-                return javaClass.isEnum() && approvedEnums.contains(javaClass.getName());
-            }
-        };
         ArchCondition<JavaClass> condition = new ArchCondition<>("public static final 상수만 있음") {
             @Override
             public void check(JavaClass javaClass, ConditionEvents events) {
                 String name = javaClass.getName();
                 if (javaClass.isEnum()) {
-                    events.add(SimpleConditionEvent.violated(javaClass, name + " 는 승인된 enum이 아님"));
+                    events.add(SimpleConditionEvent.violated(javaClass, name + " 는 enum임"));
                     return;
                 }
                 List<String> fields = javaClass.getFields().stream()
@@ -654,7 +660,6 @@ public final class ArchitectureRules {
             }
         };
         return classes().that().resideInAPackage(code + "..")
-                .and(not(approvedEnum))
                 .should(condition)
                 .because("코드 값은 기존 서비스의 Code처럼 상수로만 둠");
     }
@@ -699,5 +704,37 @@ public final class ArchitectureRules {
                 .and().resideOutsideOfPackages(c + ".domain.service..", c + ".infrastructure.config..")
                 .should().dependOnClassesThat().resideInAnyPackage("io.jsonwebtoken..", "com.nimbusds..")
                 .because("토큰 검증과 발급을 한 곳에 모아 검증을 건너뛰는 코드가 생기지 않게 함");
+    }
+
+    /** @Qualifier를 쓰지 않음: 같은 종류의 빈이 여럿이면 필드 이름을 빈 이름과 같게 둠. */
+    public static ArchRule qualifierMustNotBeUsed(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .should().dependOnClassesThat().areAssignableTo(Qualifier.class)
+                .because("@RequiredArgsConstructor의 생성자는 필드 이름으로 빈을 고름 (기존 서비스와 같은 모양)");
+    }
+
+    /** 기동한 뒤 할 일은 ApplicationReadyEvent로 받음: ApplicationRunner, CommandLineRunner를 구현하지 않음. */
+    public static ArchRule runnersMustNotBeUsed(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .should().beAssignableTo(ApplicationRunner.class)
+                .orShould().beAssignableTo(CommandLineRunner.class)
+                .because("기존 서비스는 @EventListener(ApplicationReadyEvent.class)로 받음");
+    }
+
+    /** private 메서드 이름은 _로 시작함. */
+    public static ArchRule privateMethodsMustStartWithUnderscore(String base) {
+        return methods().that().areDeclaredInClassesThat().resideInAPackage(base + "..")
+                .and().arePrivate()
+                .and().doNotHaveModifier(JavaModifier.SYNTHETIC)
+                .should().haveNameStartingWith("_")
+                .because("기존 서비스의 이름 규칙");
+    }
+
+    /** BeanUtils를 직접 쓰지 않음: 값 복사는 utils의 MapperUtil로만 함. */
+    public static ArchRule beanUtilsMustOnlyBeUsedInMapperUtil(String base) {
+        return noClasses().that().resideInAPackage(base + "..")
+                .and().doNotHaveFullyQualifiedName(base + ".utils.MapperUtil")
+                .should().dependOnClassesThat().areAssignableTo(BeanUtils.class)
+                .because("기존 서비스는 MapperUtil.copyProperties를 씀");
     }
 }

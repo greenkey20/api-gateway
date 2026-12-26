@@ -1,0 +1,7 @@
+{
+  "tradegene-starter": {
+    "RestErrorHandler": "오류 응답의 코드, 상태, extraMessage (CLAUDE.md 4절 4~5번, ADR-019, ADR-020)",
+    "FeignErrorDecoder": "하위 서비스가 오류 응답을 읽는 방식 (PAT-001)",
+    "QueryStringArgumentResolver": "GET 요청의 질의 문자열 이름 (snake_case, PAT-011)"
+  }
+}

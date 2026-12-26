@@ -14,8 +14,6 @@ public final class FakeRouteCacheStore implements RouteCacheStore {
 
     private volatile List<RouteLoadDomainServiceOutput.Row> replaced;
 
-    private volatile List<RouteLoadDomainServiceOutput.Row> compared;
-
     private volatile boolean calledInNonBlockingThread;
 
     public FakeRouteCacheStore() {
@@ -41,12 +39,6 @@ public final class FakeRouteCacheStore implements RouteCacheStore {
     }
 
     @Override
-    public void compare(List<RouteLoadDomainServiceOutput.Row> routes) {
-        calledInNonBlockingThread = Schedulers.isInNonBlockingThread();
-        compared = routes;
-    }
-
-    @Override
     public boolean isLoaded() {
         return replaced != null;
     }
@@ -54,11 +46,6 @@ public final class FakeRouteCacheStore implements RouteCacheStore {
     /** 마지막으로 교체한 라우트. replace가 끝난 적이 없으면 null. */
     public List<RouteLoadDomainServiceOutput.Row> replaced() {
         return replaced;
-    }
-
-    /** 마지막으로 비교한 라우트. compare를 부른 적이 없으면 null. */
-    public List<RouteLoadDomainServiceOutput.Row> compared() {
-        return compared;
     }
 
     /** 마지막 호출이 막히면 안 되는 스레드(이벤트 루프, parallel 등)에서 왔는지. */

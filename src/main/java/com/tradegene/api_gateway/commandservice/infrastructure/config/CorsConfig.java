@@ -25,10 +25,13 @@ public class CorsConfig {
 
     private static final Pattern ORIGIN = Pattern.compile("https?://[^\\s/*?#@,]+");
 
+    @Value("${gateway.cors.allowed-origins}")
+    private String allowedOrigins;
+
     @Bean
-    public CorsWebFilter corsWebFilter(@Value("${gateway.cors.allowed-origins}") String allowedOrigins) {
+    public CorsWebFilter corsWebFilter() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(_allowedOrigins(allowedOrigins));
+        config.setAllowedOrigins(_allowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST"));
         config.addAllowedHeader(CorsConfiguration.ALL);
         config.setAllowCredentials(true);
@@ -40,7 +43,7 @@ public class CorsConfig {
         return new CorsWebFilter(source);
     }
 
-    private List<String> _allowedOrigins(String allowedOrigins) {
+    private List<String> _allowedOrigins() {
         if (allowedOrigins.isBlank()) {
             return List.of();
         }

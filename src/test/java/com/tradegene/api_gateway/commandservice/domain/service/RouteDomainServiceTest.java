@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -22,14 +23,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.support.FakeApiReader;
 import com.tradegene.api_gateway.support.FakeRouteCacheStore;
+import com.tradegene.api_gateway.support.FakeRouteReader;
 
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
@@ -40,7 +43,15 @@ class RouteDomainServiceTest {
     private static final Duration LIMIT = Duration.ofSeconds(10);
 
     private static RouteDomainService service(FakeApiReader apiReader, FakeRouteCacheStore routeCacheStore, Duration loadTimeout) {
-        return new RouteDomainService(apiReader, routeCacheStore, RouteSourceCode.DATABASE, loadTimeout);
+        return service(apiReader, new FakeRouteReader(List.of()), routeCacheStore, Code.ROUTE_SOURCE_DATABASE, loadTimeout);
+    }
+
+    private static RouteDomainService service(FakeApiReader apiReader, FakeRouteReader routeReader, FakeRouteCacheStore routeCacheStore,
+            String routeSource, Duration loadTimeout) {
+        RouteDomainService routeDomainService = new RouteDomainService(apiReader, routeReader, routeCacheStore);
+        ReflectionTestUtils.setField(routeDomainService, "routeSource", routeSource);
+        ReflectionTestUtils.setField(routeDomainService, "loadTimeout", loadTimeout);
+        return routeDomainService;
     }
 
     /** 적재하고 돌려받은 라우트. 저장소에 넘긴 라우트와 같은지도 봄. 실패하면 저장소를 부르지 않았어야 함. */
@@ -54,13 +65,11 @@ class RouteDomainServiceTest {
             throw e;
         }
         assertThat(routeCacheStore.replaced()).isEqualTo(routes);
-        assertThat(routeCacheStore.compared()).isNull();
         return routes;
     }
 
     private static void assertNotCalled(FakeRouteCacheStore routeCacheStore) {
         assertThat(routeCacheStore.replaced()).isNull();
-        assertThat(routeCacheStore.compared()).isNull();
     }
 
     private void assertRejected(List<Api> apis, String... messages) {
@@ -81,11 +90,14 @@ class RouteDomainServiceTest {
         List<RouteLoadDomainServiceOutput.Row> routes = build(List.of(serviceRow(1, "bond-order"),
                 row(2, "POST", "/app/rule/api/rule/register", "rule")));
 
-        assertThat(routes).extracting(RouteLoadDomainServiceOutput.Row::getRouteId, RouteLoadDomainServiceOutput.Row::getHttpMethod,
-                        RouteLoadDomainServiceOutput.Row::getRequestPath, RouteLoadDomainServiceOutput.Row::getServiceName)
+        assertThat(routes).extracting(RouteLoadDomainServiceOutput.Row::getRouteId)
+                .containsExactlyInAnyOrder("bond-order", "rule.API0000002");
+        assertThat(routes).extracting(RouteLoadDomainServiceOutput.Row::getPredicates, RouteLoadDomainServiceOutput.Row::getFilters,
+                        RouteLoadDomainServiceOutput.Row::getUri)
                 .containsExactlyInAnyOrder(
-                        tuple("bond-order", "ALL", "/app/bond-order/**", "bond-order"),
-                        tuple("rule.API0000002", "POST", "/app/rule/api/rule/register", "rule"));
+                        tuple(List.of("Path=/app/bond-order/**"), List.of("StripPrefix=2"), URI.create("http://bond-order:8000")),
+                        tuple(List.of("Path=/app/rule/api/rule/register", "Method=POST"), List.of("StripPrefix=2"),
+                                URI.create("http://rule:8000")));
         assertThat(routes).extracting(RouteLoadDomainServiceOutput.Row::getOrder).containsExactly(0, 1);
     }
 
@@ -185,33 +197,98 @@ class RouteDomainServiceTest {
     /* ===== 조회와 반영 ===== */
 
     @Test
-    @DisplayName("잘못된 행이 있으면 저장소를 부르지 않음 (교체와 비교 모두)")
+    @DisplayName("잘못된 행이 있으면 교체도 비교도 하지 않음")
     void 잘못된_행이면_반영하지_않음() {
         List<Api> apis = List.of(serviceRow(1, "bond-order"), changed(a -> a.setHttpMethod("FOO")));
-        for (RouteSourceCode routeSource : List.of(RouteSourceCode.DATABASE, RouteSourceCode.COMPARE)) {
+        for (String routeSource : List.of(Code.ROUTE_SOURCE_DATABASE, Code.ROUTE_SOURCE_COMPARE)) {
             FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
+            FakeRouteReader routeReader = new FakeRouteReader(List.of());
             RouteDomainService routeDomainService =
-                    new RouteDomainService(new FakeApiReader(apis), routeCacheStore, routeSource, LIMIT);
+                    service(new FakeApiReader(apis), routeReader, routeCacheStore, routeSource, LIMIT);
 
             assertThatThrownBy(() -> routeDomainService.load().block(LIMIT)).isInstanceOf(DomainException.class);
 
             assertNotCalled(routeCacheStore);
+            assertThat(routeReader.called()).isFalse();
         }
     }
 
     @Test
-    @DisplayName("COMPARE면 비교만 하고 교체하지 않음")
+    @DisplayName("compare면 비교만 하고 교체하지 않음")
     void 비교만_함() {
         FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
-        RouteDomainService routeDomainService = new RouteDomainService(new FakeApiReader(List.of(serviceRow(1, "bond-order"))),
-                routeCacheStore, RouteSourceCode.COMPARE, LIMIT);
+        FakeRouteReader routeReader = new FakeRouteReader(List.of(fileRoute("bond-order")));
 
-        RouteLoadDomainServiceOutput output = routeDomainService.load().block(LIMIT);
+        RouteLoadDomainServiceOutput output = service(new FakeApiReader(List.of(serviceRow(1, "bond-order"))), routeReader,
+                routeCacheStore, Code.ROUTE_SOURCE_COMPARE, LIMIT).load().block(LIMIT);
 
         assertThat(output.getGrid()).hasSize(1);
-        assertThat(routeCacheStore.compared()).isEqualTo(output.getGrid());
-        assertThat(routeCacheStore.replaced()).isNull();
+        assertThat(routeReader.called()).isTrue();
+        assertNotCalled(routeCacheStore);
     }
+
+    /* ===== 설정 파일의 라우트와 비교 ===== */
+
+    private static RouteLoadDomainServiceOutput.Row fileRoute(String serviceName) {
+        RouteLoadDomainServiceOutput.Row row = new RouteLoadDomainServiceOutput.Row();
+        row.setRouteId(serviceName);
+        row.setPredicates(List.of("Path=/app/" + serviceName + "/**"));
+        row.setFilters(List.of("StripPrefix=2"));
+        row.setUri(URI.create("http://" + serviceName + ":8000"));
+        return row;
+    }
+
+    private static RouteLoadDomainServiceOutput.Row fileRoute(String serviceName, Consumer<RouteLoadDomainServiceOutput.Row> change) {
+        RouteLoadDomainServiceOutput.Row row = fileRoute(serviceName);
+        change.accept(row);
+        return row;
+    }
+
+    static Stream<Arguments> differentRoutes() {
+        return Stream.of(
+                Arguments.of("설정 파일에만 있음", List.of(fileRoute("rule"), fileRoute("common")), "1건: common(설정 파일에만 있음)"),
+                Arguments.of("DB에만 있음", List.of(), "1건: rule(DB에만 있음)"),
+                Arguments.of("predicate 추가", List.of(fileRoute("rule",
+                        row -> row.setPredicates(List.of("Path=/app/rule/**", "Method=GET")))), "1건: rule(predicates 다름)"),
+                Arguments.of("이름을 붙여 쓴 predicate", List.of(fileRoute("rule",
+                        row -> row.setPredicates(List.of("Path={patterns=/app/rule/**}")))), "1건: rule(predicates 다름)"),
+                Arguments.of("filter", List.of(fileRoute("rule", row -> row.setFilters(List.of("StripPrefix=1")))),
+                        "1건: rule(filters 다름)"),
+                Arguments.of("uri", List.of(fileRoute("rule", row -> row.setUri(URI.create("http://rule:8001")))),
+                        "1건: rule(uri 다름)"),
+                Arguments.of("여러 항목과 여러 건. id 순서", List.of(fileRoute("a-first"), fileRoute("rule", row -> {
+                    row.setPredicates(List.of());
+                    row.setFilters(List.of());
+                    row.setUri(null);
+                })), "2건: a-first(설정 파일에만 있음), rule(predicates filters uri 다름)"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("설정 파일의 라우트와 다르면 1008로 거절하고 id와 다른 항목을 알려 줌")
+    @MethodSource("differentRoutes")
+    void 설정_파일과_다름(String name, List<RouteLoadDomainServiceOutput.Row> fileRoutes, String message) {
+        FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
+        RouteDomainService routeDomainService = service(new FakeApiReader(List.of(serviceRow(1, "rule"))),
+                new FakeRouteReader(fileRoutes), routeCacheStore, Code.ROUTE_SOURCE_COMPARE, LIMIT);
+
+        assertThatThrownBy(() -> routeDomainService.load().block(LIMIT))
+                .isInstanceOfSatisfying(DomainException.class, e -> assertThat(e.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_1008))
+                .hasMessageEndingWith("설정 파일의 라우트와 다름 " + message);
+        assertNotCalled(routeCacheStore);
+    }
+
+    @Test
+    @DisplayName("설정 파일에 같은 id가 둘이면 1008로 거절")
+    void 설정_파일의_id가_겹침() {
+        RouteDomainService routeDomainService = service(new FakeApiReader(List.of(serviceRow(1, "rule"))),
+                new FakeRouteReader(List.of(fileRoute("rule"), fileRoute("rule"))), new FakeRouteCacheStore(),
+                Code.ROUTE_SOURCE_COMPARE, LIMIT);
+
+        assertThatThrownBy(() -> routeDomainService.load().block(LIMIT)).isInstanceOf(DomainException.class)
+                .hasMessageEndingWith("라우트 id가 겹침: rule");
+    }
+
+    /* ===== 제한 시간과 스레드 ===== */
 
     @Test
     @DisplayName("교체가 조회 제한 시간보다 오래 걸려도 끊기지 않고 성공함")
@@ -246,14 +323,17 @@ class RouteDomainServiceTest {
         AtomicBoolean readInNonBlockingThread = new AtomicBoolean();
         apiReader.answers(() -> Flux.just(serviceRow(1, "bond-order")).publishOn(Schedulers.parallel())
                 .doOnComplete(() -> readInNonBlockingThread.set(Schedulers.isInNonBlockingThread())));
-        for (RouteSourceCode routeSource : List.of(RouteSourceCode.DATABASE, RouteSourceCode.COMPARE)) {
+        for (String routeSource : List.of(Code.ROUTE_SOURCE_DATABASE, Code.ROUTE_SOURCE_COMPARE)) {
             FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
+            FakeRouteReader routeReader = new FakeRouteReader(List.of(fileRoute("bond-order")));
             readInNonBlockingThread.set(false);
 
-            new RouteDomainService(apiReader, routeCacheStore, routeSource, LIMIT).load().block(LIMIT);
+            service(apiReader, routeReader, routeCacheStore, routeSource, LIMIT).load().block(LIMIT);
 
             assertThat(readInNonBlockingThread).isTrue();
-            assertThat(routeSource == RouteSourceCode.COMPARE ? routeCacheStore.compared() : routeCacheStore.replaced()).hasSize(1);
+            assertThat(routeReader.called()).isEqualTo(Code.ROUTE_SOURCE_COMPARE.equals(routeSource));
+            assertThat(routeCacheStore.replaced() != null).isEqualTo(Code.ROUTE_SOURCE_DATABASE.equals(routeSource));
+            assertThat(routeReader.calledInNonBlockingThread()).isFalse();
             assertThat(routeCacheStore.calledInNonBlockingThread()).isFalse();
         }
     }

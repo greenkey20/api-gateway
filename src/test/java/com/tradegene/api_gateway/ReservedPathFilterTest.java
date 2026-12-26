@@ -129,7 +129,7 @@ class ReservedPathFilterTest {
         assertReachedAsIs(rawPath, output);
     }
 
-    // 전역 예외 처리기(GatewayErrorWebExceptionHandler)의 거절 로그 문구 "요청 거절 … path=<경로> "에 기대어 확인함 → 그 문구가 바뀌면 이 확인도 고쳐야 함
+    /** 전역 예외 처리기(GatewayErrorWebExceptionHandler)의 거절 로그 문구 "요청 거절 … path=<경로> "에 기대어 확인함 → 그 문구가 바뀌면 이 확인도 고쳐야 함 */
     private static void assertReachedAsIs(String rawPath, CapturedOutput output) {
         // 게이트웨이 거절 로그의 path가 보낸 원문과 같음 → 클라이언트·서버가 경로를 정규화·디코딩하지 않고 필터까지 왔음
         assertThat(output.getOut().lines().filter(line -> line.contains("요청 거절"))

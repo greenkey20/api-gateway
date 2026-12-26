@@ -314,7 +314,7 @@ sum by (route) (rate(api_gateway_requests_seconds_sum{application="api-gateway",
 
 - 게이트웨이 토큰을 모두 무효로 만들기: `jwt.gateway.secret`을 새 무작위 값으로 바꿔 배포합니다. 모든 SDK 사용자가 다시 로그인해야 합니다. 한 사람만 막는 기능은 없습니다.
 - 웹 세션 키: 화면의 `NEXTAUTH_SECRET`과 게이트웨이의 `jwt.web-session.secret`을 함께 바꿔 배포합니다. 화면 사용자는 다시 로그인해야 합니다.
-- 키 교체: common·auth·게이트웨이 세 모듈의 키 값을 함께 바꿔 배포합니다. 하나라도 어긋나면 그 발급처 토큰을 모두 거절합니다 (ADR-023).
+- 키 교체: common·auth·게이트웨이 세 모듈의 키 값을 함께 바꿔 배포합니다. 하나라도 어긋나면 그 발급처 토큰을 모두 거절합니다 (ADR-029).
 
 ## 6. 장애 대응
 

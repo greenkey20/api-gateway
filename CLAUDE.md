@@ -2,6 +2,8 @@
 
 tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모듈 (Spring Cloud Gateway Server WebFlux). 기존 MSA 코드를 바꾸지 않고 인증·신원 전파·API별 권한·사용량 제한·장애 격리·요청 추적을 한 입구에서 처리함.
 
+- 이 문서의 규칙도 고칠 수 있음. 기존 패턴이나 사용자의 새 결정과 부딪히면 이 문서를 근거로 밀어붙이지 않고, 어느 규칙이 왜 부딪히는지 사용자에게 물은 뒤 문서를 고침
+- 예외: 비밀 값 기록 금지, 커밋과 배포 권한, 다른 모듈과 DB를 바꾸지 않는 것은 사용자가 바꾸기 전까지 늘 지킴
 - [중요] 상위 폴더의 알고리즘 개발용 문서(`../CLAUDE.md`·그 안에서 가져오는 `bond_algorithm/CLAUDE.md`·다른 모듈 `CLAUDE.md`, 작업 공간 `../../CLAUDE.md`)는 읽지 않음 (2026-12-14 사용자 결정: 이 모듈과 무관). `.claude/settings.local.json`의 `claudeMdExcludes`가 자동 적재를 끄고 `Read` deny가 직접 열람을 막음. 이 모듈에 필요한 공통 규칙은 2절 "공통 규칙"에 옮겨 둠 → 규칙의 기준은 이 문서
 - 알고리즘 개발용 멀티 에이전트 체계(리뷰어 세션·handoff·자동 순환)와 연결하지 않음 (2026-12-11 사용자 결정). 모듈 문서 승인·커밋 판단은 사용자가 직접 함
 - 이 모듈 전용 하위 agent 3개 = `.claude/agents/` architect·developer·reviewer (2026-12-11 사용자 결정). 쓰는 방식은 6절
@@ -47,7 +49,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
   - 커밋 = 회사 개발 서버 자동 배포 (Jenkins 잡 생성 뒤). 모듈 폴더 안 문서 커밋도 재배포 → 9·10절
   - DDL·DML은 사용자가 만들고 실행. AI는 참고 초안만 쓰고, 개발·운영 DB에 DDL·DML을 실행하지 않음 (쓰기 계정 안 씀)
   - 접속은 회사 개발 서버만. 개발 서버 API·개발 DB 조회 계정 조회는 건마다 승인 없이 하되 무엇을 조회·호출했는지 보고에 적음. 상태를 바꾸는 호출은 하기 전에 한 줄 알림. 은행 개발·운영 환경과 운영 DB·브로커·Redis에는 접속하지 않음
-  - 대체값 금지: 값이 없거나 읽지 못하면 기본값·대체값·다른 원천 값으로 대신하지 않고 사유와 함께 거부. 대체가 필요해 보이면 구현 전에 사용자에게 물음
+  - 대체값 금지: 값이 없거나 읽지 못하면 기본값·대체값·다른 원천 값으로 대신하지 않고 사유와 함께 거부. 대체가 필요해 보이면 구현 전에 사용자에게 물음. 예외: `MapperUtil.copyProperties`는 기존 서비스처럼 복사 오류를 로그만 남기고 넘김. 받은 쪽이 필수 값을 검사함 (ADR-018)
   - 미결 사항·확인 필요 항목을 임의로 확정하지 않음
   - `exture`·`k8s`는 읽기만. 다른 작업의 미커밋 변경에는 손대지 않음
 - Superpowers 사용 범위 (2026-12-15 결정): Claude Code에서만 사용하고 Codex에는 추가 설치하지 않음. 사용자 지시와 이 모듈 규칙(범위·승인·보안·작업 위치·커밋 제한)이 Superpowers 일반 워크플로보다 우선함. 충돌하면 해당 흐름을 멈추고 사용자에게 확인함.
@@ -125,7 +127,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 
 - 표기 대응: `VERIFIED-SRC` = 확인됨(소스), `VERIFIED-RUN` = 확인됨(실행), `REPORTED` = 보고됨(사용자·문서), `INFERRED`·`UNCONFIRMED` = 가정(확인 전), `[제안]` = 제안. 옮겨 적을 때 등급을 올리지 않음
 - 패턴은 `patterns.md`의 `PAT-###`으로 가리킴 (이슈·계획·커밋 본문)
-- `docs/proposals/api_gateway_existing_patterns.md`는 대체됨 (첫 분석 기록, 갱신 안 함) → 참고하지 말고 ai-context를 씀. 근거 순위 = 소스 > ai-context
+- 근거 순위 = 소스 > ai-context
 
 ## 5. [중요] 표준과 다른 점 (승인된 예외만 유효)
 
@@ -140,7 +142,12 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 커밋 | 테스트 통과 시 자동 커밋 | 사용자 지시가 있을 때만 | 신규 모듈, 커밋 = 개발 서버 배포 |
 
 - 사용자 승인 상태: (승인일·리비전 기입)
-- 기존 구현 참고 모듈: `bond_market_making_order`·`risk_management` (2026-12-14 사용자 결정)
+- [중요] 기존 패턴을 그대로 따름. WebFlux 때문에 안 되는 것만 예외로 둠 (2026-12-25 사용자 결정, ADR-018)
+  - 작성 방식(클래스 모양, 이름, 주석)의 기준: `/mnt/c/project_if/tradegene`(하나은행)과 `/mnt/c/project_if/tradegene_kdb`가 먼저이고, 그다음이 `tradegene_woori`에서 참고 기준에 맞는 줄
+  - 지금 동작하는 약속(헤더, 오류 응답, API 규격)의 기준: `tradegene_woori`. 누가 썼든 그대로 맞춤
+  - 다른 이유로 예외를 두려면 구현 전에 사용자에게 물음. 추천하거나 먼저 구현하지 않음. 승인된 예외는 ADR-018에 이유와 함께 적음
+  - 근거에는 파일, 줄, "몇 개 중 몇 개"를 적고 `.claude/scripts/check-references.py`로 확인함
+  - 두 저장소는 읽기만 하고 그쪽 `CLAUDE.md`는 읽지 않음
 
 ## 6. 작업 절차
 
@@ -157,7 +164,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
     - 이번 작업으로 바뀐 것을 확인: 구조·동작·API·DB 표·설정·운영 절차·결정
     - 9절 "문서 갱신 트리거" 표에 해당하는 문서만 고침 (모든 문서를 매번 고치지 않음)
     - 같은 설명을 여러 문서에 쓰지 않음 → 9절 "기준 문서"에 쓰고 나머지는 링크
-    - 결정이 바뀌면 새 ADR을 쓰고 이전 ADR 상태를 "대체됨 (ADR-xxx)"으로 바꿈 (이전 내용은 지우지 않음)
+    - 같은 주제의 결정이 바뀌면 그 ADR을 고치고, 새 ADR은 주제가 새로울 때만 씀. 필요 없어진 ADR은 사용자 확인 뒤 지움 (이전 내용은 Git 이력, 규칙 = `docs/adr/README.md`)
     - 예상 결과가 아니라 실제 테스트 결과만 적음
     - 완료 보고에 "문서: 갱신한 문서·절 목록 또는 없음" 한 줄 (용어집·인계 문서 포함)
 
@@ -224,11 +231,11 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 패키지 뼈대 = 기존 command 모듈 표준 (`com.tradegene.api_gateway.commandservice` 아래)
   - `application/{dto, service, ports/{in, out}}` · `domain/{code, dto, model, service}` · `infrastructure/{config, adapter/{web, proxy, database, messaging/{in, out}, dto}}`
   - 의존 방향: adapter(web) → UseCase(ports/in) → application service → domain service → Reader/Store 포트(ports/out) → adapter(database·proxy·messaging). domain은 infrastructure에 의존하지 않음 (ArchUnit 테스트로 강제, P2-1 SKEL-010)
-  - 공통 예외·응답 클래스 = starter와 같은 배치로 `commandservice` 밖에 둠 (ADR-019): `com.tradegene.api_gateway.exception` = `ErrorInfo`·`DomainException`·`ErrorDto`·전역 예외 처리, `com.tradegene.api_gateway.web` = `ApiResponse`, `com.tradegene.api_gateway.base` = `BaseEntity`, `com.tradegene.api_gateway.utils` = `CommonUtil`. 팀에서 `domain/model`은 DB 표·엔티티에 대응하므로 예외를 두지 않음. 네 패키지는 `commandservice`에 의존하지 않음 (ArchUnit)
+  - 공통 예외·응답 클래스 = starter와 같은 배치로 `commandservice` 밖에 둠 (ADR-019): `com.tradegene.api_gateway.exception` = `ErrorInfo`·`DomainException`·`ErrorDto`·전역 예외 처리, `com.tradegene.api_gateway.web` = `ApiResponse`, `com.tradegene.api_gateway.base` = `BaseEntity`, `com.tradegene.api_gateway.utils` = `CommonUtil`, `MapperUtil`. 팀에서 `domain/model`은 DB 표·엔티티에 대응하므로 예외를 두지 않음. 네 패키지는 `commandservice`에 의존하지 않음 (ArchUnit)
   - 엔티티는 `BaseEntity` 상속, Store는 `save(entity)`, `StoreImpl`은 저장만 함. 값 설정과 검사는 도메인 서비스 (ArchUnit)
   - 게이트웨이 필터: `infrastructure/adapter/gateway`
   - 관리 API: `adapter/web`, 하위·사용자 조회 호출: `adapter/proxy`, 저장: `adapter/database`, Redis 신호: `adapter/messaging`
-  - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입 → 계층별 클래스 모양(lombok 조합·DTO·오류 enum·logger·주석·import·서비스 빈 애노테이션)은 `docs/ai-context/code-conventions.md`, 기계로 확인하는 항목은 ArchUnit (ADR-018)
+  - 이름: `…UseCase`·`…UseCaseInput/Output`·`…DomainService`·`…Reader/Store(Impl)`, 생성자 주입 (`@RequiredArgsConstructor`), 설정 값은 `@Value` 필드 → 계층별 클래스 모양(lombok 조합·DTO·오류 enum·logger·주석·import·서비스 빈 애노테이션)은 `docs/ai-context/code-conventions.md`, 기계로 확인하는 항목은 ArchUnit (ADR-018)
 - 인증·라우팅·정책 관리·관측은 서로 다른 필터·서비스로 나눔
 - [중요] 이벤트 루프에서 블로킹 호출 금지
   - 하위 HTTP 호출은 WebClient, Redis는 reactive 클라이언트
@@ -240,9 +247,9 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 - 하위 서비스 호출 자동 재시도는 GET만. 주문·변경 요청(POST 등)은 재시도하지 않음
 - 외부 호출은 타임아웃 필수
 - 로그: MDC 대신 메시지에 `trace_id`를 넣거나 Reactor context-propagation 사용. 접근 로그 전용 logger만 INFO
-- 오류 코드: 4자리 숫자 코드, starter `ErrorInfo`에 추가하지 않음. 범용 오류(필수 누락·입력값 오류·시스템 오류)는 starter 값을 같은 뜻으로 재사용, 게이트웨이 고유 상황은 1xxx (ADR-014). `extraMessage` = starter와 같게 예외 문구 (`DomainException`은 `문구 - 추가`, 처리하지 못한 예외는 원문, ADR-019·020). 코드 표의 기준 = `guide/api.md` 오류 코드 절 (코드를 더하거나 바꾸면 그 표와 ADR을 고침)
+- 오류 코드: 4자리 숫자 코드, starter `ErrorInfo`에 추가하지 않음. 범용 오류(필수 누락·업무 규칙 위반·입력값 오류·시스템 오류)는 starter 값을 같은 뜻으로 재사용, 게이트웨이 고유 상황은 1xxx (ADR-014). `extraMessage` = starter와 같게 예외 문구 (`DomainException`은 `문구 - 추가`, 처리하지 못한 예외는 원문, ADR-019·020). 코드 표의 기준 = `guide/api.md` 오류 코드 절 (코드를 더하거나 바꾸면 그 표와 ADR을 고침)
 
-- 설정 파일 = 팀 관례 `.properties` (`application.properties` = 로컬, `application-dev`·`-prod`·`-test.properties` = 환경별, 2026-12-15 사용자 지적으로 yml에서 바꿈). 빈 패키지용 `package-info.java`는 두지 않음 (폴더는 첫 클래스가 생길 때 만듦). 들여쓰기 공백 4칸. 비밀 값(DB 비밀번호 등)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음. 예외: JWT 서명 키는 기존 common·auth처럼 `application-<프로필>.properties`에 값으로 둠 (SVN에는 올림, Git에는 키가 든 dev·test·prod 설정 파일을 넣지 않음, ADR-023·029, 2026-12-22 사용자 결정). 로그에는 어떤 비밀 값도 남기지 않음
+- 설정 파일 = 팀 관례 `.properties` (`application.properties` = 로컬, `application-dev`·`-prod`·`-test.properties` = 환경별, 2026-12-15 사용자 지적으로 yml에서 바꿈). 빈 패키지용 `package-info.java`는 두지 않음 (폴더는 첫 클래스가 생길 때 만듦). 들여쓰기 공백 4칸. 비밀 값(DB 비밀번호 등)은 환경 변수·Secret에서만 읽음, 소스·설정 파일·로그에 두지 않음. 예외: JWT 서명 키는 기존 common·auth처럼 `application-<프로필>.properties`에 값으로 둠 (SVN에는 올림, Git에는 키가 든 dev·test·prod 설정 파일을 넣지 않음, ADR-029, 2026-12-22 사용자 결정). 로그에는 어떤 비밀 값도 남기지 않음
 - 시각: 기록 = 실제 시각, 표시·업무 문자열 = 한국 시각. DB의 등록/수정 시각 = 한국 시각 (ADR-002). 컨테이너는 UTC → 모듈 단독으로 JVM 시간대를 바꾸지 않음
 - 답변·문서·커밋 메시지·주석은 한글, 식별자·코드값과 커밋 종류 표시(`feat`·`docs` 등)는 영어 (10-4·10-5절). 주석·테스트 이름에 버전·날짜를 적지 않음
 
@@ -303,7 +310,7 @@ cd api_gateway
     - 원천 순위: 인계 문서 = 구현·운영 기준, Notion 설계 문서 = 설계 배경 (링크). Notion은 인계자가 못 볼 수 있어 핵심 결정은 architecture에 요약
   - 작업 완료 보고에 "인계 문서: 갱신한 문서·절 또는 없음" 한 줄
 - `docs/verification/`은 ai-context 검증 질문지·정답 기준 → 검증받는 세션은 열지 않음
-- `docs/proposals/`는 첫 제안·분석 기록
+- `docs/proposals/`는 첫 제안 기록과 DDL 초안
 - 용어집·학습 문서
   - 용어집 = `docs/glossary.md` (용어·정의·이 프로젝트에서의 의미·학습 문서), 학습 문서 = `docs/learning/<주제>.md` (정의·존재 이유·작동 원리·적용·관련 코드·대안·실패 시나리오·면접 설명·관련 용어)
   - 갱신 시점
@@ -320,7 +327,6 @@ cd api_gateway
 | 설계 검토·보안 감사 보고서 | `docs/reviews/` |
 | 용어집·학습 문서 | `docs/glossary.md`·`docs/learning/` |
 | 설계 결정 기록 (ADR) | `docs/adr/` |
-| (대체됨) 첫 패턴 분석 기록 | `docs/proposals/api_gateway_existing_patterns.md` |
 | 설계·결정 기록·작업 기록 | 작성자 관리 문서 |
 | 인계 문서 | `guide/` |
 | 적용·운영 가이드 | `guide/runbook.md` |

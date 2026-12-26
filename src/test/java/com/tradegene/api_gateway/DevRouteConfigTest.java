@@ -1,7 +1,6 @@
 package com.tradegene.api_gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -18,11 +17,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.cloud.gateway.config.GatewayProperties;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
-import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.code.Code;
 import com.tradegene.api_gateway.commandservice.domain.service.RouteDomainService;
-import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteCacheStoreImpl;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway.RouteReaderImpl;
 import com.tradegene.api_gateway.support.FakeApiReader;
 import com.tradegene.api_gateway.support.FakeRouteCacheStore;
 
@@ -98,14 +97,14 @@ class DevRouteConfigTest {
                 .bind(GatewayProperties.PREFIX, GatewayProperties.class).get();
         FakeApiReader apiReader = new FakeApiReader(
                 IntStream.range(0, SERVICES.size()).mapToObj(i -> FakeApiReader.serviceRow(i + 1, SERVICES.get(i))).toList());
-        FakeRouteCacheStore loaded = new FakeRouteCacheStore();
+        RouteReaderImpl routeReader = new RouteReaderImpl(gatewayProperties);
         Duration limit = Duration.ofSeconds(10);
-        List<RouteLoadDomainServiceOutput.Row> routes =
-                new RouteDomainService(apiReader, loaded, RouteSourceCode.DATABASE, limit).load().block(limit).getGrid();
-        RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, gatewayProperties, RouteSourceCode.COMPARE);
+        RouteDomainService routeDomainService = new RouteDomainService(apiReader, routeReader, new FakeRouteCacheStore());
+        ReflectionTestUtils.setField(routeDomainService, "routeSource", Code.ROUTE_SOURCE_COMPARE);
+        ReflectionTestUtils.setField(routeDomainService, "loadTimeout", limit);
 
         assertThat(gatewayProperties.getRoutes()).hasSize(30);
-        assertThat(loaded.replaced()).isEqualTo(routes);
-        assertThatCode(() -> routeCacheStore.compare(routes)).doesNotThrowAnyException();
+        // 다르면 DomainException
+        assertThat(routeDomainService.load().block(limit).getGrid()).hasSize(30);
     }
 }

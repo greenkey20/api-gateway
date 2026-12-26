@@ -58,6 +58,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 - gradle은 한 번에 하나만 실행한다. 테스트 뒤 생기는 `logs/`는 지운다.
 - DB 접근 방식 등 미결정 설계를 임의로 확정하지 않는다.
 - 승인 범위 밖의 변경이 필요하면 중단하고 사용자 승인을 요청한다.
+- 기존 패턴의 기준과 예외는 `CLAUDE.md` 5절을 따른다.
 - lombok·DTO·오류 enum·logger 모양은 `code-conventions.md`를 따른다. ArchUnit 관례 규칙이 실패하면 규칙이 아니라 코드를 고친다 (규칙 변경은 승인 사항).
 
 ## 결과물

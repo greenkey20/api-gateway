@@ -24,12 +24,8 @@ public class RouteDeadlineFilter implements GlobalFilter, Ordered {
     // 인증(JwtAuthenticationFilter, +10) 앞 → 인증에 걸린 시간도 제한에 들어감
     private static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 5;
 
-    private final Duration timeout;
-
-    // lombok @RequiredArgsConstructor는 @Value를 생성자로 옮기지 않아 생성자를 직접 씀
-    public RouteDeadlineFilter(@Value("${gateway.route.timeout}") Duration timeout) {
-        this.timeout = timeout;
-    }
+    @Value("${gateway.route.timeout}")
+    private Duration timeout;
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {

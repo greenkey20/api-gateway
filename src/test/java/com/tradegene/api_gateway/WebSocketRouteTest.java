@@ -97,7 +97,7 @@ class WebSocketRouteTest {
         registry.add("gateway.route.timeout", () -> DEADLINE.toMillis() + "ms");
     }
 
-    // 숫자를 받으면 그 길이의 메시지 1개를 보냄 (하위 서비스가 큰 메시지를 보내는 경우), 그 밖은 되돌려 줌
+    /** 숫자를 받으면 그 길이의 메시지 1개를 보냄 (하위 서비스가 큰 메시지를 보내는 경우), 그 밖은 되돌려 줌 */
     private static Publisher<Void> answer(WebsocketInbound in, WebsocketOutbound out) {
         RECEIVED.add(in.headers());
         return out.sendString(in.aggregateFrames(MAX_FRAME).receive().asString()
@@ -208,7 +208,7 @@ class WebSocketRouteTest {
         assertThat(downstreamTimer("down").count()).isEqualTo(1);
     }
 
-    // netty 클라이언트는 Origin이 없으면 스스로 채움 → 소켓으로 직접 보냄
+    /** netty 클라이언트는 Origin이 없으면 스스로 채움 → 소켓으로 직접 보냄 */
     @Test
     @DisplayName("세션 쿠키로 온 웹소켓에 Origin이 없으면 101 전에 403, Bearer면 Origin이 없어도 연결됨")
     void Origin_없는_연결() throws IOException {

@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.MapPropertySource;
@@ -39,7 +40,8 @@ import io.r2dbc.pool.PoolMetrics;
 
 /**
  * DB 설정 테스트: 실제 설정 파일(src/main의 application.properties)에 환경 변수 값을 바꿔 넣어, 정상 주소의 해석과
- * 잘못된 값의 기동 실패를 확인함. 실패 예외(원인 예외 포함) 문구에 주소·사용자·비밀번호 값이 없어야 함.
+ * 잘못된 값의 기동 실패를 확인함. 실패 예외(원인 예외 포함) 문구에 비밀번호 값이 없어야 하고,
+ * 주소와 사용자 값은 값 안의 ${…}를 풀지 못한 경우에만 나올 수 있음 (Spring의 기본 문구).
  * DB에는 접속하지 않음 (연결은 처음 쓸 때 맺음).
  */
 class DatabaseConfigTest {
@@ -74,6 +76,7 @@ class DatabaseConfigTest {
     private static ApplicationContextRunner runner(Map<String, Object> env) throws IOException {
         Properties mainProperties = mainProperties();
         return new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
                 .withUserConfiguration(DatabaseConfig.class)
                 .withInitializer(context -> {
                     context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance());
@@ -159,13 +162,16 @@ class DatabaseConfigTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("값 안의 ${…}를 풀지 못해 실패해도 예외 문구에 값이 없음")
+    @DisplayName("값 안의 ${…}를 풀지 못하면 기동 실패, 예외 문구에 비밀번호가 없음")
     @ValueSource(strings = {"DB_URL", "DB_USER", "DB_PASSWORD"})
     void 값_안의_자리표시자_실패(String name) throws IOException {
         Map<String, Object> env = validEnv();
         env.put(name, env.get(name) + "${not-defined}");
 
-        assertStartupFailure(env, PROPERTY_BY_ENV.get(name));
+        runner(env).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(messages(context.getStartupFailure())).contains(PROPERTY_BY_ENV.get(name)).doesNotContain(PASSWORD);
+        });
     }
 
     /* ===== 주소 형식 ===== */

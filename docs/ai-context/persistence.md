@@ -3,7 +3,7 @@
 ## 1. 기술 (VERIFIED-SRC)
 
 - JPA (Hibernate) + Spring Data JPA가 기본
-  - `JdbcTemplate` 사용 0 (`bond_algorithm` `NativeSql.java` 주석에만 "종전 JdbcTemplate"으로 나옴 — JPA 전환 완료)
+  - `JdbcTemplate` 사용 0
   - MyBatis·Flyway·Liquibase 의존 없음 (모든 `build.gradle`)
 - 스키마 변경 = `_algo_ddl` 참고 초안 + 사용자 실행 (루트 `CLAUDE.md` 1·3절). 숫자 = `numeric(30,10)`
 - 접속 = 환경 변수 `DB_URL`·`DB_USER`·`DB_PASSWORD`
