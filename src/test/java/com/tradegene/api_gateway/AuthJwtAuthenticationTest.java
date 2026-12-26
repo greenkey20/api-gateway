@@ -154,7 +154,7 @@ class AuthJwtAuthenticationTest {
         return claims;
     }
 
-    /* ===== 검증기 주입 (D3: @Qualifier로 빈 이름대로 받음) ===== */
+    /* ===== 검증기 주입 (필드 이름으로 빈을 고름) ===== */
 
     private static AuthenticationVerifyDomainServiceInput input(String token, TokenSourceCode source) {
         AuthenticationVerifyDomainServiceInput input = new AuthenticationVerifyDomainServiceInput();
@@ -171,7 +171,7 @@ class AuthJwtAuthenticationTest {
     }
 
     @Test
-    @DisplayName("스프링 컨텍스트의 AuthenticationDomainService가 common·auth 검증기를 맞게 받음 (각 출처에서 통과, 바꿔 넣으면 거절)")
+    @DisplayName("스프링 컨텍스트의 AuthenticationDomainService가 common·auth·게이트웨이 검증기를 맞게 받음 (각 출처에서 통과, 바꿔 넣으면 거절)")
     void 검증기_주입_확인() {
         AuthenticationVerifyDomainServiceOutput common = authenticationDomainService.verify(
                 input(TestJwtTokens.validToken(), TokenSourceCode.COMMON));
@@ -179,11 +179,16 @@ class AuthJwtAuthenticationTest {
                 input(TestJwtTokens.validAuthToken(), TokenSourceCode.AUTH));
         AuthenticationVerifyDomainServiceOutput bearerAuth = authenticationDomainService.verify(
                 input(TestJwtTokens.validAuthToken(), TokenSourceCode.BEARER));
+        AuthenticationVerifyDomainServiceOutput gateway = authenticationDomainService.verify(
+                input(TestJwtTokens.validGatewayToken(), TokenSourceCode.GATEWAY));
 
         assertThat(common.getEmployeeNumber()).isEqualTo(TestJwtTokens.EMPLOYEE_NUMBER);
         assertThat(auth.getUserId()).isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
         assertThat(auth.getEmployeeNumber()).isNull();
         assertThat(bearerAuth.getUserId()).isEqualTo(Long.parseLong(TestJwtTokens.AUTH_USER_ID));
+        assertThat(gateway.getEmployeeNumber()).isEqualTo(TestJwtTokens.EMPLOYEE_NUMBER);
+        assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validToken(), TokenSourceCode.GATEWAY)))
+                .isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validToken(), TokenSourceCode.AUTH)))
                 .isInstanceOf(DomainException.class);
         assertThatThrownBy(() -> authenticationDomainService.verify(input(TestJwtTokens.validAuthToken(), TokenSourceCode.COMMON)))

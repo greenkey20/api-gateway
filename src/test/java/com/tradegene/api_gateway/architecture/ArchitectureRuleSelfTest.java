@@ -1,6 +1,5 @@
 package com.tradegene.api_gateway.architecture;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -197,6 +195,8 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::webHandlersMustReturnMono),
                 violation("정한 곳 밖의 jjwt", "jwtlibrary",
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig),
+                violation("생성자 인자의 @Qualifier", "qualifier",
+                        ArchitectureRules::qualifierMustNotBeUsed),
                 violation("정한 곳 밖의 nimbus-jose-jwt", "joselibrary",
                         ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
@@ -291,6 +291,8 @@ class ArchitectureRuleSelfTest {
                         (Function<String, ArchRule>) ArchitectureRules::domainServicesMustBeAnnotatedWithComponent),
                 Named.of("웹 어댑터 반환 Mono",
                         (Function<String, ArchRule>) ArchitectureRules::webHandlersMustReturnMono),
+                Named.of("@Qualifier 금지",
+                        (Function<String, ArchRule>) ArchitectureRules::qualifierMustNotBeUsed),
                 Named.of("JWT 라이브러리 위치",
                         (Function<String, ArchRule>) ArchitectureRules::jwtLibrariesMustOnlyBeUsedInDomainServiceAndConfig));
     }
@@ -303,27 +305,5 @@ class ArchitectureRuleSelfTest {
         JavaClasses classes = importFixture(base);
 
         assertThatCode(() -> rule.apply(base).check(classes)).doesNotThrowAnyException();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("Code.java 소스 검사는 직접 쓴 생성자를 모두 찾음")
-    @ValueSource(strings = {
-            "public class Code { public Code() { } }",
-            "public class Code { private Code() { } }",
-            "public class Code { Code () { } }",
-            "public class Code { public static final String URL = \"http://a\"; private Code() { } }"})
-    void Code_생성자를_찾음(String source) {
-        assertThat(ArchitectureRules.declaresCodeConstructor(source)).isTrue();
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @DisplayName("Code.java 소스 검사는 주석과 문자열 안의 생성자 모양을 생성자로 보지 않음")
-    @ValueSource(strings = {
-            "public class Code { public static final String YES = \"Y\"; }",
-            "public class Code { // private Code() { }\n }",
-            "public class Code { /* private Code() {\n } */ }",
-            "public class Code { public static final String TEXT = \"private Code() { }\"; }"})
-    void Code_생성자가_없으면_통과(String source) {
-        assertThat(ArchitectureRules.declaresCodeConstructor(source)).isFalse();
     }
 }

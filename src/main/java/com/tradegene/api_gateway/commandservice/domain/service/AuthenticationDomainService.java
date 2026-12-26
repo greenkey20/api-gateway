@@ -26,7 +26,7 @@ import io.jsonwebtoken.PrematureJwtException;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.SignatureException;
-import org.springframework.beans.factory.annotation.Qualifier;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -50,6 +50,7 @@ import java.util.regex.Pattern;
  * 사유는 게이트웨이가 정한 코드(AuthenticationFailureCode)만 원인으로 붙임 → 접근 로그용.
  */
 @Component
+@RequiredArgsConstructor
 public class AuthenticationDomainService {
 
     private static final String CLAIM_USER_ID = "userId";
@@ -73,6 +74,7 @@ public class AuthenticationDomainService {
     // readerFor는 변환기를 만들 때 미리 준비함 → 첫 요청이 겹쳐도 이벤트 루프가 잠금을 기다리지 않음
     private static final ObjectReader HEADER_READER = new ObjectMapper().readerFor(JsonNode.class);
 
+    // JwtParser 빈이 발급처마다 하나씩이라 필드 이름으로 빈을 고름 → 이름을 바꾸면 다른 발급처의 검증기가 들어옴
     private final JwtParser commonJwtParser;
 
     private final JwtParser authJwtParser;
@@ -80,17 +82,6 @@ public class AuthenticationDomainService {
     private final JwtParser gatewayJwtParser;
 
     private final JWEDecrypter webSessionDecrypter;
-
-    // JwtParser 빈이 발급처마다 하나씩이라 이름으로 골라 받음. lombok @RequiredArgsConstructor는 @Qualifier를 생성자로 옮기지 않아 생성자를 직접 씀
-    public AuthenticationDomainService(@Qualifier("commonJwtParser") JwtParser commonJwtParser,
-            @Qualifier("authJwtParser") JwtParser authJwtParser,
-            @Qualifier("gatewayJwtParser") JwtParser gatewayJwtParser,
-            JWEDecrypter webSessionDecrypter) {
-        this.commonJwtParser = commonJwtParser;
-        this.authJwtParser = authJwtParser;
-        this.gatewayJwtParser = gatewayJwtParser;
-        this.webSessionDecrypter = webSessionDecrypter;
-    }
 
     public AuthenticationVerifyDomainServiceOutput verify(AuthenticationVerifyDomainServiceInput input) {
         /* =================================================================
