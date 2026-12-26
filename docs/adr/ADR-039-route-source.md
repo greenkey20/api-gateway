@@ -57,7 +57,8 @@
 - 활성 행이 0개이거나 한 행이라도 규칙(`guide/api.md` DB 표)에 어긋나면 목록 전체를 바꾸지 않음. 첫 적재도 같음
 - 적재는 한 번에 하나씩 차례로 함 → 먼저 시작한 조회가 늦게 끝나 새 목록을 덮는 일이 없음
 - 적재 코드를 나누는 곳
-  - `RouteDomainService.load()`: 조회, 검증, 순서 정하기, 목록 교체나 비교
+  - `RouteDomainService.load()`: 조회, 검증, 순서 정하기, 목록 교체. `compare`이면 `RouteReader`로 설정 파일의 라우트를 읽어 비교함
+  - `RouteCacheStore`: 받은 목록으로 바꾸기만 함
   - `RouteService.reload()`: 적재를 차례로 실행하고 결과를 로그로 남김
 - 기존 서비스와 다르게 쓴 점 (2026-12-25 사용자 승인)
 
@@ -73,18 +74,16 @@
 
   | 기존 서비스 | 게이트웨이 | 이유 |
   |---|---|---|
-  | 참고한 모듈(`common`, `bond_market_making_order`, `risk_management`)에서 상태 필드를 둔 application service는 `risk_management`의 2개(`EvaluationService`, `EvaluationMidPriceService`)이고, 직접 `subscribe`해 차례로 실행하는 것은 없음 | `RouteService`가 앞 적재의 끝(`lastReload`)을 기억하고 직접 `subscribe`함 | 적재를 차례로 실행하고, 부른 쪽이 취소해도 끝까지 하기 위함 |
-  | 성공 로그를 도메인 서비스가 남김 (`common`의 `ProductCacheDomainService`) | 성공과 실패 로그를 모두 `RouteService`가 남기고, 실패는 예외 종류(`DomainException`, `TimeoutException`, `DataAccessException`)별로 문구를 나눔 | DB 장애와 잘못된 행은 되풀이될 수 있어 한 줄만 남기고, 예상하지 못한 오류만 스택을 남김 |
-  | 한 메서드 안에 구역 주석 1~5가 있음 | `RouteDomainService`는 2번이 `load()`에, 3~5번이 `_apply`에 있음. `RouteService`에는 구역 주석이 없음 | 조회와 그 뒤의 처리가 다른 스레드에서 실행됨. `RouteService`에는 나눌 단계가 없음 |
-  | 도메인 서비스는 `@RequiredArgsConstructor`로 주입받음 | `RouteDomainService`는 생성자를 직접 씀 (선례는 `data_management` 2개, `market_indicator_management` 1개) | 조회 제한 시간을 `@Value` 생성자 인자로 받음. 필드에 `@Value`를 붙이는 것은 금지돼 있음 |
+  | application service가 상태 필드를 두고 직접 `subscribe`해 차례로 실행하는 것은 없음 | `RouteService`가 앞 적재의 끝(`lastReload`)을 기억하고 직접 `subscribe`함 | 적재를 차례로 실행하고, 부른 쪽이 취소해도 끝까지 하기 위함 |
+  | 성공 로그를 도메인 서비스가 남김 (`common`의 `ProductCacheDomainService` 55) | 성공과 실패 로그를 모두 `RouteService`가 남기고, 실패는 예외 종류(`DomainException`, `TimeoutException`, `DataAccessException`)별로 문구를 나눔 | DB 장애와 잘못된 행은 되풀이될 수 있어 한 줄만 남기고, 예상하지 못한 오류만 스택을 남김 |
+  | 한 메서드 안에 구역 주석 1~5가 있음 | `RouteDomainService`는 2번이 `load()`에, 3~5번이 `_apply`에 있음 | 조회와 그 뒤의 처리가 다른 스레드에서 실행됨 |
   | 첫 잘못에서 예외를 던짐 | 잘못된 행을 모두 모아 한 번 던짐 (문구에는 20건까지) | 목록 전체를 거절하므로 고칠 행을 한 번에 보여 줌 |
   | 도메인 서비스에 웹 클래스가 없음 | `RouteDomainService`가 Spring의 `PathPattern`, `HttpMethod`를 씀 | Spring Cloud Gateway와 같은 경로 문법으로 검증하고, 구체적인 경로가 먼저 오게 순서를 정함 |
-  | 설정 값에 따른 분기는 서비스 안에서 문자열로 함 (`bond_market_making_order`의 `activeProfiles.contains("prod")`) | `RouteSourceCode` enum을 빈으로 만들어 클래스 4개가 씀 | 설정 값이 틀리면 기동할 때 한곳에서 거절하고, 나머지는 정해진 3가지만 다룸 (ADR-018의 enum 예외) |
   | Store의 인자는 엔티티나 단순 값 | `RouteCacheStore`는 도메인 서비스 출력의 `Row` 목록을 받음 | 저장하는 것이 엔티티가 아니라 검증하고 순서를 정한 라우트임 |
-  | 참고한 모듈(`common`, `bond_market_making_order`, `risk_management`)의 Store는 저장만 하고 구현 클래스에 보조 메서드가 없음 | `RouteCacheStore`에 `compare`(다르면 `DomainException`)와 `isLoaded`가 있고, 구현 클래스에 상태 필드 3개, `synchronized`, 보조 메서드 4개가 있음 | 설정 파일의 라우트와 적재 상태를 구현 클래스만 알고, 라우트를 Spring Cloud Gateway의 모양으로 바꿔야 함. `compare`는 옮긴 뒤 지움 |
-  | 메모리 목록도 `adapter/database`에 있음 (`krx_bond_interface`의 `InterfaceTypeReaderImpl`) | `adapter/gateway`에 있고 Spring Cloud Gateway의 인터페이스도 구현함 | 목록을 읽는 쪽이 Spring Cloud Gateway임 |
+  | Store는 저장만 하고 구현 클래스에 보조 메서드가 없음 | `RouteCacheStore`에 `isLoaded`가 있고, 구현 클래스에 상태 필드 3개, `synchronized`, 모양을 바꾸는 보조 메서드 2개가 있음 | 적재 상태를 구현 클래스만 알고, 라우트를 Spring Cloud Gateway의 모양(`RouteDefinition`)으로 바꿔야 함 |
+  | Reader와 Store 구현은 메모리 목록도 `adapter/database`에 있음 (`krx_bond_interface`의 `InterfaceTypeReaderImpl`) | `RouteCacheStoreImpl`과 `RouteReaderImpl`이 `adapter/gateway`에 있음. `RouteCacheStoreImpl`은 Spring Cloud Gateway의 인터페이스도 구현함 | 목록을 읽는 쪽이 Spring Cloud Gateway이고, `RouteReaderImpl`은 Spring Cloud Gateway가 읽은 설정 파일의 라우트를 읽음 |
   | 어댑터와 설정 클래스는 자기가 구현하는 `ports.out`만 씀 | `RouteLoadHealthIndicator`와 `RouteConfig`가 `RouteCacheStore.isLoaded()`를 직접 부름 | 메모리의 상태 값 하나를 읽는 일이라 계층마다 메서드를 더하지 않음 |
-  | 기동할 때 읽는 것은 `@EventListener(ApplicationReadyEvent.class)` | `RouteLoadRunner`(`ApplicationRunner`)가 성공할 때까지 5초마다 다시 함 | DB가 없어도 기동하고, DB가 돌아오면 재시작 없이 켜져야 함 |
+  | 기동할 때 한 번 읽음 (`krx_bond_interface`의 `InterfaceTypeReaderImpl` 84행, `@EventListener(ApplicationReadyEvent.class)`) | 같은 이벤트에서 시작하고, 성공할 때까지 5초마다 다시 함 (`RouteLoadRunner`) | DB가 없어도 기동하고, DB가 돌아오면 재시작 없이 켜져야 함 |
   | 서비스마다 따로 둔 헬스 항목과 맞는 경로가 없을 때의 처리가 없음 | 준비 상태 항목 `routeLoad`와, 404와 503을 나누는 처리기(`RouteConfig`) | 첫 적재 전에는 요청을 받지 않아야 함 |
 
 - 메모리 목록의 이름은 `RouteCacheStore` (2026-12-25 사용자 결정, 선택지: `RouteStore` 그대로 / `RouteCacheStore` (선택))
@@ -136,6 +135,6 @@
 
 ## 8. 참고 (References)
 
-- 코드: `RouteService`, `RouteDomainService`, `RouteCacheStoreImpl`, `RouteConfig`, `RouteLoadRunner`
+- 코드: `RouteService`, `RouteDomainService`, `RouteReaderImpl`, `RouteCacheStoreImpl`, `RouteConfig`, `RouteLoadRunner`
 - 옮기는 순서와 되돌리기: `guide/runbook.md` 2-2절
 - 라이브러리: Spring Cloud Gateway 4.3.5 `CachingRouteLocator`, `WeightCalculatorWebFilter`, `RouteDefinitionRouteLocator`

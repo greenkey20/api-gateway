@@ -5,12 +5,12 @@
 | 상태 | 채택 |
 | 결정일 | 2026-12-24 |
 | 결정자 | 사용자 (P3-7 계획 승인) |
-| 관련 | P3-7, L-2, ADR-016 (허용 주소 부분 변경), ADR-021 (대체), ADR-035, open-questions Q16 |
+| 관련 | P3-7, L-2, ADR-016 (CORS 처리 위치), ADR-035, open-questions Q16 |
 
 ## 1. 배경 (Context)
 
 - 브라우저는 다른 웹 페이지가 시킨 요청에도 쿠키를 붙일 수 있음. 웹 세션 쿠키로 신원을 확인하면(ADR-035) 어느 화면에서 온 요청인지도 봐야 함
-- 지금까지는 기존 MSA와 같게 모든 화면 주소를 허용함 (ADR-016, ADR-021)
+- 지금까지는 기존 MSA와 같게 모든 화면 주소를 허용함 (starter `WebMvcAutoConfiguration.java` 35~41행의 `allowedOriginPatterns("*")`)
 - 브라우저는 화면 주소를 `Origin` 헤더에 적어 보냄. SDK처럼 브라우저가 아닌 프로그램은 보내지 않음
 
 ## 2. 결정 요인 (Decision Drivers)

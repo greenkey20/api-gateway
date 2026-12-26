@@ -13,8 +13,8 @@
 - 캐시를 어디에 둘지, Redis 장애 시 어떻게 할지(AUTH-017) 미결. 첫 제안서는 "Redis에 캐시"였으나 결정된 적 없음
 - 확인됨(소스·문서)
   - 이 모듈의 Redis 용도 = 정책 변경 신호·사용량 제한 (CLAUDE.md 1절)
-  - 다른 서버 조회 결과를 인스턴스 메모리에 TTL로 보관한 선례: `risk_management/…/EvaluationService.java:302-325` (`ConcurrentHashMap`, 60초, 찾지 못한 결과는 보관 안 함)
-  - 참고 모듈의 Redis 사용은 동기 `RedisTemplate`, 오류 대체 없음, 타임아웃 미설정 (`MarketIndicatorCacheReaderImpl.java`, `KrxMarketOrderCacheReaderImpl.java`)
+  - 조회 결과를 인스턴스 메모리에 보관하는 기존 패턴은 있음: `krx_bond_interface`의 `InterfaceTypeReaderImpl` (하나은행과 산업은행 저장소가 같음). 만료 시간(TTL)을 두는 것은 없음 → 게이트웨이가 정함
+  - 기존 서비스의 Redis 사용은 동기 `RedisTemplate`, 오류 대체 없음, 타임아웃 미설정 (`bond_market_making_order`의 `KrxMarketOrderCacheReaderImpl.java`)
 
 ## 2. 결정 요인 (Decision Drivers)
 
@@ -26,7 +26,7 @@
 ## 3. 대안 (Alternatives)
 
 ### A. 인스턴스 메모리 캐시만 (선택)
-- 장점: Redis 장애와 무관, 선례 있음, 단순
+- 장점: Redis 장애와 무관, 메모리에 보관하는 기존 패턴이 있음 (TTL은 없음), 단순
 - 단점: 인스턴스 N대면 조회 N배, 인스턴스마다 TTL 동안 값이 다를 수 있음
 
 ### B. Redis 공유 캐시 + 장애 시 직접 조회
@@ -91,6 +91,6 @@
 
 ## 8. 참고 (References)
 
-- `risk_management/src/main/java/com/tradegene/risk_management/commandservice/application/service/EvaluationService.java`
+- `krx_bond_interface`의 `InterfaceTypeReaderImpl` (메모리 보관)
 - `docs/ai-context/redis.md`, `docs/proposals/api_gateway_proposal.md`
 - architect 조사 (2026-12-14, #5 노션 일지 2절)

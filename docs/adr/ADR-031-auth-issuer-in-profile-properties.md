@@ -33,7 +33,7 @@
 
 - A 채택. 설정 키 = `jwt.auth.issuer`, 위치 = `src/main/resources/application-<프로필>.properties` (`dev`·`test`·`prod`), 서명 키 `jwt.auth.secret`과 같은 파일 (ADR-029의 Git 제외·SVN 포함 규칙 그대로)
 - 값 = auth 소스의 issuer 코드 상수. auth 설정의 `jwt.issuer` 값을 옮기지 않음 (값이 다름)
-- 없거나 비면 기동 실패, 오류 문구에는 설정 키 이름만 (`JwtConfig`)
+- 없거나 비면 기동 실패, 오류 문구에는 설정 키 이름만 (`JwtConfig`). 값 안에 풀리지 않는 `${…}`가 있을 때는 Spring의 문구에 값이 나올 수 있음
 - 비교는 auth용 `JwtParser`의 `requireIssuer`로 함 (없으면·다르면 401 `1001`)
 
 ## 5. 결과 (Consequences)

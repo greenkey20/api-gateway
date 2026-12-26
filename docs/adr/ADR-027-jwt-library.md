@@ -5,14 +5,14 @@
 | 상태 | 채택 |
 | 결정일 | 2026-12-22 |
 | 결정자 | 사용자 (추천안 선택, D1) |
-| 관련 | P3-1, ADR-023 (서명 키 위치), ADR-028 (인증 필터 형태) |
+| 관련 | P3-1, ADR-029 (서명 키 위치), ADR-028 (인증 필터 형태) |
 
 ## 1. 배경 (Context)
 
 - P3-1에서 common 발급 JWT(HS512)를 게이트웨이가 검증해야 함. 서명 계산·비교를 직접 짜면 실수 하나가 보안 구멍이 되므로 라이브러리를 씀
 - 저장소에서 JWT 라이브러리를 쓰는 모듈은 common·auth 둘뿐이고 둘 다 jjwt 0.11.5 (확인됨(소스): `common/build.gradle` 31·70~72, `auth/build.gradle` 36·75~77). 다른 모듈·starter에는 없음 (확인됨(소스): 각 모듈 `build.gradle`·Java import 검색)
 - 업무 PC Gradle 오프라인 캐시에 jjwt 0.11.5는 있고 jjwt 0.12.x·nimbus-jose-jwt·spring-security는 없음 (확인됨(소스): 캐시 폴더 목록)
-- jjwt 0.11.5는 기본적으로 토큰 헤더의 `alg`를 따라 검증함 → 같은 키로 HS256 서명한 토큰도 통과할 수 있음 (가정 → 6절 AUTH-008로 확인). 개발 서버는 common·auth 서명 키가 같아(보고됨, ADR-023) auth 토큰을 common 토큰으로 오인할 위험이 있음
+- jjwt 0.11.5는 기본적으로 토큰 헤더의 `alg`를 따라 검증함 → 같은 키로 HS256 서명한 토큰도 통과할 수 있음 (가정 → 6절 AUTH-008로 확인). 개발 서버는 common·auth 서명 키가 같아(보고됨, ADR-029) auth 토큰을 common 토큰으로 오인할 위험이 있음
 
 ## 2. 결정 요인 (Decision Drivers)
 

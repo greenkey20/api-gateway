@@ -5,13 +5,13 @@
 | 상태 | 채택 |
 | 결정일 | 2026-12-14 |
 | 결정자 | 사용자 (architect 추천안 승인) |
-| 관련 | 이슈 #5 (P1-4)·#21 (P4-7)·#20 (P4-6, SYNC-003), open-questions Q14, ADR-007, ADR-002 (U3·U9) |
+| 관련 | 이슈 #5 (P1-4)·#21 (P4-7)·#20 (P4-6, SYNC-003), open-questions Q14, ADR-032, ADR-002 (U3·U9) |
 
 ## 1. 배경 (Context)
 
 - 사용량 제한 카운터는 Redis에 둠 (CLAUDE.md 1절). 한도 = API별 전체 한도 (보고됨, `docs/proposals/api_gateway_schema_draft.md` 3절)
 - Redis 장애·지연 시 요청을 통과시킬지 거절할지 미결 (Q14)
-- 확인됨(소스, 저장소 기존 모듈 소스 기준): Redis 장애 처리 관례 없음. 참고 모듈은 예외 전파·타임아웃 미설정, 타임아웃을 명시한 모듈은 500ms(`bond_algorithm`)·50ms(`market_indicator_management`)
+- 확인됨(소스): Redis 장애 처리와 타임아웃 설정은 기존 패턴이 없음. 하나은행과 산업은행 저장소의 설정 파일에 타임아웃 설정 0개
 - 확인됨(지정 버전 아티팩트, 2026-12-14 `javap -c -p`로 바이트코드 확인. 소스 jar·실행 확인 아님)
   - 버전: `spring-cloud-dependencies:2025.0.3` pom의 `spring-cloud-gateway.version` = 4.3.5 → 클래스 위치 `org.springframework.cloud:spring-cloud-gateway-server:4.3.5` jar (gradle 캐시)
   - 클래스·메서드: `org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter#isAllowed(String, String)`
@@ -21,7 +21,7 @@
   - 결론: 기본 동작 = 통과. 단 이 ADR 4절의 WARN·`trace_id`·지표 조건은 기본 동작으로 충족되지 않음
   - 재현: 위 jar에서 `RedisRateLimiter.class`를 꺼내 `javap -c -p`로 `isAllowed`·`lambda$isAllowed$0` 확인
 - 확인됨(지정 버전 아티팩트, `javap -constants`): `io.lettuce:lettuce-core:6.6.0.RELEASE`의 `io.lettuce.core.RedisURI.DEFAULT_TIMEOUT` = 60(초). 이 모듈의 Boot 설정을 거친 최종 적용값은 실행 미확인
-- 1/8까지 조회 API만, 개발 서버만 (ADR-007)
+- 연결 범위는 조회와 주문을 구분하지 않는 서비스 단위임 (ADR-032)
 
 ## 2. 결정 요인 (Decision Drivers)
 
@@ -52,7 +52,7 @@
 
 - 2027-01-08까지: 사용량 제한 판정 중 Redis 오류·시간 초과 → 제한 없이 통과
 - 조건
-  - Redis 명령 타임아웃을 설정으로 명시 (기본값에 기대지 않음). 값은 P4-6·P4-7 설정 때 정함 (선례 50~500ms)
+  - Redis 명령 타임아웃을 설정으로 명시 (기본값에 기대지 않음). 값은 P4-6·P4-7 설정 때 정함
   - 판정 오류마다 WARN 로그(`trace_id` 포함) 1줄 + 오류 지표 증가
   - 1004 응답은 Redis가 정상이고 한도를 넘었을 때만
   - WARN·`trace_id`·지표 조건은 라이브러리 기본(ERROR, `trace_id`·지표 없음)으로 충족되지 않음 → 구현 방식은 P4-7에서 정함 (미결)
@@ -67,7 +67,7 @@
 - 장애를 지표·로그로 바로 확인
 
 ### 감수할 것 (Negative)
-- Redis 장애 동안 한도 보호 없음 (1/8 범위 = 조회 API·개발 서버라 영향 작음, 추론)
+- Redis 장애 동안 한도 보호 없음. 주문도 연결되므로(ADR-032) 영향은 P4-7에서 다시 봄
 
 ### 남은 위험 (Risks)
 - 타임아웃 미설정 시 통과 전 최대 수십 초 대기 (Lettuce 6.6.0 기본 60초 확인됨(지정 버전 아티팩트), 이 모듈 최종값 실행 미확인) → 설정 필수, 테스트로 확인
@@ -86,11 +86,10 @@
 
 ## 7. 다시 검토할 조건
 
-- 주문·CUD API 연결 전 (ADR-007 재검토와 같은 시점) → D(API별 선택) 검토
+- P4-7을 시작할 때 → 주문도 연결되므로(ADR-032) D(API별 선택) 검토
 - 운영 적용 협의 (남용 위험이 큰 외부 연동)
 
 ## 8. 참고 (References)
 
 - `docs/ai-context/redis.md`, `docs/proposals/api_gateway_schema_draft.md`
-- `bond_algorithm`·`market_indicator_management` `application*.properties` (Redis 타임아웃 선례)
 - architect 조사 (2026-12-14, #5 노션 일지 2절)

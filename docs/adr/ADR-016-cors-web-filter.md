@@ -38,7 +38,7 @@
 ## 4. 결정 (Decision)
 
 - `CorsWebFilter` 빈 1개를 모든 경로(`/**`)에 적용. 값은 starter와 같게 GET·POST, 모든 헤더, credentials 허용
-- ~~허용 origin 패턴 = 설정 `gateway.cors.allowed-origin-patterns` (쉼표 목록, 지금 값 `*`). 코드에 기본값을 두지 않음~~ → 대체됨 (ADR-021, 12/16): starter처럼 코드에 `*`
+- 허용하는 화면 주소는 설정에 적은 것만 (ADR-038)
 - 기본 필터 `DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST` → 게이트웨이 값(먼저 붙은 것) 하나만 남김
 - `Vary`는 목록 헤더라 중복이어도 동작에 지장이 없어 제거 대상에서 뺌
 
@@ -52,9 +52,7 @@
 - 하위 서비스가 다른 origin 값을 보내도 게이트웨이 값이 이김 → CORS 정책의 기준은 게이트웨이
 
 ### 남은 위험 (Risks)
-- ~~모든 origin + credentials 허용 위험은 그대로 (Q16 미결, 운영 전에 다시 봄)~~ → 허용한 화면 주소만 받음 (ADR-038)
 - 하위 서비스가 `Access-Control-Allow-Methods`·`-Headers`까지 붙이는 경우는 테스트하지 않음 → 생기면 제거 목록에 추가
-- ~~`application.properties`의 값은 모든 프로필에 함께 적용됨~~ (ADR-021로 설정이 없어짐)
 
 ## 6. 검증 (Verification)
 

@@ -33,7 +33,7 @@
 ## 4. 결정 (Decision)
 
 - B 채택
-- 목 서버 = `support/MockDownstreamServer` (reactor-netty, `127.0.0.1`·임의 포트, 새 의존 없음). 정적 라우트는 테스트의 `@DynamicPropertySource`에만 둠 (src/main 설정에 라우트 없음, ADR-007)
+- 목 서버 = `support/MockDownstreamServer` (reactor-netty, `127.0.0.1`·임의 포트, 새 의존 없음). 정적 라우트는 테스트의 `@DynamicPropertySource`에만 둠 (`src/main`의 기본 설정에는 라우트가 없음)
 - 차단기 = `support/LoopbackOnlyHttpClientConfiguration` (`HttpClientCustomizer`, 테스트 자동 설정 `AutoConfiguration.imports`로 모든 테스트 컨텍스트에 적용)
   - 1차: `doOnConnect`에서 요청 주소 호스트가 `127.0.0.1`·`::1`(IP 문자열)이 아니면 연결 전에 예외. `localhost` 같은 이름은 허용하지 않음 (hosts 설정에 따라 loopback 밖 IP로 풀릴 수 있음, 교차 리뷰 X-1 반영) → 테스트 라우트 주소는 `127.0.0.1`
   - 2차: `doOnChannelInit`에서 loopback 밖 대상이면 세고 채널을 닫음
