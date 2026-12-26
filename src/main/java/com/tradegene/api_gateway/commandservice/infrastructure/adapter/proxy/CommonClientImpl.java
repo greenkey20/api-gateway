@@ -7,6 +7,7 @@ import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.Commo
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.web.RequestAttributes;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,6 +34,7 @@ import java.util.concurrent.TimeoutException;
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class CommonClientImpl implements CommonClient {
 
     private static final String LOGIN_PATH = "/api/user/login";
@@ -52,13 +54,8 @@ public class CommonClientImpl implements CommonClient {
 
     private final WebClient commonWebClient;
 
-    private final Duration timeout;
-
-    // lombok @RequiredArgsConstructor는 @Value를 생성자로 옮기지 않아 생성자를 직접 씀
-    public CommonClientImpl(WebClient commonWebClient, @Value("${gateway.common.timeout}") Duration timeout) {
-        this.commonWebClient = commonWebClient;
-        this.timeout = timeout;
-    }
+    @Value("${gateway.common.timeout}")
+    private Duration timeout;
 
     @Override
     public Mono<CommonLoginResponse> login(String userDefinedField, String password, String loginIpAddress) {

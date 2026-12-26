@@ -24,8 +24,11 @@ public class RouteConfig {
     // 컨트롤러 0, 라우트 1(RoutePredicateHandlerMapping) 다음 → 맞는 라우트가 없을 때만 불림
     private static final int AFTER_ROUTES = 2;
 
+    @Value("${gateway.route.source}")
+    private String source;
+
     @Bean
-    public RouteSourceCode routeSourceCode(@Value("${gateway.route.source}") String source) {
+    public RouteSourceCode routeSourceCode() {
         return switch (source) {
             case "properties" -> RouteSourceCode.PROPERTIES;
             case "compare" -> RouteSourceCode.COMPARE;

@@ -1,6 +1,7 @@
 package com.tradegene.api_gateway.commandservice.infrastructure.adapter.gateway;
 
 import com.tradegene.api_gateway.commandservice.application.ports.in.RouteUseCase;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -17,18 +18,15 @@ import java.time.Duration;
  * 기동을 붙잡지 않도록 끝나기를 기다리지 않음 (그동안 준비 상태 DOWN, 라우트 요청은 503).
  */
 @Component
+@RequiredArgsConstructor
 public class RouteLoadRunner implements ApplicationRunner, DisposableBean {
 
     private final RouteUseCase routeUseCase;
 
-    private final Duration retryInterval;
-
     private final Disposable.Swap firstLoad = Disposables.swap();
 
-    public RouteLoadRunner(RouteUseCase routeUseCase, @Value("${gateway.route.load-retry-interval}") Duration retryInterval) {
-        this.routeUseCase = routeUseCase;
-        this.retryInterval = retryInterval;
-    }
+    @Value("${gateway.route.load-retry-interval}")
+    private Duration retryInterval;
 
     @Override
     public void run(ApplicationArguments args) {

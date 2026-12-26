@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * PostgreSQL 연결 풀 (R2DBC, ADR-002). 이 빈이 있어 Spring Boot는 연결 풀을 따로 만들지 않음.
  * - 접속 주소는 기존 서비스와 같은 DB_URL(JDBC 형식)을 받아 호스트·포트·DB 이름만 꺼내 씀.
  *   jdbc:postgresql://<호스트>:<포트>/<DB> 모양이 아니면(파라미터·% 문자·여러 호스트·사용자 정보 포함) 기동 실패
- * - 주소·사용자·비밀번호가 없거나 비어도 기동 실패. 예외 문구에는 설정 이름만 넣고 값은 넣지 않음
+ * - 주소·사용자·비밀번호가 없거나 비어도 기동 실패. 비밀번호는 예외 문구에 나오지 않게 Environment로 읽음 (ADR-018)
  * - 연결은 처음 쓸 때 맺음 → DB가 멈춰 있어도 기동함
  */
 @Configuration
@@ -42,30 +42,46 @@ public class DatabaseConfig {
     // DB의 pg_stat_activity에 보이는 이름
     private static final String APPLICATION_NAME = "api-gateway";
 
+    @Value("${gateway.database.url}")
+    private String url;
+
+    @Value("${gateway.database.username}")
+    private String username;
+
+    @Value("${gateway.database.pool.max-size}")
+    private int maxSize;
+
+    @Value("${gateway.database.pool.max-acquire-time}")
+    private Duration maxAcquireTime;
+
+    @Value("${gateway.database.connect-timeout}")
+    private Duration connectTimeout;
+
+    @Value("${gateway.database.statement-timeout}")
+    private Duration statementTimeout;
+
     /** dispose: 종료할 때 연결을 닫고 끝날 때까지 기다림. */
     @Bean(destroyMethod = "dispose")
-    public ConnectionPool connectionPool(Environment environment,
-            @Value("${gateway.database.pool.max-size}") int maxSize,
-            @Value("${gateway.database.pool.max-acquire-time}") Duration maxAcquireTime,
-            @Value("${gateway.database.connect-timeout}") Duration connectTimeout,
-            @Value("${gateway.database.statement-timeout}") Duration statementTimeout) {
-        _checkLimits(maxSize, maxAcquireTime, connectTimeout, statementTimeout);
+    public ConnectionPool connectionPool(Environment environment) {
+        _checkLimits();
+        _checkRequired(URL_PROPERTY, url);
+        _checkRequired(USERNAME_PROPERTY, username);
 
-        Matcher url = JDBC_URL.matcher(_required(environment, URL_PROPERTY));
-        if (!url.matches()) {
+        Matcher address = JDBC_URL.matcher(url);
+        if (!address.matches()) {
             throw _invalidUrl();
         }
-        int port = Integer.parseInt(url.group(2));
+        int port = Integer.parseInt(address.group(2));
         if (port < 1 || port > MAX_PORT) {
             throw _invalidUrl();
         }
 
         PostgresqlConnectionConfiguration connectionConfiguration = PostgresqlConnectionConfiguration.builder()
-                .host(url.group(1))
+                .host(address.group(1))
                 .port(port)
-                .database(url.group(3))
-                .username(_required(environment, USERNAME_PROPERTY))
-                .password(_required(environment, PASSWORD_PROPERTY))
+                .database(address.group(3))
+                .username(username)
+                .password(_password(environment))
                 .applicationName(APPLICATION_NAME)
                 .connectTimeout(connectTimeout)
                 .statementTimeout(statementTimeout)
@@ -83,18 +99,23 @@ public class DatabaseConfig {
                 .build());
     }
 
-    // 대체값 없이 거절 (CLAUDE.md 2절). 환경 변수가 없어 ${DB_URL} 등을 풀지 못한 예외의 문구에는 설정 값이 들어갈 수 있어 원인으로 붙이지 않음
-    private String _required(Environment environment, String property) {
-        String value;
+    // ${DB_PASSWORD}를 풀지 못한 예외의 문구에는 비밀번호가 들어갈 수 있어 원인으로 붙이지 않음
+    private String _password(Environment environment) {
+        String password;
         try {
-            value = environment.getProperty(property);
+            password = environment.getProperty(PASSWORD_PROPERTY);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException(property + " 설정의 환경 변수를 읽지 못함");
+            throw new IllegalStateException(PASSWORD_PROPERTY + " 설정의 환경 변수를 읽지 못함");
         }
+        _checkRequired(PASSWORD_PROPERTY, password);
+        return password;
+    }
+
+    // 대체값 없이 거절 (CLAUDE.md 2절)
+    private void _checkRequired(String property, String value) {
         if (CommonUtil.isNullOrBlank(value)) {
             throw new IllegalStateException(property + " 설정이 없거나 비어 있음");
         }
-        return value;
     }
 
     private IllegalStateException _invalidUrl() {
@@ -103,7 +124,7 @@ public class DatabaseConfig {
     }
 
     // 0은 라이브러리나 DB에서 "제한 없음"이 될 수 있어 받지 않음
-    private void _checkLimits(int maxSize, Duration maxAcquireTime, Duration connectTimeout, Duration statementTimeout) {
+    private void _checkLimits() {
         if (maxSize < 1) {
             throw new IllegalStateException("gateway.database.pool.max-size 설정은 1 이상이어야 함");
         }

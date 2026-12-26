@@ -20,7 +20,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.core.env.Environment;
 import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -224,14 +226,45 @@ public final class ArchitectureRules {
     /**
      * 필드 주입 금지. ArchUnit GeneralCodingRules의 주입 애노테이션 조건을 기준 패키지 필드에만 적용함
      * (조건이 보는 애노테이션: Spring @Autowired·@Value, javax·jakarta @Inject·@Resource, Guice @Inject).
+     * 설정 값(@Value)은 기존 서비스처럼 필드로 받으므로 뺌.
      */
     public static ArchRule noFieldInjection(String base) {
         return noFields().that().areDeclaredInClassesThat().resideInAPackage(base + "..")
+                .and().areNotAnnotatedWith(Value.class)
                 .should(GeneralCodingRules.BE_ANNOTATED_WITH_AN_INJECTION_ANNOTATION)
-                .because("생성자 주입만 씀 (@RequiredArgsConstructor + private final)");
+                .because("다른 빈은 생성자 주입만 씀 (@RequiredArgsConstructor + private final)");
     }
 
-    /** service·adapter(dto 제외) 클래스의 static 아닌 필드는 final (요청 처리 중 상태를 두지 않음). */
+    /** 설정 값(@Value)은 필드로만 받음: 생성자와 메서드의 인자에 붙이지 않음. */
+    public static ArchRule valuesMustBeInjectedIntoFields(String base) {
+        ArchCondition<JavaClass> condition = new ArchCondition<>("생성자와 메서드의 인자에 @Value가 없음") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                javaClass.getCodeUnits().forEach(codeUnit -> {
+                    boolean annotated = codeUnit.isAnnotatedWith(Value.class)
+                            || codeUnit.getParameters().stream().anyMatch(parameter -> parameter.isAnnotatedWith(Value.class));
+                    if (annotated) {
+                        events.add(SimpleConditionEvent.violated(javaClass, codeUnit.getFullName() + " 에 @Value가 있음"));
+                    }
+                });
+            }
+        };
+        return classes().that().resideInAPackage(base + "..")
+                .should(condition)
+                .because("설정 값은 @Value 필드로 받음 (기존 서비스와 같은 모양)");
+    }
+
+    /** Environment는 JwtConfig와 DatabaseConfig만 씀 (서명 키 4개, DB 비밀번호). */
+    public static ArchRule environmentMustOnlyBeUsedForSecrets(String base) {
+        String config = cs(base) + ".infrastructure.config.";
+        return noClasses().that().resideInAPackage(base + "..")
+                .and().doNotHaveFullyQualifiedName(config + "JwtConfig")
+                .and().doNotHaveFullyQualifiedName(config + "DatabaseConfig")
+                .should().dependOnClassesThat().areAssignableTo(Environment.class)
+                .because("설정 값은 @Value로 받고, 오류 문구에 값이 나오면 안 되는 비밀 5개만 Environment로 읽음 (ADR-018)");
+    }
+
+    /** service·adapter(dto 제외) 클래스의 static 아닌 필드는 @Value 말고는 final (요청 처리 중 상태를 두지 않음). */
     public static ArchRule serviceAndAdapterFieldsMustBeFinal(String base) {
         String c = cs(base);
         return fields().that().areDeclaredInClassesThat(
@@ -241,6 +274,7 @@ public final class ArchitectureRules {
                                 c + ".infrastructure.adapter..")
                                 .and(not(resideInAPackage(c + ".infrastructure.adapter.dto.."))))
                 .and().areNotStatic()
+                .and().areNotAnnotatedWith(Value.class)
                 .should().beFinal()
                 .because("주입받은 의존만 필드로 두고 바꾸지 않음 (인스턴스 여러 대·동시 요청에서 상태를 두지 않음)");
     }

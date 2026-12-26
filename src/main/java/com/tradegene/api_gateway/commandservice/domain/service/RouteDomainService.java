@@ -8,6 +8,7 @@ import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServic
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
@@ -37,6 +38,7 @@ import java.util.stream.Collectors;
  * 경로가 늘 /app/<서비스>/로 시작하므로 DB 값으로 게이트웨이의 예약 경로나 클러스터 밖 주소로 가는 라우트를 만들 수 없음.
  */
 @Component
+@RequiredArgsConstructor
 public class RouteDomainService {
 
     private static final Set<String> STANDARD_METHODS = Arrays.stream(HttpMethod.values())
@@ -65,15 +67,8 @@ public class RouteDomainService {
 
     private final RouteSourceCode routeSource;
 
-    private final Duration loadTimeout;
-
-    public RouteDomainService(ApiReader apiReader, RouteCacheStore routeCacheStore, RouteSourceCode routeSource,
-            @Value("${gateway.route.load-timeout}") Duration loadTimeout) {
-        this.apiReader = apiReader;
-        this.routeCacheStore = routeCacheStore;
-        this.routeSource = routeSource;
-        this.loadTimeout = loadTimeout;
-    }
+    @Value("${gateway.route.load-timeout}")
+    private Duration loadTimeout;
 
     /**
      * 메모리 목록을 바꾸거나(database) 설정 파일의 라우트와 비교하고(compare), DB에서 만든 라우트를 돌려줌.

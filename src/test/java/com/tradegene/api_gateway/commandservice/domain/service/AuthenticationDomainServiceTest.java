@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.tradegene.api_gateway.commandservice.domain.code.AuthenticationFailureCode;
 import com.tradegene.api_gateway.commandservice.domain.code.TokenSourceCode;
@@ -47,10 +48,10 @@ class AuthenticationDomainServiceTest {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("jwt.common.secret", commonSecret)
                 .withProperty("jwt.auth.secret", authSecret)
-                .withProperty("jwt.auth.issuer", TestJwtTokens.AUTH_ISSUER)
                 .withProperty("jwt.gateway.secret", TestJwtTokens.GATEWAY_TEST_SECRET)
                 .withProperty("jwt.web-session.secret", TestSessionCookies.TEST_SECRET);
         JwtConfig config = new JwtConfig();
+        ReflectionTestUtils.setField(config, "authIssuer", TestJwtTokens.AUTH_ISSUER);
         return new AuthenticationDomainService(config.commonJwtParser(environment), config.authJwtParser(environment),
                 config.gatewayJwtParser(config.gatewayJwtKey(environment)), config.webSessionDecrypter(environment));
     }

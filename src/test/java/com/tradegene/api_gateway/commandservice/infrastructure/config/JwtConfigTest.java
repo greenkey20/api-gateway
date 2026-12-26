@@ -18,6 +18,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -63,6 +65,7 @@ class JwtConfigTest {
 
     // common 설정을 보는 테스트: auth 설정은 유효한 테스트 값
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
             .withUserConfiguration(JwtConfig.class)
             .withPropertyValues(AUTH_SECRET_PROPERTY + "=" + TestJwtTokens.AUTH_TEST_SECRET,
                     AUTH_ISSUER_PROPERTY + "=" + TestJwtTokens.AUTH_ISSUER,
@@ -71,6 +74,7 @@ class JwtConfigTest {
 
     // auth 설정을 보는 테스트: common 설정은 유효한 테스트 값
     private final ApplicationContextRunner authContextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class))
             .withUserConfiguration(JwtConfig.class)
             .withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET,
                     GATEWAY_SECRET_PROPERTY + "=" + TestJwtTokens.GATEWAY_TEST_SECRET,
@@ -182,13 +186,13 @@ class JwtConfigTest {
                         .isInstanceOf(CompressionException.class));
     }
 
-    /* ===== 값 안의 자리표시자 (설정 5개 공통) ===== */
+    /* ===== 값 안의 자리표시자 (서명 키 4개 공통) ===== */
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("값 안의 ${…}를 풀지 못해 실패해도 예외 문구에 값이 없음")
-    @ValueSource(strings = {PROPERTY, AUTH_SECRET_PROPERTY, AUTH_ISSUER_PROPERTY, GATEWAY_SECRET_PROPERTY, WEB_SESSION_SECRET_PROPERTY})
+    @DisplayName("서명 키 값 안의 ${…}를 풀지 못해 실패해도 예외 문구에 값이 없음")
+    @ValueSource(strings = {PROPERTY, AUTH_SECRET_PROPERTY, GATEWAY_SECRET_PROPERTY, WEB_SESSION_SECRET_PROPERTY})
     void 값_안의_자리표시자_실패(String property) {
-        // 자리표시자가 없으면 다섯 설정 모두에서 유효한 값
+        // 자리표시자가 없으면 네 설정 모두에서 유효한 값
         String value = "fake-value-" + "v".repeat(64);
         ApplicationContextRunner validRunner = contextRunner.withPropertyValues(PROPERTY + "=" + TestJwtTokens.TEST_SECRET);
         validRunner.withPropertyValues(property + "=" + value).run(context -> assertThat(context).hasNotFailed());
@@ -265,8 +269,7 @@ class JwtConfigTest {
     void auth_발급자_없음_기동_실패() {
         authContextRunner.withPropertyValues(AUTH_SECRET_PROPERTY + "=" + TestJwtTokens.AUTH_TEST_SECRET).run(context -> {
             assertThat(context).hasFailed();
-            Throwable root = rootCause(context.getStartupFailure());
-            assertThat(root).isInstanceOf(IllegalStateException.class).hasMessageContaining(AUTH_ISSUER_PROPERTY);
+            assertThat(rootCause(context.getStartupFailure())).hasMessageContaining(AUTH_ISSUER_PROPERTY);
         });
     }
 

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.cloud.gateway.config.GatewayProperties;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
@@ -100,8 +101,9 @@ class DevRouteConfigTest {
                 IntStream.range(0, SERVICES.size()).mapToObj(i -> FakeApiReader.serviceRow(i + 1, SERVICES.get(i))).toList());
         FakeRouteCacheStore loaded = new FakeRouteCacheStore();
         Duration limit = Duration.ofSeconds(10);
-        List<RouteLoadDomainServiceOutput.Row> routes =
-                new RouteDomainService(apiReader, loaded, RouteSourceCode.DATABASE, limit).load().block(limit).getGrid();
+        RouteDomainService routeDomainService = new RouteDomainService(apiReader, loaded, RouteSourceCode.DATABASE);
+        ReflectionTestUtils.setField(routeDomainService, "loadTimeout", limit);
+        List<RouteLoadDomainServiceOutput.Row> routes = routeDomainService.load().block(limit).getGrid();
         RouteCacheStoreImpl routeCacheStore = new RouteCacheStoreImpl(event -> { }, gatewayProperties, RouteSourceCode.COMPARE);
 
         assertThat(gatewayProperties.getRoutes()).hasSize(30);

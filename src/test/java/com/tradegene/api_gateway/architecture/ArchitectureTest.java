@@ -100,9 +100,17 @@ class ArchitectureTest {
     static final ArchRule 필드_주입을_쓰지_않음 =
             ArchitectureRules.noFieldInjection(BASE);
 
+    @ArchTest
+    static final ArchRule 설정_값은_필드로_받음 =
+            ArchitectureRules.valuesMustBeInjectedIntoFields(BASE);
+
+    @ArchTest
+    static final ArchRule Environment는_비밀을_읽는_설정에서만 =
+            ArchitectureRules.environmentMustOnlyBeUsedForSecrets(BASE);
+
     // application.service·domain.service·adapter.gateway에 static 아닌 필드가 있어 대상이 0건이 아님
     @ArchTest
-    static final ArchRule service와_adapter의_필드는_final =
+    static final ArchRule service와_adapter의_필드는_설정_값_말고는_final =
             ArchitectureRules.serviceAndAdapterFieldsMustBeFinal(BASE);
 
     // 접미사를 정한 패키지(application.dto·ports.in·service, domain.dto·service)에 클래스가 있어 대상이 0건이 아님

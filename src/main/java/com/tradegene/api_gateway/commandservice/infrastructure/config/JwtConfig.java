@@ -25,6 +25,7 @@ import io.jsonwebtoken.security.Keys;
 import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
 import org.bouncycastle.crypto.params.HKDFParameters;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -40,7 +41,8 @@ import java.util.Map;
  * - 서명 키 = 설정 문자열의 UTF-8 바이트 (common·auth JwtProvider 발급과 같음). common = jwt.common.secret, auth = jwt.auth.secret. 키 파일 위치 = ADR-023
  *   게이트웨이 = jwt.gateway.secret. 발급(GatewayTokenDomainService)과 확인이 같은 키 빈(gatewayJwtKey)을 씀 (ADR-033)
  * - 키가 없거나 비었거나 알고리즘 최소 길이(HS512 64바이트·HS384 48바이트·HS256 32바이트) 미만이면 기동 실패.
- *   auth 기대 발급자(jwt.auth.issuer)가 없거나 비어도 기동 실패. 예외 문구에는 설정 키 이름만 넣고 값·길이는 넣지 않음
+ *   auth 기대 발급자(jwt.auth.issuer)가 없거나 비어도 기동 실패.
+ *   서명 키는 예외 문구에 나오지 않게 Environment로 읽고, 문구에는 설정 키 이름만 넣음 (값·길이는 넣지 않음, ADR-018)
  * - 토큰 헤더 alg를 믿지 않음: 키를 내주기 전에 alg가 발급처 알고리즘인지 봄 → 같은 키 바이트로 다른 HMAC 알고리즘으로 서명한 토큰·RS256 등은 거절.
  *   서명 없는 토큰(alg none)은 parseClaimsJws가 거절함
  * - auth·게이트웨이는 iss가 기대 발급자와 같아야 함 (requireIssuer: 없으면 MissingClaimException, 다르면 IncorrectClaimException)
@@ -80,6 +82,9 @@ public class JwtConfig {
     // HS256 키 최소 길이 = 256비트 (RFC 7518 3.2)
     private static final int HS256_MIN_KEY_BYTES = 32;
 
+    @Value("${jwt.auth.issuer}")
+    private String authIssuer;
+
     @Bean
     public JwtParser commonJwtParser(Environment environment) {
         Key key = _hmacKey(COMMON_SECRET_PROPERTY, _required(environment, COMMON_SECRET_PROPERTY),
@@ -93,10 +98,10 @@ public class JwtConfig {
     public JwtParser authJwtParser(Environment environment) {
         Key key = _hmacKey(AUTH_SECRET_PROPERTY, _required(environment, AUTH_SECRET_PROPERTY),
                 SignatureAlgorithm.HS256, HS256_MIN_KEY_BYTES);
-        String issuer = _required(environment, AUTH_ISSUER_PROPERTY);
+        _checkRequired(AUTH_ISSUER_PROPERTY, authIssuer);
 
         return _prepare(_parserBuilder(SignatureAlgorithm.HS256, key)
-                .requireIssuer(issuer)
+                .requireIssuer(authIssuer)
                 .build());
     }
 
@@ -181,10 +186,14 @@ public class JwtConfig {
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException(property + " 설정 값 안의 ${…}를 읽지 못함");
         }
+        _checkRequired(property, value);
+        return value;
+    }
+
+    private void _checkRequired(String property, String value) {
         if (CommonUtil.isNullOrBlank(value)) {
             throw new IllegalStateException(property + " 설정이 없거나 비어 있음");
         }
-        return value;
     }
 
     private Key _hmacKey(String property, String secret, SignatureAlgorithm algorithm, int minKeyBytes) {

@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.tradegene.api_gateway.commandservice.domain.code.RouteSourceCode;
 import com.tradegene.api_gateway.commandservice.domain.dto.RouteLoadDomainServiceOutput;
@@ -40,7 +41,14 @@ class RouteDomainServiceTest {
     private static final Duration LIMIT = Duration.ofSeconds(10);
 
     private static RouteDomainService service(FakeApiReader apiReader, FakeRouteCacheStore routeCacheStore, Duration loadTimeout) {
-        return new RouteDomainService(apiReader, routeCacheStore, RouteSourceCode.DATABASE, loadTimeout);
+        return service(apiReader, routeCacheStore, RouteSourceCode.DATABASE, loadTimeout);
+    }
+
+    private static RouteDomainService service(FakeApiReader apiReader, FakeRouteCacheStore routeCacheStore, RouteSourceCode routeSource,
+            Duration loadTimeout) {
+        RouteDomainService routeDomainService = new RouteDomainService(apiReader, routeCacheStore, routeSource);
+        ReflectionTestUtils.setField(routeDomainService, "loadTimeout", loadTimeout);
+        return routeDomainService;
     }
 
     /** 적재하고 돌려받은 라우트. 저장소에 넘긴 라우트와 같은지도 봄. 실패하면 저장소를 부르지 않았어야 함. */
@@ -191,7 +199,7 @@ class RouteDomainServiceTest {
         for (RouteSourceCode routeSource : List.of(RouteSourceCode.DATABASE, RouteSourceCode.COMPARE)) {
             FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
             RouteDomainService routeDomainService =
-                    new RouteDomainService(new FakeApiReader(apis), routeCacheStore, routeSource, LIMIT);
+                    service(new FakeApiReader(apis), routeCacheStore, routeSource, LIMIT);
 
             assertThatThrownBy(() -> routeDomainService.load().block(LIMIT)).isInstanceOf(DomainException.class);
 
@@ -203,7 +211,7 @@ class RouteDomainServiceTest {
     @DisplayName("COMPARE면 비교만 하고 교체하지 않음")
     void 비교만_함() {
         FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
-        RouteDomainService routeDomainService = new RouteDomainService(new FakeApiReader(List.of(serviceRow(1, "bond-order"))),
+        RouteDomainService routeDomainService = service(new FakeApiReader(List.of(serviceRow(1, "bond-order"))),
                 routeCacheStore, RouteSourceCode.COMPARE, LIMIT);
 
         RouteLoadDomainServiceOutput output = routeDomainService.load().block(LIMIT);
@@ -250,7 +258,7 @@ class RouteDomainServiceTest {
             FakeRouteCacheStore routeCacheStore = new FakeRouteCacheStore();
             readInNonBlockingThread.set(false);
 
-            new RouteDomainService(apiReader, routeCacheStore, routeSource, LIMIT).load().block(LIMIT);
+            service(apiReader, routeCacheStore, routeSource, LIMIT).load().block(LIMIT);
 
             assertThat(readInNonBlockingThread).isTrue();
             assertThat(routeSource == RouteSourceCode.COMPARE ? routeCacheStore.compared() : routeCacheStore.replaced()).hasSize(1);
