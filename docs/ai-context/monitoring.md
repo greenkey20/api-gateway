@@ -61,7 +61,7 @@
 
 | 항목 | 판정 | 이유 |
 |---|---|---|
-| 로그 한 줄 형식 | REUSE | Loki 검색 방식 유지. 게이트웨이 `logback-spring.xml` = CONSOLE 1개(같은 패턴, 파일 없음), root `${LOG_LEVEL:-INFO}` (P2-2, VERIFIED-RUN `LogFormatTest` 12/16) |
+| 로그 한 줄 형식 | REUSE | Loki 검색 방식 유지. 게이트웨이 `logback-spring.xml` = CONSOLE 1개(같은 한 줄 형식, 오류 문구의 쿼리만 지움(ADR-022), 파일 없음), root `${LOG_LEVEL:-INFO}` (P2-2, VERIFIED-RUN `LogFormatTest` 12/16) |
 | logger별 환경 변수 레벨 | REUSE | 접근 로그 전용 logger `access-log`는 환경 변수 없이 INFO로 고정 (P3-5, VERIFIED-RUN `AccessLogTest`) |
 | 지표 경로·노출·태그 | REUSE | 기존 Grafana·수집 설정 그대로 |
 | 직접 만드는 지표의 이름 | 기존 패턴 없음 | 게이트웨이가 정함: 모듈 이름으로 시작함 = `api-gateway.requests` (P5-1, VERIFIED-RUN `RouteMetricsTest`) |

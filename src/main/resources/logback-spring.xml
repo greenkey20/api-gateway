@@ -2,11 +2,13 @@
 <configuration>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
 
-    <!-- 기존 MSA(starter logback-spring.xml)와 같은 한 줄 형식. 표준 출력만 씀 (Loki 수집, 파일 appender 없음) -->
+    <!-- 기존 MSA(starter logback-spring.xml)와 같은 한 줄 형식. 표준 출력만 씀 (Loki 수집, 파일 appender 없음).
+         쿼리 문자열은 고객 정보가 들어올 수 있어 남기지 않음 → Spring이 메시지와 예외에 붙이는 HTTP GET "경로?쿼리"에서 ? 뒤를 지움.
+         예외(%ex)를 %replace 안에 넣었으므로 logback이 예외를 한 번 더 붙이지 않게 %nopex를 둠 -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <charset>${CONSOLE_LOG_CHARSET}</charset>
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Seoul}%micros [%level] [%X{traceId}] [%thread] %msg%n</pattern>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS,Asia/Seoul}%micros [%level] [%X{traceId}] [%thread] %replace(%msg%n%ex){'(HTTP [^ "]+ "[^"?]*)\?[^"]*"', '$1"'}%nopex</pattern>
         </encoder>
     </appender>
 

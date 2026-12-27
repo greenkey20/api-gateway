@@ -36,7 +36,8 @@ import java.util.Set;
  * 2. 검증 = AuthenticationUseCase (common HS512·auth HS256·게이트웨이 HS384·웹 세션 JWE)
  * 3. 로그인 아이디 없이 통과한 신원(auth 토큰)과 사용자 ID가 없는 신원은 거절 (로그인 아이디 조회 전, 아래 _validIdentity)
  * 4. 통과하면 하위 요청에서 user_id·employee_number를 모두 지우고 검증 값 1개씩 넣음, entity_id·portfolio_id는 그대로 둠,
- *    Authorization과 test_token·jwt_token·웹 세션 쿠키(조각 포함)를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김)
+ *    Authorization과 test_token·jwt_token·웹 세션 쿠키(조각 포함)를 지움 (다른 쿠키는 프레임워크 쿠키 파싱 결과로 Cookie 헤더를 다시 만들어 남김).
+ *    접속 IP를 꾸밀 수 있는 HTTP_CLIENT_IP를 지우고, Connection은 Upgrade만 남김 (신원 헤더와 trace_id가 전달 중에 지워지지 않게 함)
  * 5. 세션 쿠키로 온 변경 요청(POST)과 웹소켓은 Origin이 있어야 함. 없으면 403·1002 (ADR-038)
  * 그 밖의 실패는 모두 DomainException(ERROR_1001) 오류 신호 → 전역 예외 처리기가 401로 응답, 하위 호출 없음.
  * 실패 사유는 코드(Code.AUTHENTICATION_FAILURE_…)로 접근 로그에만 남기고 응답에는 넣지 않음.
@@ -62,6 +63,9 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final String USER_ID_HEADER = "user_id";
 
     private static final String EMPLOYEE_NUMBER_HEADER = "employee_number";
+
+    // common과 auth가 로그인 이력의 접속 IP로 저장하는 헤더
+    private static final String CLIENT_IP_HEADER = "HTTP_CLIENT_IP";
 
     private final AuthenticationUseCase authenticationUseCase;
     private final WebSessionCookieResolver webSessionCookieResolver;
@@ -182,9 +186,23 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     headers.remove(EMPLOYEE_NUMBER_HEADER);
                     headers.set(USER_ID_HEADER, String.valueOf(output.getUserId()));
                     headers.set(EMPLOYEE_NUMBER_HEADER, output.getEmployeeNumber());
+                    headers.remove(CLIENT_IP_HEADER);
+                    _setForwardConnection(headers);
                 })
                 .build();
         return exchange.mutate().request(request).build();
+    }
+
+    /**
+     * 뒤에서 RemoveHopByHopHeadersFilter가 Connection에 적힌 이름의 헤더를 모두 지움 → 신원 헤더와 trace_id가 지워지지 않게 값을 비움.
+     * 지울 이름을 골라내지 않고 웹소켓 연결에 필요한 Upgrade만 남김. Connection 자체는 원래 하위로 가지 않음
+     */
+    private void _setForwardConnection(HttpHeaders headers) {
+        boolean upgrade = headers.getConnection().stream().anyMatch(HttpHeaders.UPGRADE::equalsIgnoreCase);
+        headers.remove(HttpHeaders.CONNECTION);
+        if (upgrade) {
+            headers.set(HttpHeaders.CONNECTION, HttpHeaders.UPGRADE);
+        }
     }
 
     /**

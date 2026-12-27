@@ -263,7 +263,7 @@
 | `errorCode=1005`, `1006`, `9999` | 같은 `trace_id`의 게이트웨이 ERROR 로그 |
 | `errorCode=-`, `status`가 4xx나 5xx | 하위 서비스가 준 오류 → 하위 서비스 로그 |
 | `end=aborted` | 응답을 보내던 중 시간 초과(`errorCode=1006`)이거나 하위 서비스가 끊음(`errorCode=-`). `trace_id`가 붙은 게이트웨이 ERROR 로그는 없음 → 하위 서비스 로그 |
-| `end=cancel` | 클라이언트가 먼저 끊음 → 부르는 쪽의 시간 제한. 로그인 본문을 보내다 끊으면 `클라이언트가 먼저 끊음` WARN 로그도 남음. 연결을 강제로 끊은 경우(RST)에는 `trace_id`가 없는 `Operator called default onErrorDropped` ERROR가 함께 나올 수 있지만 게이트웨이 고장이 아님 |
+| `end=cancel` | 클라이언트가 먼저 끊음 → 부르는 쪽의 시간 제한. `status=200`인데 요청이 `Connection: close`였으면 정상으로 받은 응답일 수도 있음 (게이트웨이가 바쁠 때, ADR-022). 로그인 본문을 보내다 끊으면 `클라이언트가 먼저 끊음` WARN 로그도 남음. 연결을 강제로 끊은 경우(RST)에는 `trace_id`가 없는 `Operator called default onErrorDropped` ERROR가 함께 나올 수 있지만 게이트웨이 고장이 아님 |
 
 - `trace_id`를 모르면 `access method=`로 검색해 시각, `uri`, `userId`로 좁힙니다.
 - 확인함 (2026-12-24): 개발 서버의 응답 헤더 `trace_id`로 Loki에서 게이트웨이 접근 로그가 요청마다 1줄 나옵니다. 하위 서비스 로그까지 이어지는지는 서버 미확인입니다 (P6-2, P6-4).
