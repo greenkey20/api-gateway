@@ -58,7 +58,11 @@ public class AdminAuthenticationFilter implements WebFilter, Ordered {
             return chain.filter(exchange);
         }
         // 토큰 고르기에서 던진 예외도 오류 신호가 되게 defer 안에서 부름
-        return Mono.defer(() -> authenticationUseCase.verify(_setVerifyUseCaseInput(_resolveToken(exchange.getRequest()))))
+        return Mono.defer(() -> {
+                    String token = _resolveToken(exchange.getRequest());
+                    AuthenticationVerifyUseCaseInput useCaseInput = _setVerifyUseCaseInput(token);
+                    return authenticationUseCase.verify(useCaseInput);
+                })
                 // 검증 결과가 비어 있으면 통과시키지 않음 (fail closed)
                 .switchIfEmpty(Mono.error(() -> _rejected(ErrorInfo.ERROR_1001, Code.AUTHENTICATION_FAILURE_VERIFICATION_ERROR)))
                 .doOnNext(this::_validIssuer)

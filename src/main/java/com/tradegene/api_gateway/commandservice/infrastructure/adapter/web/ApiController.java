@@ -39,38 +39,59 @@ public class ApiController {
 
     @PostMapping("/register")
     public Mono<ResponseEntity<ApiResponse<ApiRegisterResponse>>> register(@RequestBody ApiRegisterRequest request) {
+
         /* =================================================================
          * UseCase 호출
          * ================================================================= */
-        return _saveAndReload(apiUseCase.register(_setRegisterUseCaseInput(request)))
-                /* =================================================================
-                 * 출력값 조립
-                 * ================================================================= */
-                .map(output -> new ResponseEntity<>(ApiResponse.success(_setRegisterResponse(output)), HttpStatus.OK));
+        ApiRegisterUseCaseInput useCaseInput = _setRegisterUseCaseInput(request);
+        return _saveAndReload(apiUseCase.register(useCaseInput))
+                .map(useCaseOutput -> {
+
+                    /* =================================================================
+                     * 출력값 조립
+                     * ================================================================= */
+                    ApiRegisterResponse response = _setRegisterResponse(useCaseOutput);
+
+                    return new ResponseEntity<>(ApiResponse.success(response), HttpStatus.OK);
+                });
     }
 
     @PostMapping("/modify")
     public Mono<ResponseEntity<ApiResponse<ApiModifyResponse>>> modify(@RequestBody ApiModifyRequest request) {
+
         /* =================================================================
          * UseCase 호출
          * ================================================================= */
-        return _saveAndReload(apiUseCase.modify(_setModifyUseCaseInput(request)))
-                /* =================================================================
-                 * 출력값 조립
-                 * ================================================================= */
-                .map(output -> new ResponseEntity<>(ApiResponse.success(_setModifyResponse(output)), HttpStatus.OK));
+        ApiModifyUseCaseInput useCaseInput = _setModifyUseCaseInput(request);
+        return _saveAndReload(apiUseCase.modify(useCaseInput))
+                .map(useCaseOutput -> {
+
+                    /* =================================================================
+                     * 출력값 조립
+                     * ================================================================= */
+                    ApiModifyResponse response = _setModifyResponse(useCaseOutput);
+
+                    return new ResponseEntity<>(ApiResponse.success(response), HttpStatus.OK);
+                });
     }
 
     @PostMapping("/cancel")
     public Mono<ResponseEntity<ApiResponse<ApiCancelResponse>>> cancel(@RequestBody ApiCancelRequest request) {
+
         /* =================================================================
          * UseCase 호출
          * ================================================================= */
-        return _saveAndReload(apiUseCase.cancel(_setCancelUseCaseInput(request)))
-                /* =================================================================
-                 * 출력값 조립
-                 * ================================================================= */
-                .map(output -> new ResponseEntity<>(ApiResponse.success(_setCancelResponse(output)), HttpStatus.OK));
+        ApiCancelUseCaseInput useCaseInput = _setCancelUseCaseInput(request);
+        return _saveAndReload(apiUseCase.cancel(useCaseInput))
+                .map(useCaseOutput -> {
+
+                    /* =================================================================
+                     * 출력값 조립
+                     * ================================================================= */
+                    ApiCancelResponse response = _setCancelResponse(useCaseOutput);
+
+                    return new ResponseEntity<>(ApiResponse.success(response), HttpStatus.OK);
+                });
     }
 
     /**
@@ -90,23 +111,23 @@ public class ApiController {
         return MapperUtil.copyProperties(request, ApiRegisterUseCaseInput.class);
     }
 
-    private ApiRegisterResponse _setRegisterResponse(ApiRegisterUseCaseOutput output) {
-        return MapperUtil.copyProperties(output, ApiRegisterResponse.class);
+    private ApiRegisterResponse _setRegisterResponse(ApiRegisterUseCaseOutput useCaseOutput) {
+        return MapperUtil.copyProperties(useCaseOutput, ApiRegisterResponse.class);
     }
 
     private ApiModifyUseCaseInput _setModifyUseCaseInput(ApiModifyRequest request) {
         return MapperUtil.copyProperties(request, ApiModifyUseCaseInput.class);
     }
 
-    private ApiModifyResponse _setModifyResponse(ApiModifyUseCaseOutput output) {
-        return MapperUtil.copyProperties(output, ApiModifyResponse.class);
+    private ApiModifyResponse _setModifyResponse(ApiModifyUseCaseOutput useCaseOutput) {
+        return MapperUtil.copyProperties(useCaseOutput, ApiModifyResponse.class);
     }
 
     private ApiCancelUseCaseInput _setCancelUseCaseInput(ApiCancelRequest request) {
         return MapperUtil.copyProperties(request, ApiCancelUseCaseInput.class);
     }
 
-    private ApiCancelResponse _setCancelResponse(ApiCancelUseCaseOutput output) {
-        return MapperUtil.copyProperties(output, ApiCancelResponse.class);
+    private ApiCancelResponse _setCancelResponse(ApiCancelUseCaseOutput useCaseOutput) {
+        return MapperUtil.copyProperties(useCaseOutput, ApiCancelResponse.class);
     }
 }

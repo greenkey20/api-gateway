@@ -27,11 +27,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ApiDomainService {
 
-    // tagw.apis의 칸 길이
-    private static final int MAX_NAME_LENGTH = 200;
-
-    private static final int MAX_PATH_LENGTH = 255;
-
     private final ApiReader apiReader;
     private final ApiStore apiStore;
     private final RouteDomainService routeDomainService;
@@ -54,7 +49,7 @@ public class ApiDomainService {
                     /* =================================================================
                      * 3. 거래정합성 검증
                      * ================================================================= */
-                    .doOnNext(activeApis -> _validConflict(api, activeApis))
+                    .doOnNext(activeApis -> _validRegister(api, activeApis))
                     /* =================================================================
                      * 4. 컴포넌트 호출 (저장)
                      * ================================================================= */
@@ -62,7 +57,7 @@ public class ApiDomainService {
                     /* =================================================================
                      * 5. 출력값 조립
                      * ================================================================= */
-                    .map(this::_setRegisterDomainServiceOutput);
+                    .map(this::_setRegisterOutput);
         });
     }
 
@@ -72,7 +67,7 @@ public class ApiDomainService {
              * 1. 입력값 검증
              * ================================================================= */
             _checkModifyInput(input);
-            Api changed = MapperUtil.copyProperties(input, Api.class);
+            Api changed = _setModifyApi(input, new Api());
             _checkFormat(changed);
 
             /* =================================================================
@@ -88,11 +83,14 @@ public class ApiDomainService {
                             /* =================================================================
                              * 4. 컴포넌트 호출 (저장)
                              * ================================================================= */
-                            .flatMap(activeApis -> apiStore.save(_setModifyApi(input, api))))
+                            .flatMap(activeApis -> {
+                                Api modifiedApi = _setModifyApi(input, api);
+                                return apiStore.save(modifiedApi);
+                            }))
                     /* =================================================================
                      * 5. 출력값 조립
                      * ================================================================= */
-                    .map(this::_setModifyDomainServiceOutput);
+                    .map(this::_setModifyOutput);
         });
     }
 
@@ -116,11 +114,14 @@ public class ApiDomainService {
                             /* =================================================================
                              * 4. 컴포넌트 호출 (저장)
                              * ================================================================= */
-                            .flatMap(activeApis -> apiStore.save(_setCancelApi(api))))
+                            .flatMap(activeApis -> {
+                                Api cancelledApi = _setCancelApi(api);
+                                return apiStore.save(cancelledApi);
+                            }))
                     /* =================================================================
                      * 5. 출력값 조립
                      * ================================================================= */
-                    .map(this::_setCancelDomainServiceOutput);
+                    .map(this::_setCancelOutput);
         });
     }
 
@@ -184,28 +185,22 @@ public class ApiDomainService {
         if (violation != null) {
             throw new DomainException(ErrorInfo.ERROR_0003, violation);
         }
-        if (api.getApiName().length() > MAX_NAME_LENGTH) {
-            throw new DomainException(ErrorInfo.ERROR_0003, "api_name이 " + MAX_NAME_LENGTH + "자를 넘음");
+        if (api.getApiName().length() > Code.API_NAME_MAX_LENGTH) {
+            throw new DomainException(ErrorInfo.ERROR_0003, "api_name이 " + Code.API_NAME_MAX_LENGTH + "자를 넘음");
         }
-        if (api.getRequestPath().length() > MAX_PATH_LENGTH) {
-            throw new DomainException(ErrorInfo.ERROR_0003, "request_path가 " + MAX_PATH_LENGTH + "자를 넘음");
+        if (api.getRequestPath().length() > Code.REQUEST_PATH_MAX_LENGTH) {
+            throw new DomainException(ErrorInfo.ERROR_0003, "request_path가 " + Code.REQUEST_PATH_MAX_LENGTH + "자를 넘음");
+        }
+    }
+
+    private void _validRegister(Api api, List<Api> activeApis) {
+        String violation = routeDomainService.findConflictViolation(api, activeApis);
+        if (violation != null) {
+            throw new DomainException(ErrorInfo.ERROR_0002, violation);
         }
     }
 
     private void _validModify(Api api, Api changed, List<Api> activeApis) {
-        _validActive(api);
-        _validConflict(changed, activeApis);
-    }
-
-    private void _validCancel(Api api, List<Api> activeApis) {
-        _validActive(api);
-        // 활성 행이 없으면 적재가 거절되어, 취소한 라우트가 메모리의 목록에 남아 계속 열림
-        if (activeApis.size() == 1) {
-            throw new DomainException(ErrorInfo.ERROR_0002, "마지막 API는 취소할 수 없음");
-        }
-    }
-
-    private void _validActive(Api api) {
         if (Code.YES.equals(api.getCancelYn())) {
             throw new DomainException(ErrorInfo.ERROR_0002, "이미 취소된 API");
         }
@@ -213,14 +208,25 @@ public class ApiDomainService {
         if (!Code.NO.equals(api.getCancelYn())) {
             throw new DomainException(ErrorInfo.ERROR_0002, "활성 상태가 아닌 API");
         }
-    }
-
-    /** 자신을 뺀 활성 행과 함께 둘 수 없으면 거절함 */
-    private void _validConflict(Api api, List<Api> activeApis) {
-        List<Api> others = activeApis.stream().filter(other -> !other.getApiId().equals(api.getApiId())).toList();
-        String violation = routeDomainService.findConflictViolation(api, others);
+        // 자신을 뺀 활성 행과 비교함
+        List<Api> others = activeApis.stream().filter(other -> !other.getApiId().equals(changed.getApiId())).toList();
+        String violation = routeDomainService.findConflictViolation(changed, others);
         if (violation != null) {
             throw new DomainException(ErrorInfo.ERROR_0002, violation);
+        }
+    }
+
+    private void _validCancel(Api api, List<Api> activeApis) {
+        if (Code.YES.equals(api.getCancelYn())) {
+            throw new DomainException(ErrorInfo.ERROR_0002, "이미 취소된 API");
+        }
+        // SQL로 직접 넣어 cancel_yn이 비었거나 다른 값인 행. 라우트로 적재되지 않음
+        if (!Code.NO.equals(api.getCancelYn())) {
+            throw new DomainException(ErrorInfo.ERROR_0002, "활성 상태가 아닌 API");
+        }
+        // 활성 행이 없으면 적재가 거절되어, 취소한 라우트가 메모리의 목록에 남아 계속 열림
+        if (activeApis.size() == 1) {
+            throw new DomainException(ErrorInfo.ERROR_0002, "마지막 API는 취소할 수 없음");
         }
     }
 
@@ -241,15 +247,15 @@ public class ApiDomainService {
         return api;
     }
 
-    private ApiRegisterDomainServiceOutput _setRegisterDomainServiceOutput(Api api) {
+    private ApiRegisterDomainServiceOutput _setRegisterOutput(Api api) {
         return MapperUtil.copyProperties(api, ApiRegisterDomainServiceOutput.class);
     }
 
-    private ApiModifyDomainServiceOutput _setModifyDomainServiceOutput(Api api) {
+    private ApiModifyDomainServiceOutput _setModifyOutput(Api api) {
         return MapperUtil.copyProperties(api, ApiModifyDomainServiceOutput.class);
     }
 
-    private ApiCancelDomainServiceOutput _setCancelDomainServiceOutput(Api api) {
+    private ApiCancelDomainServiceOutput _setCancelOutput(Api api) {
         return MapperUtil.copyProperties(api, ApiCancelDomainServiceOutput.class);
     }
 }

@@ -22,10 +22,12 @@ public class ApiService implements ApiUseCase {
     @Override
     @Transactional
     public Mono<ApiRegisterUseCaseOutput> register(ApiRegisterUseCaseInput input) {
+
         /* =================================================================
          * DomainService 호출
          * ================================================================= */
-        return apiDomainService.register(_setRegisterDomainServiceInput(input))
+        ApiRegisterDomainServiceInput domainServiceInput = _setRegisterDomainServiceInput(input);
+        return apiDomainService.register(domainServiceInput)
                 /* =================================================================
                  * 출력값 조립
                  * ================================================================= */
@@ -35,10 +37,12 @@ public class ApiService implements ApiUseCase {
     @Override
     @Transactional
     public Mono<ApiModifyUseCaseOutput> modify(ApiModifyUseCaseInput input) {
+
         /* =================================================================
          * DomainService 호출
          * ================================================================= */
-        return apiDomainService.modify(_setModifyDomainServiceInput(input))
+        ApiModifyDomainServiceInput domainServiceInput = _setModifyDomainServiceInput(input);
+        return apiDomainService.modify(domainServiceInput)
                 /* =================================================================
                  * 출력값 조립
                  * ================================================================= */
@@ -48,10 +52,12 @@ public class ApiService implements ApiUseCase {
     @Override
     @Transactional
     public Mono<ApiCancelUseCaseOutput> cancel(ApiCancelUseCaseInput input) {
+
         /* =================================================================
          * DomainService 호출
          * ================================================================= */
-        return apiDomainService.cancel(_setCancelDomainServiceInput(input))
+        ApiCancelDomainServiceInput domainServiceInput = _setCancelDomainServiceInput(input);
+        return apiDomainService.cancel(domainServiceInput)
                 /* =================================================================
                  * 출력값 조립
                  * ================================================================= */

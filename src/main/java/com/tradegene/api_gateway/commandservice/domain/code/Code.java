@@ -10,6 +10,10 @@ public final class Code {
     // HTTP 메서드 (http_method). 표준 메서드 이름 말고 따로 정한 값
     public static final String HTTP_METHOD_ALL = "ALL"; // 모든 메서드 (서비스 단위 라우트)
 
+    // tagw.apis의 칸 길이
+    public static final int API_NAME_MAX_LENGTH = 200;
+    public static final int REQUEST_PATH_MAX_LENGTH = 255;
+
     // 게이트웨이 토큰의 발급자 (iss). 발급(GatewayTokenDomainService)과 확인(JwtConfig gatewayJwtParser)이 같은 값을 씀
     public static final String GATEWAY_TOKEN_ISSUER = "api-gateway";
 
