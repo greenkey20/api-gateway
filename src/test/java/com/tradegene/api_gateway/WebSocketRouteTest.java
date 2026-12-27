@@ -220,10 +220,33 @@ class WebSocketRouteTest {
         await().atMost(Duration.ofSeconds(3)).until(() -> RECEIVED.size() == 1);
     }
 
+    @Test
+    @DisplayName("웹소켓 연결에서도 Connection에 적은 신원 헤더와 trace_id가 하위까지 감")
+    void Connection에_적은_헤더_유지() throws IOException {
+        for (String connection : List.of("Upgrade, user_id, employee_number, trace_id",
+                "USER_ID, upgrade, Employee_Number, Trace_Id",
+                "\"x, user_id\", \"y, employee_number\", \"z, trace_id\", Upgrade")) {
+            RECEIVED.clear();
+
+            assertThat(handshakeStatus(connection, "Authorization: Bearer " + TestJwtTokens.validToken())).as(connection)
+                    .isEqualTo("HTTP/1.1 101 Switching Protocols");
+
+            await().atMost(Duration.ofSeconds(10)).until(() -> RECEIVED.size() == 1);
+            HttpHeaders headers = RECEIVED.peek();
+            assertThat(headers.getAll("user_id")).as(connection).containsExactly(TestJwtTokens.USER_ID);
+            assertThat(headers.getAll("employee_number")).as(connection).containsExactly(TestJwtTokens.EMPLOYEE_NUMBER);
+            assertThat(headers.getAll("trace_id")).as(connection).hasSize(1);
+        }
+    }
+
     private String handshakeStatus(String credentialHeader) throws IOException {
+        return handshakeStatus("Upgrade", credentialHeader);
+    }
+
+    private String handshakeStatus(String connection, String credentialHeader) throws IOException {
         try (Socket socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(10_000);
-            socket.getOutputStream().write(("GET " + SOCKET + " HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\n"
+            socket.getOutputStream().write(("GET " + SOCKET + " HTTP/1.1\r\nHost: localhost\r\nConnection: " + connection + "\r\n"
                     + "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
                     + "Sec-WebSocket-Protocol: v12.stomp\r\n" + credentialHeader + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             return new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine();

@@ -83,7 +83,7 @@ class ForwardedHeaderTest {
     }
 
     @Test
-    @DisplayName("라우트로 들어온 X-Forwarded-For 위조 값은 하위로 가지 않음")
+    @DisplayName("라우트로 들어온 X-Forwarded-For·HTTP_CLIENT_IP 위조 값은 하위로 가지 않음")
     void 라우트_접속_IP_위조_무시() {
         webTestClient.post().uri("/app/common/api/user/login")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtTokens.validToken())
@@ -91,7 +91,8 @@ class ForwardedHeaderTest {
                 .expectStatus().isOk();
 
         assertThat(downstream.receivedRequests()).hasSize(1);
-        assertThat(downstream.receivedRequests().get(0).headers()).doesNotContainKey("X-Forwarded-For");
+        assertThat(downstream.receivedRequests().get(0).headers())
+                .doesNotContainKey("X-Forwarded-For").doesNotContainKey("HTTP_CLIENT_IP");
     }
 
     @Test

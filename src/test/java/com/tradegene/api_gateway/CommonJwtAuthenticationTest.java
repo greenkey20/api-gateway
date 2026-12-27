@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -187,6 +188,28 @@ class CommonJwtAuthenticationTest {
     }
 
     /* ===== 신원 헤더 교체 (AUTH-009·019) ===== */
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @DisplayName("Connection 헤더에 무엇을 적어도 신원 헤더, 작업 대상 헤더, trace_id는 하위까지 감 (라이브러리는 Connection에 적힌 이름의 헤더를 지움)")
+    @ValueSource(strings = {
+            "user_id, employee_number, trace_id, entity_id, portfolio_id",
+            "keep-alive, USER_ID, Employee_Number, Trace_Id, ENTITY_ID, Portfolio_Id",
+            "\"x, user_id\", \"y, employee_number, trace_id\", \"entity_id\", \"z, portfolio_id\"",
+            "close"})
+    void Connection에_적은_헤더_유지(String connection) {
+        EntityExchangeResult<byte[]> result = get(bearer(TestJwtTokens.validToken()).andThen(headers -> {
+            headers.set(HttpHeaders.CONNECTION, connection);
+            headers.set("entity_id", "11");
+            headers.set("portfolio_id", "22");
+        }));
+
+        ReceivedRequest received = assertForwarded(result);
+        assertVerifiedIdentity(received);
+        assertThat(received.headers().get("trace_id"))
+                .containsExactly(result.getResponseHeaders().getFirst("trace_id"));
+        assertThat(received.headers().get("entity_id")).containsExactly("11");
+        assertThat(received.headers().get("portfolio_id")).containsExactly("22");
+    }
 
     @Test
     @DisplayName("AUTH-009 밖에서 넣은 user_id·USER_ID·employee_number(중복 포함)는 지워지고 검증 값 1개씩만 하위로 감")
