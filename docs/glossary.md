@@ -93,7 +93,7 @@
 | 예약 경로 (Reserved Path) | 게이트웨이 자신이 처리하고 하위로 넘기지 않는 경로 앞부분 | `/admin`·`/api`·`/metrics` (ADR-008), 전달 차단 = ADR-024 | P1 | — | — |
 | 경로 매개변수 (matrix variable) | 경로 조각 뒤 `;` 다음에 붙는 값 (`/api;x=1`). 경로 매칭 때는 떼고 봄 | 예약 경로 판정 우회 수단이라 떼고 판정 (ADR-024) | P2 | — | RFC 3986 3.3, Spring `PathContainer` |
 | 점 조각 (dot segment) | 경로의 `.`·`..` 조각. 서버가 정규화하면 앞 조각을 지움 | 게이트웨이는 정규화하지 않고 거절 (ADR-024) | P2 | — | RFC 3986 5.2.4 |
-| Hop-by-hop 헤더 | 연결 구간마다만 의미가 있어 프록시가 전달하지 않는 헤더 (`Connection`·`Transfer-Encoding` 등) | 정적 라우트 테스트의 그대로 전달 비교에서 뺌 | P2 | — | RFC 9110 7.6.1 |
+| Hop-by-hop 헤더 | 연결 구간마다만 의미가 있어 프록시가 전달하지 않는 헤더 (`Connection`·`Transfer-Encoding` 등) | 정적 라우트 테스트의 그대로 전달 비교에서 뺌. 하위로 보낼 `Connection`은 `Upgrade`만 남겨 신원 헤더가 지워지지 않게 함 (ADR-005) | P2 | — | RFC 9110 7.6.1 |
 | Policy Cache (정책 캐시) | 매 요청마다 DB를 읽지 않도록 정책을 메모리에 두는 것 | 원천은 DB, 인스턴스마다 메모리 사본 | P1 | — | — |
 | Redis Pub/Sub | Redis로 메시지를 구독자 전체에 방송하는 기능. 받지 못한 메시지는 다시 오지 않음 | 정책 변경 신호. 유실 대비 주기적 재적재를 함께 둠 | P1 | — | Redis 문서 |
 | Transaction Isolation (`READ COMMITTED`·`REPEATABLE READ`) | 동시에 실행되는 트랜잭션이 서로의 변경을 어디까지 보는지 정하는 수준. PostgreSQL 기본 `READ COMMITTED`는 문장마다, `REPEATABLE READ`는 트랜잭션 전체가 한 스냅샷을 봄 | 정책 재적재가 여러 표를 한 시점 기준으로 읽도록 `REPEATABLE READ` [제안] (ADR-002) | P1 | — | PostgreSQL 문서 "Transaction Isolation" |
@@ -140,6 +140,7 @@
 | 용어 | 정의 | 이 프로젝트에서의 의미 | 우선 | 학습 문서 | 출처 |
 |---|---|---|---|---|---|
 | ArchUnit | 패키지·클래스 의존 규칙을 단위 테스트로 검사하는 Java 라이브러리 | 패키지 뼈대·의존 방향을 테스트로 강제 (ADR-015, SKEL-010) | P1 | `docs/learning/archunit.md` | ArchUnit 사용자 안내서 |
+| 스크래치패드 (scratchpad) | AI 도구가 작업 중에 쓰는 임시 폴더. 저장소 밖에 있고 세션마다 다름 | 테스트 출력, 비교용 스크립트, 검토 요청문을 잠시 둠. 지워질 수 있어 남길 것은 `docs/`로 옮김 | P2 | — | Claude Code 문서 |
 | Gradle Toolchain | Gradle을 실행하는 JDK와 별개로 컴파일·테스트에 쓸 JDK 버전을 고정하는 기능 | Java 17 고정. 로컬 WSL에 JDK 17을 설치해 자동 감지로 씀 (P2-1) | P2 | — | Gradle 문서 "Toolchains for JVM projects" |
 | Lombok | 애노테이션을 보고 컴파일 때 getter·생성자·logger 코드를 만들어 주는 라이브러리 | 기존 MSA와 같게 DTO `@Data`, 주입 `@RequiredArgsConstructor`, logger `@Slf4j` (PAT-030, ADR-018) | P1 | — | Project Lombok 문서 |
 | 애노테이션 처리기 (annotation processor) | 컴파일 중에 애노테이션을 읽어 코드를 만들거나 검사하는 javac 확장 | lombok이 이 방식으로 동작 → `build.gradle`에 `annotationProcessor` 선언 | P2 | — | Java `javax.annotation.processing` API 문서 |

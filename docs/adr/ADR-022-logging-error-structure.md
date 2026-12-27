@@ -56,6 +56,8 @@
 - 인증 거절 사유는 `DomainException`의 원인(cause)에 `FailureReasonException`으로 담아 접근 로그까지 넘김
   - 기존 서비스의 업무 예외는 `DomainException` 하나뿐이라 게이트웨이에만 있는 클래스임
   - 이유: `DomainException`은 starter와 같은 모양(ADR-019)이라 사유 칸을 더할 수 없고, 사유를 `extraMessage`에 넣으면 응답에 나감
+- 쿼리 문자열은 로그 형식(`logback-spring.xml`)에서 지움: `HTTP GET "경로?쿼리"` 모양에서 `?` 뒤만
+  - Spring이 예외와 자기 로그에 이 문구를 붙임. 응답을 보내던 중의 오류는 Spring과 reactor-netty가 직접 남겨 처리기를 거치지 않음 → 처리기에서 지우면 빠지는 곳이 생김
 - `@RestControllerAdvice`와 컨트롤러·서비스 AOP는 두지 않음
 - mTLS 연결 단계 실패(HTTP 요청 전)는 필터·처리기에 오지 않음 → 기록 위치는 L-4에서 정함
 - 관리 화면(Thymeleaf) 오류를 JSON 대신 오류 페이지로 보일지는 P4 화면 작업에서 정함
@@ -78,6 +80,9 @@
 
 - 클라이언트가 로그인 본문을 보내다 끊은 것은 처리기가 WARN 1줄로 남김 (`AccessLogFilter`가 표시, P5-1). 다만 강제 종료(RST)면 reactor-netty가 연결을 정리하며 `Operator called default onErrorDropped` ERROR + 스택을 스스로 남길 수 있음 (라우트 요청도 같음). 전역 훅으로 막으면 다른 오류까지 가려지므로 두었음 → ERROR 건수로 알림을 만들 때 이 문구를 뺌
 - 하위가 응답을 시작한 뒤 클라이언트가 요청 본문을 보내다 강제로 끊으면 `cancel` 대신 `aborted`로 남을 수 있음 (드묾, 미확인)
+- 응답을 다 보냈는데 `complete` 대신 `cancel`로 남을 수 있음 (지표 `api-gateway.requests`도 같음)
+  - 본문이 짧고 `Connection: close`인 요청에서, PC가 바빠 필터가 끝나기 전에 연결이 먼저 닫힌 경우 (로컬 `AccessLogTest`, 코어 2개와 부하)
+  - `AccessLogFilter`가 필터가 끝날 때 연결이 닫혀 있으면 클라이언트가 끊은 것으로 보기 때문임. 응답 자체는 정상으로 감. 고치는 것은 미결
 - 접근 로그는 요청을 처리하는 스레드가 표준 출력에 바로 씀 → 표준 출력이 밀리면 요청도 느려질 수 있음. 부하 테스트(목 서버) 때 확인
 - 접근 로그 logger 레벨을 `LOG_LEVEL`과 분리하지 않으면 서버에서 접근 로그가 사라짐 → LOG-003 테스트로 막음
 
@@ -89,6 +94,7 @@
 | LOG-002 | 관리 API 칸 형식 오류 | 400, `0003` | 미확인 (P4) |
 | LOG-003 | `LOG_LEVEL=ERROR` | 접근 로그는 출력됨 | 통과 (로컬 12/24 `AccessLogTest`) |
 | LOG-004 | 처리기 로그 레벨 | 4xx 거절 WARN 1줄·스택 없음, 5xx ERROR + 스택, 404 로그 없음, 토큰·쿠키 값 없음 | 통과 (로컬 `GatewayErrorLogTest` 6건, 12/16) |
+| LOG-005 | 쿼리가 붙은 요청의 1005, 1006, 9999, 응답 중 오류 | ERROR 로그에 쿼리 없음, 예외 내용은 한 번만 남음 | 통과 (로컬 12/26 `GatewayErrorLogTest`) |
 
 ## 7. 다시 검토할 조건
 
