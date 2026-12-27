@@ -1,5 +1,8 @@
 package com.tradegene.api_gateway.commandservice.domain.service;
 
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollQueryReaderInput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollQueryReaderOutput;
+import com.tradegene.api_gateway.commandservice.application.ports.out.ApiQueryReader;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiReader;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiStore;
 import com.tradegene.api_gateway.commandservice.domain.code.Code;
@@ -11,15 +14,17 @@ import com.tradegene.api_gateway.utils.CommonUtil;
 import com.tradegene.api_gateway.utils.MapperUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * API 목록(tagw.apis)의 등록, 수정, 취소. 라우트로 적재할 수 있는 행만 저장함 (ADR-036, ADR-039).
+ * API 목록(tagw.apis)의 등록, 수정, 취소, 조회. 라우트로 적재할 수 있는 행만 저장함 (ADR-036, ADR-039).
  * - 형식과 겹침은 적재할 때와 같은 검사(RouteDomainService)를 씀 → 저장한 행 때문에 적재가 거절되지 않게 함
- * - 표를 잠근 뒤에 조회함: 겹쳐 온 요청이 서로의 저장을 보지 못한 채 함께 저장되는 것을 막음. 잠금은 트랜잭션이 끝나면 풀림
+ * - 저장할 때는 표를 잠근 뒤에 조회함: 겹쳐 온 요청이 서로의 저장을 보지 못한 채 함께 저장되는 것을 막음. 잠금은 트랜잭션이 끝나면 풀림
  *   → 부르는 쪽(ApiService)이 트랜잭션을 열어야 함
  */
 @Slf4j
@@ -28,6 +33,7 @@ import java.util.List;
 public class ApiDomainService {
 
     private final ApiReader apiReader;
+    private final ApiQueryReader apiQueryReader;
     private final ApiStore apiStore;
     private final RouteDomainService routeDomainService;
 
@@ -125,6 +131,25 @@ public class ApiDomainService {
         });
     }
 
+    public Mono<ApiScrollDomainServiceOutput> scroll(ApiScrollDomainServiceInput input) {
+        return Mono.defer(() -> {
+            /* =================================================================
+             * 1. 입력값 검증
+             * ================================================================= */
+            _checkScrollInput(input);
+
+            /* =================================================================
+             * 2. 컴포넌트 호출
+             * ================================================================= */
+            ApiScrollQueryReaderInput queryInput = _setScrollQueryInput(input);
+            return apiQueryReader.scroll(queryInput)
+                    /* =================================================================
+                     * 3. 출력값 조립
+                     * ================================================================= */
+                    .map(this::_setScrollOutput);
+        });
+    }
+
     private Mono<Api> _findApi(Long apiId) {
         return apiReader.findByApiId(apiId)
                 .switchIfEmpty(Mono.error(() -> new DomainException(ErrorInfo.ERROR_0002, "등록되지 않은 API")));
@@ -176,6 +201,12 @@ public class ApiDomainService {
     private void _checkCancelInput(ApiCancelDomainServiceInput input) {
         if (CommonUtil.isNullOrZero(input.getApiId())) {
             throw new DomainException(ErrorInfo.ERROR_0001, "라우트 번호");
+        }
+    }
+
+    private void _checkScrollInput(ApiScrollDomainServiceInput input) {
+        if (input.getPageSize() == 0) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "페이지사이즈");
         }
     }
 
@@ -257,5 +288,32 @@ public class ApiDomainService {
 
     private ApiCancelDomainServiceOutput _setCancelOutput(Api api) {
         return MapperUtil.copyProperties(api, ApiCancelDomainServiceOutput.class);
+    }
+
+    private ApiScrollQueryReaderInput _setScrollQueryInput(ApiScrollDomainServiceInput input) {
+        return MapperUtil.copyProperties(input, ApiScrollQueryReaderInput.class);
+    }
+
+    private ApiScrollDomainServiceOutput _setScrollOutput(Slice<ApiScrollQueryReaderOutput> queryOutput) {
+        /* =================================================================
+         * DTO 선언 & Copy
+         * ================================================================= */
+        ApiScrollDomainServiceOutput output = new ApiScrollDomainServiceOutput();
+
+        /* =================================================================
+         * Inner DTO 선언 & Copy
+         * ================================================================= */
+        List<ApiScrollDomainServiceOutput.Row> grid = new ArrayList<>();
+        for (ApiScrollQueryReaderOutput row : queryOutput.getContent()) {
+            grid.add(MapperUtil.copyProperties(row, ApiScrollDomainServiceOutput.Row.class));
+        }
+        output.setGrid(grid);
+        output.setTotalElements(grid.size());
+        output.setHasNext(queryOutput.hasNext());
+
+        /* =================================================================
+         * DTO return
+         * ================================================================= */
+        return output;
     }
 }

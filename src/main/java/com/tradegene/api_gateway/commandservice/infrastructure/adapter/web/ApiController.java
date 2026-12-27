@@ -8,18 +8,18 @@ import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.utils.MapperUtil;
 import com.tradegene.api_gateway.web.ApiResponse;
+import com.tradegene.api_gateway.web.QueryString;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * API 목록(라우트) 관리 API. 저장이 끝나면 이 인스턴스의 라우트에 바로 반영함 (ADR-036, ADR-039).
@@ -94,6 +94,26 @@ public class ApiController {
                 });
     }
 
+    @GetMapping("/scroll")
+    public Mono<ResponseEntity<ApiResponse<ApiScrollResponse>>> scroll(@QueryString ApiScrollRequest request) {
+
+        /* =================================================================
+         * UseCase 호출
+         * ================================================================= */
+        ApiScrollUseCaseInput useCaseInput = _setScrollUseCaseInput(request);
+        // SQL을 보낸 뒤 DB가 멎으면 SQL 제한 시간으로는 끊기지 않아 여기서도 제한 시간을 둠 (_saveAndReload와 같음)
+        return apiUseCase.scroll(useCaseInput).timeout(timeout)
+                .map(useCaseOutput -> {
+
+                    /* =================================================================
+                     * 출력값 조립
+                     * ================================================================= */
+                    ApiScrollResponse response = _setScrollResponse(useCaseOutput);
+
+                    return new ResponseEntity<>(ApiResponse.success(response), HttpStatus.OK);
+                });
+    }
+
     /**
      * 저장이 커밋된 뒤에 라우트를 다시 적재함.
      * - 제한 시간은 트랜잭션 바깥인 여기서 저장에만 걺: SQL을 보낸 뒤 DB가 멎으면 SQL 제한 시간(DB가 재는 값)으로는 끊기지 않음.
@@ -129,5 +149,30 @@ public class ApiController {
 
     private ApiCancelResponse _setCancelResponse(ApiCancelUseCaseOutput useCaseOutput) {
         return MapperUtil.copyProperties(useCaseOutput, ApiCancelResponse.class);
+    }
+
+    private ApiScrollUseCaseInput _setScrollUseCaseInput(ApiScrollRequest request) {
+        return MapperUtil.copyProperties(request, ApiScrollUseCaseInput.class);
+    }
+
+    private ApiScrollResponse _setScrollResponse(ApiScrollUseCaseOutput useCaseOutput) {
+        /* =================================================================
+         * DTO 선언 & Copy
+         * ================================================================= */
+        ApiScrollResponse response = MapperUtil.copyProperties(useCaseOutput, ApiScrollResponse.class);
+
+        /* =================================================================
+         * Inner DTO 선언 & Copy
+         * ================================================================= */
+        List<ApiScrollResponse.Row> grid = new ArrayList<>();
+        for (ApiScrollUseCaseOutput.Row temp : useCaseOutput.getGrid()) {
+            grid.add(MapperUtil.copyProperties(temp, ApiScrollResponse.Row.class));
+        }
+        response.setGrid(grid);
+
+        /* =================================================================
+         * DTO return
+         * ================================================================= */
+        return response;
     }
 }
