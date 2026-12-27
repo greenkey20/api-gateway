@@ -73,17 +73,19 @@
 | `exception/DomainException` | `exception/DomainException` | `extraMessage`의 `문구 - 추가 정보` 모양 |
 | `exception/ErrorInfo` | `exception/ErrorInfo` | `0001`, `0003`, `9999`의 문구와 HTTP 상태. 나머지 starter 코드는 옮기지 않음 |
 | `exception/RestErrorHandler` | `exception/GatewayErrorWebExceptionHandler` | 예외마다 돌려주는 코드와 상태 |
+| `base/ScrollRequestDto`, `base/ScrollPagingResponseDto` | `base`의 같은 이름 | 칸 이름 `page_size`, `total_elements`, `has_next` |
+| `web/QueryStringArgumentResolver` | `web/QueryStringArgumentResolver` | 질의를 나누고 디코드하는 규칙, 오류 문구 |
 | `interceptor/WebInterceptor` | `JwtAuthenticationFilter`, `TraceIdFilter` | 헤더 이름 `trace_id`, `user_id`, `entity_id`, `portfolio_id`, `employee_number` |
 | `logback-spring.xml` | `logback-spring.xml` | 로그 한 줄 형식 |
 
 1. `tradegene-starter/src/main` 폴더에서, 마지막으로 비교한 리비전 뒤에 위 파일이 바뀌었는지 봅니다. 바뀐 것이 없으면 5번으로 갑니다.
 
    ```powershell
-   svn diff -r 17649:HEAD java/com/tradegene/web java/com/tradegene/exception java/com/tradegene/interceptor/WebInterceptor.java resources/logback-spring.xml
+   svn diff -r 17649:HEAD java/com/tradegene/web java/com/tradegene/base java/com/tradegene/exception java/com/tradegene/interceptor/WebInterceptor.java resources/logback-spring.xml
    ```
 
 2. 칸 이름이나 헤더 이름이 바뀌었으면 화면과 SDK도 함께 바뀌는지 확인하고, 배포 시점을 starter와 맞춥니다. 게이트웨이만 다르면 화면이 오류 내용을 읽지 못하거나 하위 서비스가 사용자를 알 수 없습니다.
-3. 게이트웨이 파일을 고치고 테스트를 새 형식에 맞춰 돌립니다: `GatewayErrorResponseTest`, `UserLoginTest`, `CommonJwtAuthenticationTest`, `TraceIdTest`, `LogFormatTest`, 마지막에 전체 테스트.
+3. 게이트웨이 파일을 고치고 테스트를 새 형식에 맞춰 돌립니다: `GatewayErrorResponseTest`, `UserLoginTest`, `CommonJwtAuthenticationTest`, `TraceIdTest`, `LogFormatTest`, `ApiScrollTest`, `QueryStringArgumentResolverTest`, 마지막에 전체 테스트.
 4. [api.md](api.md)의 오류 표와 [architecture.md](architecture.md) 3절을 고치고 배포합니다.
 5. 아래의 비교한 리비전과 위 명령의 번호를 고칩니다. 다음에는 그 리비전부터 비교합니다.
 
@@ -91,6 +93,7 @@
 - 일부러 다르게 둔 것
   - 허용하지 않은 메서드: starter는 500 `9999`, 게이트웨이는 405 `1009` (ADR-017)
   - CORS: starter는 모든 화면 주소를 허용하고, 게이트웨이는 설정에 적은 주소만 허용 (ADR-038)
+  - 질의의 잘못된 `%` 표기: starter는 400 `0003`, 게이트웨이는 본문 없는 400 (서버가 주소를 읽다가 먼저 거절함)
 
 ### 2-4. 관리 API로 라우트 바꾸기
 
@@ -103,7 +106,8 @@
 | 받은 응답 | 지금 상태 | 할 일 |
 |---|---|---|
 | 503 `1008` `저장했으나 라우트에 반영하지 못함` | DB에는 저장됐고, 게이트웨이는 이전 라우트로 계속 전달함. 취소한 라우트도 아직 열려 있음 | 같은 요청을 다시 보내지 않음. 로그의 `라우트 적재 실패, 이전 목록 유지` 줄에서 이유를 봄 (`trace_id`가 없어 시각으로 찾음). DB 오류면 DB가 돌아온 뒤, `잘못된 행`이면 적힌 `id`의 행을 고친 뒤, 게이트웨이를 다시 시작하거나 다른 라우트를 수정하면 반영됨 |
-| 500 `9999` | 저장됐는지 알 수 없음. 저장 도중 DB가 멎으면 20초 뒤에 이 응답이 옴 | DB가 돌아온 뒤 아래 SQL로 그 행을 찾음. 저장돼 있지 않으면 다시 보냄. 저장돼 있으면 `1008`과 같게 반영함 |
+| 500 `9999` (목록 조회) | 저장과 관계없음 | `page_size`가 음수면 고쳐서 다시 조회함. 아니면 DB가 돌아온 뒤 다시 조회함 |
+| 500 `9999` (등록, 수정, 취소) | 저장됐는지 알 수 없음. 저장 도중 DB가 멎으면 20초 뒤에 이 응답이 옴 | DB가 돌아온 뒤 아래 SQL로 그 행을 찾음. 저장돼 있지 않으면 다시 보냄. 저장돼 있으면 `1008`과 같게 반영함 |
 | 400 `0002` | 저장되지 않음 | `extraMessage`의 이유와 값을 보고 요청을 고침. 겹친 행은 아래 SQL로 찾음. 식별자가 겹쳤으면 다른 서비스의 행일 수 있어 조건을 `api_identification`으로 바꿈. 서비스 이름으로 나오지 않으면 `request_path`로 바꿈 (SQL로 직접 넣어 `service_name`이 틀린 행) |
 
 - 바꾼 사람을 찾을 때는 아래 SQL을 씁니다. 취소한 행도 나옵니다.
@@ -273,7 +277,7 @@
 | 로그인이 401 `1001` | 없는 로그인 아이디, 비밀번호 오류, 5회 초과로 잠김, 사용 정지 | 화면에서 로그인되는지 확인. 반복해서 시도하지 않음 (5회면 잠김) |
 | 503 `1005` (라우트) | 하위 서비스가 떠 있지 않거나 이름, 포트, namespace가 다름 | 하위 서비스 상태 확인 |
 | 라우트 요청이 모두 503 `1008`, readiness 503 | 라우트를 DB에서 가져오는 설정인데 아직 적재하지 못함 | 로그의 `라우트 적재 실패` 줄에서 이유를 봄. DB 오류면 DB를, `잘못된 행`이면 적힌 `id`의 행을 고침 ([api.md](api.md) DB 표의 규칙). 5초마다 다시 하므로 재시작하지 않음. 급하면 `gateway.route.source=properties`로 되돌림 (2-2절) |
-| 관리 API가 503 `1008`이나 500 `9999` | 저장은 됐으나 라우트에 반영하지 못함, 또는 저장됐는지 알 수 없음 | 2-4절의 표 |
+| 관리 API가 503 `1008`이나 500 `9999` | 저장은 됐으나 라우트에 반영하지 못함, 저장됐는지 알 수 없음, 또는 목록을 조회하지 못함 | 2-4절의 표 |
 | 관리 API가 404 `1003` | `gateway.admin.enabled`가 `false`이거나 경로가 틀림 | 켜져 있어야 하는 환경인지 확인 ([configuration.md](configuration.md) 4절) |
 | 기동 실패, 로그에 `gateway.route.source` | 값이 `properties`, `compare`, `database`가 아님 | 값을 고쳐 다시 커밋 |
 | 504 `1006` (라우트) | 하위 서비스가 130초 안에 답하지 않음 | 하위 서비스는 요청을 계속 처리했을 수 있음 → 주문이면 주문 상태를 먼저 조회. 다시 보내지 않음 (ADR-034) |

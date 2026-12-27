@@ -184,7 +184,7 @@
   .limit(pageable.getPageSize() + 1)
   // _nextKey: user.userId.gt(lastUserId)
   ```
-- 적용: 적용 (R2DBC 여부와 무관하게 같은 계약: `last_<키>` 요청, `has_next` 응답)
+- 적용: 적용 (R2DBC 여부와 무관하게 같은 계약: `last_<키>` 요청, `has_next` 응답). 구현 = `ApiQueryReaderImpl`
 - 사용 범위: 4개 조회 모듈에서 keyset 꼴 20개 파일, offset 0건. 6개 조회기 방식 UNCONFIRMED (Q23)
 
 ## PAT-012 계층·이름 규칙
@@ -361,7 +361,7 @@
 
 - 사실: `@RestController @RequiredArgsConstructor @RequestMapping`, `private final XxxUseCase`, `ResponseEntity<ApiResponse<…>>`, 변환 `_set…`, 구역 주석
 - 근거: code-conventions.md 3.1 (VERIFIED-SRC)
-- 적용: 부분 적용. 반환 `Mono<…>`. DTO 복사는 `MapperUtil` (PAT-045). `@QueryString`은 MVC 전용이라 같은 이름의 애너테이션과 WebFlux용 리졸버를 만듦 (P4-3에서 구현)
+- 적용: 부분 적용. 반환 `Mono<…>`. DTO 복사는 `MapperUtil` (PAT-045). `@QueryString`은 MVC 전용이라 같은 이름의 애너테이션과 WebFlux용 리졸버를 만듦 (`web/QueryStringArgumentResolver`)
 
 ## PAT-034 포트 인터페이스·메서드 이름
 
@@ -434,7 +434,7 @@
 
 - 사실: 컨트롤러가 `MapperUtil.copyProperties`·`@QueryString`(starter MVC 리졸버)·`WorkContextUtil`을 씀
 - 근거: BM `…/web/BondMarketMakingOrderController.java` 217·459, `tradegene-starter/…/utils/MapperUtil.java` 33~38 (예외를 삼키고 덜 채운 객체 반환) (VERIFIED-SRC)
-- 적용: 부분 적용. `MapperUtil.copyProperties`는 게이트웨이 `utils`에 같은 코드로 두고 씀. 복사 오류를 넘기는 것은 대체값 금지의 예외 (ADR-018 4-3절). GET 질의 DTO 바인딩은 P4-3에서 구현 (open-questions Q25)
+- 적용: 부분 적용. `MapperUtil.copyProperties`는 게이트웨이 `utils`에 같은 코드로 두고 씀. 복사 오류를 넘기는 것은 대체값 금지의 예외 (ADR-018 4-3절). GET 질의는 게이트웨이의 `@QueryString`으로 받음
 - 이유: `@QueryString`과 `WorkContextUtil`은 MVC와 스레드 기준이라 WebFlux에서 쓸 수 없음
 
 ## 모듈 간 차이 요약

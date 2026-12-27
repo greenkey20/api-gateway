@@ -52,7 +52,7 @@
 | `@RestController` `@RequiredArgsConstructor` `@RequestMapping("/api/<자원>")`, 로그를 쓰면 `@Slf4j` | BM `…/web/BondMarketMakingOrderController.java` 20~23, RM `…/web/FimsController.java` 17~19 | 적용 (애노테이션 순서는 모듈마다 달라 강제 안 함) |
 | 필드 = `private final XxxUseCase` | BM Controller 25, RM Fims 22 | 적용 [A] |
 | 반환 `ResponseEntity<ApiResponse<XxxResponse>>`, `new ResponseEntity<>(ApiResponse.success(response), HttpStatus.OK)` | BM Controller 28·45, RM Fims 25·38 | 부분 적용: `Mono<ResponseEntity<ApiResponse<…>>>` |
-| 요청: POST `@RequestBody XxxRequest`, GET `@QueryString XxxRequest`(starter) 또는 `@PathVariable` | BM Controller 28·217·231 | POST는 적용 (`ApiController`). `@QueryString`은 starter의 리졸버가 MVC용이라 같은 이름의 애너테이션과 WebFlux용 리졸버를 만듦 (P4-3에서 구현, Q25) |
+| 요청: POST `@RequestBody XxxRequest`, GET `@QueryString XxxRequest`(starter) 또는 `@PathVariable` | BM Controller 28·217·231 | 적용 (`ApiController`). `@QueryString`은 starter의 리졸버가 MVC용이라 같은 이름의 애너테이션과 WebFlux용 리졸버를 만들어 씀 (`web/QueryStringArgumentResolver`) |
 | 메서드 이름 = 경로 동사 (`register`·`modify`·`cancel`·`detail`) | BM Controller 28·169·185·217 | 적용 |
 | 변환 = private `_set…UseCaseInput(request)`·`_set…Response(output)`, 본문 구역 주석 `/* ===== UseCase 호출 ===== */` | BM Controller 29~45·245~269, RM Fims 27~38 | 적용 |
 | 입력은 `useCaseInput`, 응답은 `response` 변수에 담은 뒤 넘김. 호출 안에 `_set…()`을 바로 넣지 않음 | common `EntityController.java` 42~50. UseCase에 넘기는 입력: 변수 하나은행 234곳, 산업은행 354곳, 바로 넣은 곳 둘 다 0. `ApiResponse.success(…)`에 넘기는 응답: 변수 268곳, 424곳, 바로 넣은 곳 둘 다 0 | 적용: `ApiController`. 응답은 `map` 안에서 조립함 (WebFlux). 앞서 만든 `UserController`는 아직 바로 넣음 |
@@ -68,7 +68,7 @@
 | record·`@Builder`·정적 팩토리·직접 작성 getter 0건 | 두 모듈 dto 패키지 검색 | 적용 [A: record] [R: 나머지]. 정적 메서드의 예외 = `ApiResponse.success/error` (ST `web/ApiResponse.java` 23~29) |
 | 웹 요청·응답, 하위 호출 응답 = `@Data` + `@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)` | BM `adapter/dto/BondMarketMakingOrderRegisterRequest.java` 9~10, RM `adapter/dto/FimsSendAllResponse.java` 9~10 | 적용 [A]. `ErrorDto`는 `exception` 패키지 (camelCase, PAT-002, ADR-019) |
 | 목록 = 중첩 `public static class Row` (각자 `@Data`·`@JsonNaming`), 칸 `List<Row> grid` | BM `adapter/dto/BondMarketMakingOrderRegisterMultiRequest.java` 44~54 | 적용 |
-| scroll DTO = starter `ScrollRequestDto`·`ScrollPagingResponseDto` 상속 | RM `application/dto/FimsScrollUseCaseInput.java` 7 | 적용: `base`에 같은 이름의 클래스를 두고 상속함 (P4-3에서 만듦). 상속하는 DTO 하나은행 472개, 산업은행 692개 |
+| scroll DTO = starter `ScrollRequestDto`·`ScrollPagingResponseDto` 상속 | RM `application/dto/FimsScrollUseCaseInput.java` 7 | 적용: `base`에 같은 이름의 클래스를 두고 상속함. 상속하는 DTO 하나은행 472개, 산업은행 692개 |
 | Kafka DTO = `@Data @NoArgsConstructor @AllArgsConstructor` | BM `application/dto/BondMarketMakingOrderRegisterAckProducerDto.java` 9~11 | 해당 없음. Redis 신호 DTO가 생기면 같은 모양 [제안] |
 | 이름: adapter.dto `…Request`·`…Response`·`…ConsumerDto` / application.dto `…UseCaseInput/Output`·`…ProducerDto`·하위 호출 응답 `…Response`·`…QueryReaderInput/Output` / domain.dto `…DomainServiceInput/Output` | 위 파일들, RM `adapter/dto/FimsSendAckConsumerDto.java` 8 | 적용 [A]. `…ConsumerDto` 위치는 BM(`application/dto`)·RM(`adapter/dto`)이 다름 → `adapter/dto` |
 | 칸 뒤 한글 `//` 주석 | BM RegisterUseCaseInput 27~55 | 적용 (선택) |
