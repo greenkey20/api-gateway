@@ -24,7 +24,11 @@
 | 7 | 하위 서비스로 전달, 하위 CORS 헤더 중복 제거 | 구현됨. 라우트는 설정 파일이나 DB에서 가져오고(ADR-039) 지금은 개발 서버 설정 파일의 서비스 라우트를 씀 (ADR-032, 목록 = [configuration.md](configuration.md) 5절, 개발 서버에서 연결을 확인한 범위 = [runbook.md](runbook.md) 3절) |
 | 8 | 접근 로그 1줄, 요청 전체 시간 지표 | 구현됨 (3-4절) |
 
-- SDK 로그인(`POST /api/user/login`)은 라우트가 아니라 게이트웨이의 컨트롤러가 처리합니다 → 3~7을 거치지 않습니다. 게이트웨이가 common에 로그인을 대신 요청하고, common 토큰을 확인한 뒤 자기 토큰을 발행합니다 ([authentication.md](authentication.md) 5절).
+- SDK 로그인(`POST /api/user/login`)과 관리 API(`/api/api/...`)는 라우트가 아니라 게이트웨이의 컨트롤러가 처리합니다 → 3~7을 거치지 않습니다.
+- SDK 로그인: 게이트웨이가 common에 로그인을 대신 요청하고, common 토큰을 확인한 뒤 자기 토큰을 발행합니다 ([authentication.md](authentication.md) 5절).
+- 관리 API: 기본은 꺼져 있습니다. 인증 필터(`AdminAuthenticationFilter`)가 common Bearer 토큰을 확인하고([authentication.md](authentication.md) 6절), `tagw.apis`에 저장하고, 커밋한 뒤 컨트롤러가 라우트를 다시 적재합니다. 규격은 [api.md](api.md) "관리 API"에 있습니다.
+  - 저장은 표를 잠그고 차례로 합니다. 잘못된 행이 하나라도 있으면 목록 전체를 새로 바꾸지 못하므로, 겹쳐 온 요청이 서로 맞지 않는 행을 함께 저장하는 것을 막습니다. 조회는 막지 않습니다.
+  - 적재에 실패해도 저장한 것은 되돌리지 않고 503 `1008`로 알립니다.
 - 어느 단계에서든 예외가 나면 전역 예외 처리(`ErrorWebExceptionHandler`)가 아래 3-2절 형식으로 응답합니다.
 
 ## 3. 기존 MSA와의 약속
@@ -47,6 +51,7 @@
 | 게이트웨이가 던진 5xx 코드 | 해당 코드·HTTP 상태 | ERROR + 스택 |
 | 매칭되는 경로 없음 (404) | `1003` | — |
 | 예약 경로 요청 (ADR-024) | 404 + `1003` | WARN 한 줄 |
+| 게이트웨이의 컨트롤러가 받을 본문이나 질의 파라미터를 읽지 못함 | 400 + `0003`, 필수 질의 파라미터가 없으면 400 + `0001` (기존 MSA와 같은 코드) | WARN 한 줄 |
 | 그 밖 4xx (허용되지 않은 메서드·형식 등) | 원래 상태 + `1009` | WARN 한 줄 |
 | 하위 서비스 연결 실패 | 503 + `1005`, `extraMessage` = 고정 문구 | ERROR + 스택 |
 | 전체 시간 초과 | 504 + `1006`, `extraMessage` = 고정 문구. 응답을 이미 보내기 시작했으면 연결을 끊음 | ERROR + 스택. 응답을 보내기 시작한 뒤면 접근 로그(`end=aborted`)와 Spring, reactor-netty가 직접 남기는 ERROR (`trace_id` 없음) |
@@ -113,15 +118,15 @@
 | 실행 방식 | Spring Cloud Gateway Server WebFlux (하위 대기 중 스레드를 붙잡지 않음) |
 | 공통 라이브러리 | starter 미사용, 약속(응답·오류·로그·CORS)은 직접 맞춤 |
 | 오류 코드 | 범용 오류와 업무 규칙 위반은 starter 값 재사용(`0001`·`0002`·`0003`·`9999`), 게이트웨이 고유 상황은 `1xxx` |
-| 프레임워크 4xx | 원래 HTTP 상태 + `1009` |
-| 코드 작성 모양 | 기존 서비스와 같고, WebFlux 때문에 안 되는 것과 승인된 8가지만 다름 (ADR-018). lombok(`@Data` DTO·`@RequiredArgsConstructor`·`@Slf4j`), 오류 enum·예외는 starter와 같은 이름·모양의 게이트웨이 전용 `ErrorInfo`·`DomainException`. record와 코드값 enum은 쓰지 않고, DTO 복사는 `MapperUtil`로 함. 일부는 ArchUnit과 소스 검사 테스트로 강제 |
+| 프레임워크 4xx | 원래 HTTP 상태 + `1009`. 본문과 질의 파라미터 오류만 `0001`, `0003` |
+| 코드 작성 모양 | 기존 서비스와 같고, WebFlux 때문에 안 되는 것과 승인된 예외만 다름 (ADR-018). lombok(`@Data` DTO·`@RequiredArgsConstructor`·`@Slf4j`), 오류 enum·예외는 starter와 같은 이름·모양의 게이트웨이 전용 `ErrorInfo`·`DomainException`. record와 코드값 enum은 쓰지 않고, DTO 복사는 `MapperUtil`로 함. 일부는 ArchUnit과 소스 검사 테스트로 강제 |
 | CORS | 전역 웹 필터 + 하위 CORS 헤더 중복 제거. 허용한 화면 주소만 받음 (ADR-016, ADR-038) |
 | 접근 로그 | DB 대신 표준 출력 → Loki. 요청 1건 = 1줄, 서버 로그 레벨과 상관없이 항상 출력 |
 | 요청 기록·오류 처리 위치 | 요청 기록 = 접근 로그 필터 1개, 오류 응답·오류 로그 = 전역 예외 처리기 1곳 (하위로 넘기는 요청·관리 API·외부 연동 공통). 기존 MSA의 컨트롤러 AOP·`@RestControllerAdvice`는 두지 않음 (게이트웨이 요청은 컨트롤러를 거치지 않음) |
 | JWT 서명 키 위치 | 기존 common·auth처럼 환경별 설정 파일에 값 (ADR-029). 발급처별 설정 키 3개(common, auth, 게이트웨이), 키가 없으면 기동 실패 (자세히 = [configuration.md](configuration.md) 2-3절) |
 | 연결 범위 | 조회와 주문을 구분하지 않고 서비스 단위로 연결(`/app/<서비스>/**`). 화면의 웹소켓도 포함. 게이트웨이는 하위 요청을 스스로 다시 보내지 않음 (ADR-032). 웹소켓은 3-6절 |
-| DB 접근 | R2DBC로 `tagw` 스키마를 읽고 씀. 연결은 처음 쓸 때 맺고 헬스 상태에는 DB를 넣지 않음 (ADR-002, 설정 = [configuration.md](configuration.md) 3-1절). 라우트 적재가 읽고, 쓰는 API(관리 API)는 아직 없음 |
-| 라우트 등록 단위 | 라우트를 DB로 옮길 때 서비스 단위로 시작하고, 권한을 나눠야 하는 서비스만 API 단위로 바꿈. 한 서비스에는 한 방식만 둠 (ADR-036, [api.md](api.md) DB 표). 적재할 때의 확인은 구현됨, 등록 API는 미구현 (P4) |
+| DB 접근 | R2DBC로 `tagw` 스키마를 읽고 씀. 연결은 처음 쓸 때 맺고 헬스 상태에는 DB를 넣지 않음 (ADR-002, 설정 = [configuration.md](configuration.md) 3-1절). 라우트 적재가 읽고 관리 API가 씀. 트랜잭션은 application service의 `@Transactional`이고, 등록, 수정, 취소는 `tagw.apis`를 잠그고 차례로 함 |
+| 라우트 등록 단위 | 라우트를 DB로 옮길 때 서비스 단위로 시작하고, 권한을 나눠야 하는 서비스만 API 단위로 바꿈. 한 서비스에는 한 방식만 둠 (ADR-036, [api.md](api.md) DB 표). 적재할 때와 관리 API로 저장할 때 같은 규칙으로 확인함 |
 | 라우트 목록의 원천 | 설정 파일과 DB 중 한 곳만 씀 (`gateway.route.source`). DB 목록은 기동한 뒤 메모리에 올리고 요청 처리 중에는 DB를 읽지 않음. 첫 적재 전에는 503 `1008`과 readiness DOWN, 적재한 뒤의 실패는 이전 목록 유지. 개발 서버는 아직 설정 파일 (ADR-039) |
 | 하위 요청 시간 제한 | 인증부터 응답 본문 끝까지 전체 130초. 연결 실패 503 `1005`, 시간 초과 504 `1006` (ADR-034) |
 | 게이트웨이 토큰 | Python SDK가 로그인하면 게이트웨이가 10시간 토큰을 발행. HS384, 전용 키 (ADR-033) |

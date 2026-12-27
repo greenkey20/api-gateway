@@ -10,6 +10,10 @@ public final class Code {
     // HTTP 메서드 (http_method). 표준 메서드 이름 말고 따로 정한 값
     public static final String HTTP_METHOD_ALL = "ALL"; // 모든 메서드 (서비스 단위 라우트)
 
+    // tagw.apis의 칸 길이
+    public static final int API_NAME_MAX_LENGTH = 200;
+    public static final int REQUEST_PATH_MAX_LENGTH = 255;
+
     // 게이트웨이 토큰의 발급자 (iss). 발급(GatewayTokenDomainService)과 확인(JwtConfig gatewayJwtParser)이 같은 값을 씀
     public static final String GATEWAY_TOKEN_ISSUER = "api-gateway";
 
@@ -25,7 +29,7 @@ public final class Code {
     public static final String TOKEN_SOURCE_SESSION = "SESSION"; // 웹 세션 쿠키(NextAuth) → 세션 규칙 (JWE, dir·A256GCM)
     public static final String TOKEN_SOURCE_BEARER = "BEARER"; // Authorization Bearer → 토큰 헤더 alg로 common·auth·게이트웨이 규칙 중 하나를 고름
 
-    // 인증 실패(1001)와 화면 주소 거절(1002) 사유. 접근 로그에만 남기고 응답은 사유와 관계없이 같음
+    // 인증 실패(1001)와 1002(화면 주소 거절, 관리 API에 common Bearer가 아닌 자격 증명) 사유. 접근 로그에만 남기고 응답은 사유와 관계없이 같음
     public static final String AUTHENTICATION_FAILURE_TOKEN_MISSING = "TOKEN_MISSING"; // 토큰이 없거나 빈 값
     public static final String AUTHENTICATION_FAILURE_CREDENTIAL_DUPLICATED = "CREDENTIAL_DUPLICATED"; // Authorization이나 토큰 쿠키가 둘 이상, 세션 쿠키가 겹침
     public static final String AUTHENTICATION_FAILURE_AUTHORIZATION_INVALID = "AUTHORIZATION_INVALID"; // Authorization이 "Bearer 토큰" 모양이 아님

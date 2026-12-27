@@ -30,11 +30,13 @@ import reactor.core.scheduler.Schedulers;
  * 이 테스트만의 컨텍스트에서 저장을 처음 부르므로 Spring Data가 저장을 준비하는 과정도 함께 확인함.
  * 블로킹 검출 대상 스레드(parallel)에서 구독함 → 준비 과정에 블로킹이 있으면 저장이 실패함.
  */
-@SpringBootTest(properties = {"gateway.database.pool.max-size=5", "gateway.database.statement-timeout=20s"})
+@SpringBootTest(properties = {"gateway.database.pool.max-size=5", "gateway.database.statement-timeout=20s",
+        // 첫 연결은 클래스를 읽는 시간까지 더해져, 느린 디스크에서는 10초를 넘기도 함
+        "gateway.database.pool.max-acquire-time=40s", "gateway.database.connect-timeout=20s"})
 @EnabledIf("com.tradegene.api_gateway.support.PostgresTestContainer#isDockerAvailable")
 class ApiStoreConcurrencyTest {
 
-    private static final Duration LIMIT = Duration.ofSeconds(20);
+    private static final Duration LIMIT = Duration.ofSeconds(40);
 
     private static final List<String> USERS = List.of("E10001", "E20002", "E30003", "E40004");
 

@@ -45,7 +45,7 @@
 - `9999`(그 밖 예외)는 이 ADR에서 바꾸지 않음 → 같은 날 ADR-020에서 starter와 같게 예외 원문으로 정함
 - `BaseEntity`와 `CommonUtil`도 같은 이유로 starter와 같은 배치에 둠 (2026-12-25 사용자 결정): `com.tradegene.api_gateway.base` = `BaseEntity`, `com.tradegene.api_gateway.utils` = `CommonUtil`, `MapperUtil`
   - `BaseEntity`는 칸 이름과 역할이 starter와 같고, 채우는 방식만 다름 (ADR-002)
-  - `CommonUtil`과 `MapperUtil`은 쓰는 메서드만 둠 (지금은 `isNullOrBlank`, `isNullOrZero`와 `copyProperties(Object, Class)`, 본문은 starter와 같음)
+  - `CommonUtil`과 `MapperUtil`은 쓰는 메서드만 둠 (지금은 `isNullOrBlank`, `isNullOrZero`와 `copyProperties` 2개, 본문은 starter와 같음)
 - 강제 (ArchUnit): 네 공유 패키지(`exception`, `web`, `base`, `utils`)는 `commandservice`에 의존하지 않음 / 예외(Throwable 하위)는 `exception` 패키지에만 / `DomainException` 모양 = starter / `ErrorInfo` 모양 규칙 대상 패키지 = `exception`
 
 ## 5. 결과 (Consequences)

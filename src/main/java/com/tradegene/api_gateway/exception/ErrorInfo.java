@@ -29,7 +29,7 @@ public enum ErrorInfo {
     ERROR_1005("1005", "대상 서비스를 이용할 수 없습니다.", HttpStatus.SERVICE_UNAVAILABLE),
     ERROR_1006("1006", "대상 서비스 응답 시간이 초과되었습니다.", HttpStatus.GATEWAY_TIMEOUT),
     ERROR_1008("1008", "게이트웨이 정책을 적재하지 못했습니다.", HttpStatus.SERVICE_UNAVAILABLE),
-    // 프레임워크가 거절한 그 밖 4xx 요청(405·406·415·400 등). 응답 상태는 원래 4xx를 그대로 씀
+    // 프레임워크가 거절한 그 밖 4xx 요청(405·406·415 등). 응답 상태는 원래 4xx를 그대로 씀
     ERROR_1009("1009", "요청을 처리할 수 없습니다.", HttpStatus.BAD_REQUEST),
     ERROR_9999("9999", "시스템 에러가 발생하였습니다.", HttpStatus.INTERNAL_SERVER_ERROR);
 

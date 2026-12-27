@@ -61,6 +61,8 @@
 
 - 허용 조건: `detail-all` 조회 결과 `role_type_code = '01'` 이고 `cancel_yn = 'N'`·`valid_yn = 'Y'`
   - `01` 전체 허용 = [유지 / 더 좁힐 때까지 보류] (2026-12-15 사용자 결정): 초기 개발 범위에서 유지, `01` 일부로 좁힐지는 보류. 최소 권한 위험은 5절, 재검토 조건은 7절
+- 역할 확인(P4-9)이 되기 전에는 `gateway.admin.enabled=false`로 꺼 둠. 꺼져 있으면 404 `1003`
+  - 지금 구현된 것은 common Bearer 토큰 확인까지임. 게이트웨이 토큰, 웹 세션 쿠키만 있는 요청도 403 `1002`
 - 확인 시점: 관리 화면 로그인 때와 관리 API 호출 때 모두 같은 인가 서비스로 확인. 관리 API 호출 때는 캐시 없이 매번 `detail-all` 조회 (WebClient 비동기·타임아웃)
 - 받는 자격 증명: 게이트웨이 관리 쿠키(관리 화면 로그인으로 발급) 또는 `Authorization: Bearer <common 토큰>`
   - auth 토큰(`jwt_token`)·`test_token` 쿠키로 관리 API 호출 → 거절
@@ -118,9 +120,9 @@
 
 | ID | 조건 | 기대 결과 | 실제 결과 |
 |---|---|---|---|
-| REG-008a | 관리 API에 자격 증명 없음 | 401 `1001` | 미확인 (#19 P4-5) |
+| REG-008a | 관리 API에 자격 증명 없음 | 401 `1001` | 확인됨(실행) (2026-12-27 WSL, `AdminAuthenticationTest`) |
 | REG-008b | 유효한 common Bearer, 현재 `role_type_code` ≠ `01` | 403 `1002`, 저장 없음 | 미확인 |
-| REG-008c | auth 토큰 또는 `test_token` 쿠키로 호출 | 403 `1002` | 미확인 |
+| REG-008c | auth 토큰 또는 `test_token` 쿠키로 호출 | 403 `1002` | 확인됨(실행) (2026-12-27 WSL, `AdminAuthenticationTest`) |
 | REG-008d | `01`이지만 `cancel_yn` ≠ N 또는 `valid_yn` ≠ Y | 403 `1002` | 미확인 |
 | REG-008e | `detail-all` 실패 / 시간 초과 | 503 `1005` / 504 `1006`, 저장 없음 | 미확인 |
 | REG-008f | 토큰 발급 뒤 역할이 `01`에서 바뀜 | 다음 호출부터 403 | 미확인 |

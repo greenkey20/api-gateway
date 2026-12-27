@@ -83,6 +83,9 @@
 | `FailureReasonException` | 거절 사유를 응답에 내보내지 않고 접근 로그에만 남김 |
 | `RouteDomainService`가 잘못된 행을 모아 한 번에 알림 | 고칠 행을 한 번에 봄 |
 | 컨트롤러 로그 `RestControllerAop`를 두지 않음 | 비밀번호와 토큰이 든 요청과 응답 본문을 기록하지 않음 |
+| 등록, 수정, 취소 때 `tagw.apis`를 잠금 (`LOCK TABLE … IN SHARE ROW EXCLUSIVE MODE`) | 서로 맞지 않는 행이 하나라도 있으면 라우트 목록 전체를 새로 바꾸지 못하고, 그 상태로 다시 시작하면 모든 라우트 요청이 503이 됨 (ADR-039). 동시에 온 요청이 그런 행을 함께 저장하지 못하게 함. 조회는 막지 않음. 기존 서비스에는 DB 잠금이 없음 |
+| `ApiDomainService`가 다른 도메인 서비스(`RouteDomainService`)의 검사를 쓰고, 저장하기 전에 활성 행 전체와 비교함 | 저장할 때와 적재할 때의 규칙을 한 곳에 둠. 변수 이름만 다른 경로와 섞인 등록 방식은 1건 조회로 찾지 못함 |
+| 하나 남은 활성 행은 취소하지 못함 | 활성 행이 0개면 적재가 거절돼 취소한 라우트가 계속 열림 (ADR-039) |
 
 - 대체값 금지(모듈 `CLAUDE.md` 2절)의 예외: `MapperUtil.copyProperties`는 기존 서비스처럼 복사 오류를 로그만 남기고 넘김. 받은 쪽이 필수 값을 검사함
   - `JwtAuthenticationFilter`는 사용자 ID나 로그인 아이디가 비면 `1001`로 거절함
@@ -93,14 +96,14 @@
 ### 4-4. WebFlux 때문에 다른 것
 
 - `Mono`와 `Flux` 반환, WebClient를 쓰는 `CommonClientImpl`, R2DBC 저장소와 엔티티, `AuditConfig`
-- 게이트웨이 필터 5개, 요청에 값을 붙이는 `RequestAttributes` (스레드에 값을 묶어 둘 수 없음)
+- 게이트웨이 필터 5개와 관리 API 인증 필터(`AdminAuthenticationFilter`), 요청에 값을 붙이는 `RequestAttributes` (스레드에 값을 묶어 둘 수 없음)
 - `RouteCacheStoreImpl`, `RouteService`가 직접 구독하는 것 (ADR-039)
-- 기존에 없는 기능: 로그인 API 켜고 끄기, `no-store`, 지표의 메서드 묶기, 준비 상태. 하나은행과 산업은행의 소스와 설정에서 찾아 모두 0개임을 확인함
+- 기존에 없는 기능: 로그인 API와 관리 API 켜고 끄기, `no-store`, 지표의 메서드 묶기, 준비 상태. 하나은행과 산업은행의 소스와 설정에서 찾아 모두 0개임을 확인함
 
 ### 4-5. 테스트로 강제하는 것
 
-- ArchUnit 규칙 43개 (`ArchitectureRules`). 규칙마다 위반용 클래스로 실제로 잡는지 확인함 (`ArchitectureRuleSelfTest`)
-  - 위치와 의존: 엔티티는 `domain.model`에서 `BaseEntity`를 상속함, DTO는 엔티티를 담지 않음, application service는 Reader와 Store를 쓰지 않음, 공통 클래스는 정한 패키지에만 둠, JWT 라이브러리는 `domain.service`와 `infrastructure.config`에서만 씀
+- ArchUnit 규칙 46개 (`ArchitectureRules`). 규칙마다 위반용 클래스로 실제로 잡는지 확인함 (`ArchitectureRuleSelfTest`)
+  - 위치와 의존: 엔티티는 `domain.model`에서 `BaseEntity`를 상속함, DTO는 엔티티를 담지 않음, application service는 Reader와 Store, 엔티티를 쓰지 않음, 어댑터와 설정 클래스도 Reader와 Store를 쓰지 않음 (예외: 구현 클래스가 자기 포트를 쓰는 것, `RouteConfig`, `RouteLoadHealthIndicator`), `@Transactional`은 application service에만 둠, 공통 클래스는 정한 패키지에만 둠, JWT 라이브러리는 `domain.service`와 `infrastructure.config`에서만 씀
   - 모양: record 금지, `domain.code`는 상수만, private 메서드는 `_`로 시작, 이름 접미사, 포트는 인터페이스, `ErrorInfo`와 `DomainException`의 모양, 요청과 응답 DTO는 snake_case, 서비스 빈 애너테이션, 웹 어댑터의 반환은 `Mono`
   - 주입: `@Value`는 필드에만 붙임, 그 밖의 필드 주입 금지, 서비스와 어댑터의 필드는 `@Value` 말고는 final, `Environment`는 비밀을 읽는 설정 클래스 2개에서만, `@Qualifier` 금지
   - Store: `save`는 엔티티 하나만 받음, DB용 `StoreImpl`에는 포트에 있는 메서드만 두고 엔티티의 `set…`를 부르지 않음, 모든 `StoreImpl`은 `DomainException`을 쓰지 않음
@@ -124,7 +127,7 @@
 ### 남은 위험 (Risks)
 
 - `DB_URL`, `DB_USER`, auth 발급자 값 안에 풀리지 않는 `${…}`가 있으면 Spring의 오류 문구에 그 값이 나올 수 있음 (비밀번호와 서명 키는 `Environment`로 읽어 나오지 않음)
-- DTO 정적 메서드 금지와 트랜잭션 위치는 아직 강제하지 않음
+- DTO 정적 메서드 금지는 아직 강제하지 않음
 - `StoreImpl` 규칙은 리플렉션으로 값을 넣는 것, 중첩이나 익명 클래스와 상위 클래스에 둔 보조 메서드를 잡지 못함
 - 소스 검사는 정규식이라 줄을 특이하게 나눠 쓰면 놓칠 수 있음
 

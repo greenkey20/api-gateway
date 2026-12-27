@@ -52,10 +52,12 @@
 | `@RestController` `@RequiredArgsConstructor` `@RequestMapping("/api/<자원>")`, 로그를 쓰면 `@Slf4j` | BM `…/web/BondMarketMakingOrderController.java` 20~23, RM `…/web/FimsController.java` 17~19 | 적용 (애노테이션 순서는 모듈마다 달라 강제 안 함) |
 | 필드 = `private final XxxUseCase` | BM Controller 25, RM Fims 22 | 적용 [A] |
 | 반환 `ResponseEntity<ApiResponse<XxxResponse>>`, `new ResponseEntity<>(ApiResponse.success(response), HttpStatus.OK)` | BM Controller 28·45, RM Fims 25·38 | 부분 적용: `Mono<ResponseEntity<ApiResponse<…>>>` |
-| 요청: POST `@RequestBody XxxRequest`, GET `@QueryString XxxRequest`(starter) 또는 `@PathVariable` | BM Controller 28·217·231 | POST는 적용. `@QueryString`은 미적용(starter MVC 리졸버) → WebFlux 대체 방식은 P4-2에서 정함 |
+| 요청: POST `@RequestBody XxxRequest`, GET `@QueryString XxxRequest`(starter) 또는 `@PathVariable` | BM Controller 28·217·231 | POST는 적용 (`ApiController`). `@QueryString`은 starter의 리졸버가 MVC용이라 같은 이름의 애너테이션과 WebFlux용 리졸버를 만듦 (P4-3에서 구현, Q25) |
 | 메서드 이름 = 경로 동사 (`register`·`modify`·`cancel`·`detail`) | BM Controller 28·169·185·217 | 적용 |
 | 변환 = private `_set…UseCaseInput(request)`·`_set…Response(output)`, 본문 구역 주석 `/* ===== UseCase 호출 ===== */` | BM Controller 29~45·245~269, RM Fims 27~38 | 적용 |
+| 입력은 `useCaseInput`, 응답은 `response` 변수에 담은 뒤 넘김. 호출 안에 `_set…()`을 바로 넣지 않음 | common `EntityController.java` 42~50. UseCase에 넘기는 입력: 변수 하나은행 234곳, 산업은행 354곳, 바로 넣은 곳 둘 다 0. `ApiResponse.success(…)`에 넘기는 응답: 변수 268곳, 424곳, 바로 넣은 곳 둘 다 0 | 적용: `ApiController`. 응답은 `map` 안에서 조립함 (WebFlux). 앞서 만든 `UserController`는 아직 바로 넣음 |
 | 입력과 출력 변환 `MapperUtil.copyProperties` (starter). 이름이 다르거나 새로 만드는 칸은 복사한 뒤 setter로 채움 | BM Controller 459. 쓰는 파일: 컨트롤러 하나은행 95/110, 산업은행 129/141. application 95/148, 145/176. domain 119/140, 166/215 | 적용 [A] [소스 검사]: 게이트웨이 `utils/MapperUtil`. 복사 오류를 넘기는 것은 대체값 금지의 예외 (ADR-018 4-3절). 옮기는 곳마다 모든 칸이 채워지는지 `DtoCopyTest`로 확인 |
+| 컨트롤러가 UseCase를 2개 이상 둠 | 하나은행 컨트롤러 4개, 산업은행 10개 | 적용: `ApiController`가 저장(`ApiUseCase`)이 커밋된 뒤 라우트 적재(`RouteUseCase.reload`)를 부름. `@Transactional` 메서드 안은 아직 커밋 전이라 application service에서 부르지 않음 |
 | 컨트롤러 안 `Thread.sleep`·`throw new RuntimeException(e)` | BM Controller 108·158 | 미적용 (이벤트 루프 블로킹) |
 
 ### 3.2 DTO (`application/dto`·`domain/dto`·`infrastructure/adapter/dto`)
@@ -66,11 +68,11 @@
 | record·`@Builder`·정적 팩토리·직접 작성 getter 0건 | 두 모듈 dto 패키지 검색 | 적용 [A: record] [R: 나머지]. 정적 메서드의 예외 = `ApiResponse.success/error` (ST `web/ApiResponse.java` 23~29) |
 | 웹 요청·응답, 하위 호출 응답 = `@Data` + `@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)` | BM `adapter/dto/BondMarketMakingOrderRegisterRequest.java` 9~10, RM `adapter/dto/FimsSendAllResponse.java` 9~10 | 적용 [A]. `ErrorDto`는 `exception` 패키지 (camelCase, PAT-002, ADR-019) |
 | 목록 = 중첩 `public static class Row` (각자 `@Data`·`@JsonNaming`), 칸 `List<Row> grid` | BM `adapter/dto/BondMarketMakingOrderRegisterMultiRequest.java` 44~54 | 적용 |
-| scroll DTO = starter `ScrollRequestDto`·`ScrollPagingResponseDto` 상속 | RM `application/dto/FimsScrollUseCaseInput.java` 7 | 적용: `base`에 같은 이름의 클래스를 두고 상속함 (P4-2에서 만듦). 상속하는 DTO 하나은행 472개, 산업은행 692개 |
+| scroll DTO = starter `ScrollRequestDto`·`ScrollPagingResponseDto` 상속 | RM `application/dto/FimsScrollUseCaseInput.java` 7 | 적용: `base`에 같은 이름의 클래스를 두고 상속함 (P4-3에서 만듦). 상속하는 DTO 하나은행 472개, 산업은행 692개 |
 | Kafka DTO = `@Data @NoArgsConstructor @AllArgsConstructor` | BM `application/dto/BondMarketMakingOrderRegisterAckProducerDto.java` 9~11 | 해당 없음. Redis 신호 DTO가 생기면 같은 모양 [제안] |
 | 이름: adapter.dto `…Request`·`…Response`·`…ConsumerDto` / application.dto `…UseCaseInput/Output`·`…ProducerDto`·하위 호출 응답 `…Response`·`…QueryReaderInput/Output` / domain.dto `…DomainServiceInput/Output` | 위 파일들, RM `adapter/dto/FimsSendAckConsumerDto.java` 8 | 적용 [A]. `…ConsumerDto` 위치는 BM(`application/dto`)·RM(`adapter/dto`)이 다름 → `adapter/dto` |
 | 칸 뒤 한글 `//` 주석 | BM RegisterUseCaseInput 27~55 | 적용 (선택) |
-| DTO에 엔티티(`domain/model`)를 담지 않음 | `application/dto`는 다른 서비스 40개 모두, `domain/dto`는 38개 중 35개 (12/25 집계). 담는 것은 `fix_engine_interface`, `krx_bond_interface`, `market_indicator_management`의 파일 4개 | 적용 [A] |
+| DTO에 엔티티(`domain/model`)를 담지 않음 | `application/dto`는 다른 서비스 40개 모두, `domain/dto`는 38개 중 35개 (12/25 집계). 담는 것은 `fix_engine_interface`, `krx_bond_interface`, `market_indicator_management`의 파일 4개 | 적용 [A]. application service도 엔티티를 쓰지 않음 (쓰는 곳 하나은행 0/98, 산업은행 1/116) [A] |
 
 ### 3.3 `application/ports/in·out`
 
@@ -93,12 +95,17 @@
 |---|---|---|
 | `@RequiredArgsConstructor` + `private final` | BM `application/service/BondMarketMakingOrderService.java` 30·34~39, RM `application/service/FimsService.java` 19·22~23 | 적용 [A: final] [R: lombok] |
 | 빈 애노테이션 | 팀 규칙 = application `@Service`·domain `@Component` (사용자 설명). 저장소 집계(api_gateway·exture·branches·desktop 제외): application `@Service` 254 / `@Component` 74, domain `@Component` 205 / `@Service` 111. BM domain 3개 `@Service`는 작성자 실수 | 적용 (1절 결정) |
-| `XxxService implements XxxUseCase`, `@Override` + `@Transactional`(조회 `readOnly = true`) | BM Service 32·44~46, RM FimsService 20·25~27. `@Transactional`을 쓰는 application service 하나은행 123/148, 산업은행 163/176 | 적용: `Mono`를 돌려주는 메서드에도 `@Transactional`을 붙일 수 있음 (가정, ADR-002 3절). P4-2에서 처음 쓰면서 테스트로 확인 |
+| `XxxService implements XxxUseCase`, `@Override` + `@Transactional`(조회 `readOnly = true`) | BM Service 32·44~46, RM FimsService 20·25~27. `@Transactional`을 쓰는 application service 하나은행 123/148, 산업은행 163/176 | 적용 [A]: `ApiService`. `Mono`를 돌려주는 메서드에서도 오류면 되돌려지고, 부른 쪽이 결과를 받았을 때는 이미 커밋돼 있음 (VERIFIED-RUN, `ApiTransactionTest`). 저장 말고 메모리만 바꾸는 `RouteService`에는 붙이지 않음 |
+| 도메인 서비스에 넘기는 입력은 `domainServiceInput` 변수에 담은 뒤 넘김 | common `EntityService.java` 100~101. 변수 하나은행 339곳, 산업은행 547곳, 바로 넣은 곳 0, 7(파일 1개) | 적용: `ApiService`. 앞서 만든 `UserService`, `AuthenticationService`는 아직 바로 넣음 |
 | DomainService 본문 구역: 1. 입력값 검증 / 2. 선조회 / 3. 거래정합성 검증 / 4. 컴포넌트 호출 / 5. 출력값 조립 | BM `domain/service/BondMarketMakingOrderDomainService.java` 41~76, RM `domain/service/FimsDomainService.java` 33~59 | 적용 [소스 검사]. application service에도 구역 주석을 둠 (하나은행 121/148, 산업은행 162/176) |
 | `_check…Input` = 필수 누락 `throw new DomainException(ErrorInfo.ERROR_0001, "<칸 한글 이름>")` | BM DomainService 432~459 | 적용 (PAT-013) |
 | `_valid…` = 업무 정합성 `throw new DomainException(ErrorInfo.ERROR_0002, "<문장>")` | BM DomainService 385~418 | 적용: `ERROR_0002`, 400 (ADR-014) |
+| 정합성 검증은 동작마다 한 메서드에 모두 씀. 검증 메서드끼리 부르지 않음 | common `EntityDomainService.java` 336~371. 검증 메서드가 다른 검증 메서드를 부르는 곳 하나은행 4, 산업은행 3 | 적용: `ApiDomainService`의 `_validRegister`, `_validModify`, `_validCancel` |
+| 저장할 엔티티는 변수에 담은 뒤 `save`에 넘김 | common `EntityDomainService.java` 119~120. 변수 239곳, 302곳, 바로 넣은 곳 8, 0 | 적용: `ApiDomainService` |
+| 도메인 서비스의 출력 변환 이름 = `_set<동작>Output` | common `EntityDomainService.java` 461. `_set…Output` 320개, 488개, `_set…DomainServiceOutput` 11개, 25개 | 적용: `ApiDomainService`. 앞서 만든 `UserDomainService`, `AuthenticationDomainService`, `RouteDomainService`는 `_set…DomainServiceOutput` |
 | 도메인 서비스 메서드가 결과 객체를 바로 돌려줌 | BM DomainService 41~76 | 부분 적용: DB를 조회하면 `Mono<…DomainServiceOutput>`을 돌려줌 (`RouteDomainService.load`) |
-| Reader와 Store는 도메인 서비스가 부르고 application service는 부르지 않음 | common, BM, RM, `portfolio`, `bond_order`의 application service 35개 중 34개 (12/25 집계) | 적용 [A] |
+| Reader와 Store는 도메인 서비스가 부르고 application service는 부르지 않음 | common, BM, RM, `portfolio`, `bond_order`의 application service 35개 중 34개 (12/25 집계). 들어오는 어댑터가 쓰는 곳 하나은행 3/101 | 적용 [A]. 어댑터와 설정 클래스도 쓰지 않음 [A]. 예외 = 구현 클래스가 자기 포트를 쓰는 것, `RouteConfig`, `RouteLoadHealthIndicator` |
+| DB 표 잠금 | 하나은행, 산업은행 0개 | 기존과 다름 (승인된 예외): 등록, 수정, 취소가 `ApiStore.lock()`으로 `tagw.apis`를 잠그고 차례로 저장함. 어긋난 행 하나가 라우트 목록 전체의 적재를 막기 때문 |
 | 동기 `throw` | 위와 같음 | 부분 적용: reactive 연산자(`Mono.defer` 등) 안에서 불러 오류 신호가 되게 함 [제안]. 조립 시점에 던지면 오류 신호가 아님 |
 | 설정 값 = `@Value` 필드 (`private`, final 아님) | BM Service 41~42. 필드로 받는 파일 하나은행 12, 산업은행 7. 생성자나 인자로 받는 파일 0, 2 | 적용 [A] |
 
@@ -174,5 +181,6 @@
 
 - 규칙 목록과 소스 검사 8가지 = ADR-018 4-5절
 - 표의 [A] = ArchUnit(`ArchitectureRules`), [소스 검사] = 컴파일하면 남지 않아 소스를 읽어 확인(`SourceRules`)
-- 다음 후보: DTO 정적 메서드 금지, 트랜잭션 위치 (P4-2에서 처음 생김)
+- 트랜잭션 위치: `@Transactional`은 application service에만 둠 [A] (도메인 서비스에 쓰는 곳 하나은행 1/81, 산업은행 2/141)
+- 다음 후보: DTO 정적 메서드 금지
 - 테스트로 못 보는 것 → reviewer: lombok 사용(`@Data`·`@Getter`·`@Slf4j`), 직접 getter, import 묶음 순서, 주석 내용

@@ -1,13 +1,16 @@
 package com.tradegene.api_gateway.exception;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.web.ApiResponse;
 import com.tradegene.api_gateway.web.RequestAttributes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
+import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
@@ -17,13 +20,16 @@ import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.MissingRequestValueException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.server.ServerWebInputException;
 import reactor.core.publisher.Mono;
 
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.UnknownHostException;
+import java.util.List;
 
 /**
  * 게이트웨이 전역 예외 처리: 게이트웨이가 직접 만드는 오류를 기존 MSA 공통 응답 형식(ApiResponse)의 오류 응답으로 바꿈
@@ -32,8 +38,10 @@ import java.net.UnknownHostException;
  * (ErrorWebFluxAutoConfiguration의 @ConditionalOnMissingBean) 이 클래스가 그 처리기를 대신함.
  * - DomainException → errorInfo의 코드·문구·상태, extraMessage = 예외 문구("문구" 또는 "문구 - 추가 문구").
  *   로그: 4xx(업무 거절) = WARN 1줄 (스택 없음), 5xx = ERROR + 스택. 서버(LOG_LEVEL=ERROR)에서 4xx 거절은 접근 로그로 봄 (ADR-022)
+ * - 입력 오류 ServerWebInputException(본문을 읽지 못함, 칸의 형이 다름, 필수 질의 파라미터 없음) → DomainException(0003, 파라미터가 없으면 0001)과 같음.
+ *   문구는 starter RestErrorHandler와 같고, 입력한 값은 넣지 않음
  * - 404 ResponseStatusException(매칭되는 경로 없음) → DomainException(1003)과 같음
- * - 그 밖 4xx ResponseStatusException(405·406·415·400 등) → DomainException(1009)과 같고 상태는 원래 4xx, WARN 1줄 (스택 없음).
+ * - 그 밖 4xx ResponseStatusException(405·406·415 등) → DomainException(1009)과 같고 상태는 원래 4xx, WARN 1줄 (스택 없음).
  *   프레임워크 사유 문구는 응답에 넣지 않음
  * - 하위 서비스 연결 실패(ConnectException, 연결 시간 초과 포함. NoRouteToHostException)·이름 풀이 실패(UnknownHostException) → 1005, 504 ResponseStatusException → 1006.
  *   extraMessage는 고정 문구만 (예외 문구에 내부 주소가 있음). 예외 자체의 종류만 보고 원인 사슬은 뒤지지 않음
@@ -84,6 +92,10 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
             return _domainException(exchange, domainException, errorInfo.getHttpStatus().value());
         }
 
+        if (ex instanceof ServerWebInputException) {
+            return _handleError(exchange, _inputError((ServerWebInputException) ex));
+        }
+
         if (ex instanceof ResponseStatusException && ((ResponseStatusException) ex).getStatusCode().is4xxClientError()) {
             int originalStatus = ((ResponseStatusException) ex).getStatusCode().value();
             if (originalStatus == HttpStatus.NOT_FOUND.value()) {
@@ -111,6 +123,29 @@ public class GatewayErrorWebExceptionHandler implements ErrorWebExceptionHandler
         // 요청 본문·헤더 값(토큰 포함)은 기록하지 않고 메서드·경로만 남김
         log.error("게이트웨이 내부 오류 method={} path={}", request.getMethod(), request.getPath().value(), ex);
         return _exception(exchange, ex);
+    }
+
+    /** 입력 오류의 코드와 문구 (starter RestErrorHandler의 같은 경우와 같음). 예외 문구에는 입력한 값이 있을 수 있어 칸 이름만 씀 */
+    private DomainException _inputError(ServerWebInputException ex) {
+        if (ex instanceof MissingRequestValueException) {
+            return new DomainException(ErrorInfo.ERROR_0001, ((MissingRequestValueException) ex).getName());
+        }
+        if (ex.getCause() instanceof TypeMismatchException) {
+            MethodParameter parameter = ex.getMethodParameter();
+            String name = parameter == null ? null : parameter.getParameterName();
+            return new DomainException(ErrorInfo.ERROR_0003, name == null ? "칸 형식 오류" : "칸 형식 오류 - " + name);
+        }
+        String field = _unreadableField(ex.getCause());
+        return new DomainException(ErrorInfo.ERROR_0003, field == null ? "본문 형식 오류" : "본문 형식 오류 - " + field);
+    }
+
+    /** 읽지 못한 본문의 칸 이름. 알 수 없으면(JSON이 깨졌거나 본문이 없음) null */
+    private String _unreadableField(Throwable cause) {
+        if (cause == null || !(cause.getCause() instanceof JsonMappingException)) {
+            return null;
+        }
+        List<JsonMappingException.Reference> path = ((JsonMappingException) cause.getCause()).getPath();
+        return path.isEmpty() ? null : path.get(path.size() - 1).getFieldName();
     }
 
     /** 하위 서비스에 연결하지 못했거나 응답 시간이 지난 예외의 오류 코드. 아니면 null. */

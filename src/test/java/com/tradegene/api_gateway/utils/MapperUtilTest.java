@@ -81,4 +81,29 @@ class MapperUtilTest {
         assertThat(MapperUtil.copyProperties(new Source(), FailingTarget.class)).isNotNull();
         assertThat(MapperUtil.copyProperties(new Source(), NoDefaultConstructor.class)).isNull();
     }
+
+    @Test
+    @DisplayName("있는 객체에 복사: 같은 칸만 덮어쓰고 나머지 칸은 그대로 둠. 넘긴 객체를 그대로 돌려줌")
+    void 있는_객체에_복사() {
+        Target target = new Target();
+        target.setName("전");
+        target.setAdded("그대로");
+
+        assertThat(MapperUtil.copyProperties(new Source(), target)).isSameAs(target);
+
+        assertThat(target.name).isEqualTo("a");
+        assertThat(target.added).isEqualTo("그대로");
+    }
+
+    @Test
+    @DisplayName("있는 객체에 복사: 원본이 null이거나 복사하다 오류가 나도 넘긴 객체를 그대로 돌려줌")
+    void 있는_객체에_복사하다_오류() {
+        Target target = new Target();
+        target.setName("전");
+        FailingTarget failing = new FailingTarget();
+
+        assertThat(MapperUtil.copyProperties(null, target)).isSameAs(target);
+        assertThat(target.name).isEqualTo("전");
+        assertThat(MapperUtil.copyProperties(new Source(), failing)).isSameAs(failing);
+    }
 }

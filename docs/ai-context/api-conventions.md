@@ -48,8 +48,8 @@
 
 | 항목 | 판정 | 이유 |
 |---|---|---|
-| `register/modify/cancel/scroll` 경로·`cancel_yn` | REUSE | 관리 API, 이후 화면 편입 비용 최소 |
+| `register/modify/cancel/scroll` 경로·`cancel_yn` | REUSE | 관리 API, 이후 화면 편입 비용 최소. 앞의 셋은 `ApiController`에 구현됨 (규격 = `guide/api.md` "관리 API"), `scroll`은 P4-3 |
 | snake_case 성공 DTO | REUSE | 화면 기대 형식 |
 | 계층·이름 규칙 | ADAPT | reactive 반환형 (`Mono`/`Flux`) |
-| DomainService 수동 검증 | REUSE 또는 ADAPT | 저장소 관례와 맞춤. Bean Validation 도입은 표준과 다른 점으로 보고 필요 |
-| `@Transactional` 위치와 방식 | REUSE | application service 메서드에 붙임. `Mono`를 돌려주는 메서드에서 되는지 P4-2에서 확인 (PAT-014) |
+| DomainService 수동 검증 | REUSE | `ApiDomainService`의 `_check…Input`. Bean Validation은 쓰지 않음 |
+| `@Transactional` 위치와 방식 | REUSE | application service 메서드에 붙임. `Mono`를 돌려주는 메서드에서도 됨 (VERIFIED-RUN, `ApiTransactionTest`, PAT-014) |

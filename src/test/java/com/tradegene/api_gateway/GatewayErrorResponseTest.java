@@ -8,15 +8,19 @@ import java.net.NoRouteToHostException;
 import java.net.SocketException;
 import java.net.UnknownHostException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
@@ -26,12 +30,18 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.reactive.function.server.RequestPredicates;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.exception.DomainException;
@@ -95,6 +105,34 @@ class GatewayErrorResponseTest {
                     .andRoute(RequestPredicates.GET("/test-error/wrapped-connect"),
                             request -> Mono.error(new IllegalStateException(EXCEPTION_TEXT, new ConnectException(INTERNAL_ADDRESS))));
         }
+
+        @Bean
+        InputController inputController() {
+            return new InputController();
+        }
+    }
+
+    /** 요청 본문과 질의 파라미터를 받는 테스트용 컨트롤러 */
+    @RestController
+    static class InputController {
+
+        @PostMapping("/test-error/body")
+        Mono<String> body(@RequestBody Body body) {
+            return Mono.just("ok");
+        }
+
+        @GetMapping("/test-error/query")
+        Mono<String> query(@RequestParam("count") Long count) {
+            return Mono.just("ok");
+        }
+    }
+
+    static class Body {
+
+        @JsonProperty("api_id")
+        public Long apiId;
+
+        public List<Body> grid;
     }
 
     private JsonNode exchangeJson(String path, int expectedStatus) throws Exception {
@@ -205,9 +243,53 @@ class GatewayErrorResponseTest {
     }
 
     @Test
-    @DisplayName("입력 오류(ServerWebInputException)는 원래 상태 400과 오류 코드 1009, extraMessage는 1009 문구이고 사유 문구 없음")
-    void 입력_오류_1009() throws Exception {
-        assertRequestError(errorJson(webTestClient.get().uri("/test-error/bad-input").exchange(), 400));
+    @DisplayName("입력 오류(ServerWebInputException)는 400과 오류 코드 0003이고 프레임워크 사유 문구 없음")
+    void 입력_오류_0003() throws Exception {
+        assertInputError(errorJson(webTestClient.get().uri("/test-error/bad-input").exchange(), 400), "0003", "본문 형식 오류");
+    }
+
+    private static void assertInputError(JsonNode root, String errorCode, String detail) {
+        assertThat(root.path("status").asText()).isEqualTo("error");
+        JsonNode content = root.path("content");
+        assertThat(content.path("errorCode").asText()).isEqualTo(errorCode);
+        String errorMessage = ErrorInfo.valueOfCode(errorCode).getMessage();
+        assertThat(content.path("errorMessage").asText()).isEqualTo(errorMessage);
+        assertThat(content.path("extraMessage").asText()).isEqualTo(errorMessage + " - " + detail);
+    }
+
+    static Stream<Arguments> unreadableBodies() {
+        return Stream.of(
+                Arguments.of("깨진 JSON", "{\"api_id\":", "본문 형식 오류"),
+                Arguments.of("JSON이 아님", "secret-text", "본문 형식 오류"),
+                Arguments.of("숫자 칸의 글자", "{\"api_id\":\"secret-text\"}", "본문 형식 오류 - api_id"),
+                Arguments.of("목록 안의 숫자 칸의 글자", "{\"grid\":[{\"api_id\":\"secret-text\"}]}", "본문 형식 오류 - api_id"),
+                Arguments.of("목록 대신 글자", "{\"grid\":\"secret-text\"}", "본문 형식 오류 - grid"),
+                Arguments.of("본문 없음", "", "본문 형식 오류"));
+    }
+
+    @ParameterizedTest(name = "{0} → {2}")
+    @DisplayName("요청 본문을 읽지 못하면 400·0003이고 알 수 있으면 칸 이름을 붙임 (starter RestErrorHandler와 같은 문구). 입력한 값은 나오지 않음")
+    @MethodSource("unreadableBodies")
+    void 본문을_읽지_못함_0003(String name, String body, String detail) throws Exception {
+        JsonNode root = errorJson(webTestClient.post().uri("/test-error/body").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body).exchange(), 400);
+
+        assertInputError(root, "0003", detail);
+        assertThat(root.toString()).doesNotContain("secret-text");
+    }
+
+    @Test
+    @DisplayName("본문도 Content-Type도 없으면 400·0003")
+    void 본문과_형식_헤더_없음_0003() throws Exception {
+        assertInputError(errorJson(webTestClient.post().uri("/test-error/body").exchange(), 400), "0003", "본문 형식 오류");
+    }
+
+    @Test
+    @DisplayName("필수 질의 파라미터가 없으면 400·0001과 파라미터 이름, 형이 다르면 400·0003")
+    void 질의_파라미터_오류() throws Exception {
+        assertInputError(errorJson(webTestClient.get().uri("/test-error/query").exchange(), 400), "0001", "count");
+        assertInputError(errorJson(webTestClient.get().uri("/test-error/query?count=abc").exchange(), 400),
+                "0003", "칸 형식 오류 - count");
     }
 
     @Test

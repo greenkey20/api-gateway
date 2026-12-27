@@ -118,28 +118,15 @@ public class RouteDomainService {
         }
 
         List<String> violations = new ArrayList<>();
-        Map<String, Long> identifications = new HashMap<>();
-        Map<String, Long> paths = new HashMap<>();
-        Map<String, Api> services = new HashMap<>();
+        Map<String, Api> seen = new HashMap<>();
         for (Api api : apis) {
-            String violation = _rowViolation(api);
+            String violation = findFormatViolation(api);
             if (violation != null) {
                 violations.add("id=" + api.getApiId() + " " + violation);
                 continue;
             }
-            Long sameIdentification = identifications.putIfAbsent(api.getApiIdentification(), api.getApiId());
-            if (sameIdentification != null) {
-                violations.add("id=" + api.getApiId() + " api_identification이 id=" + sameIdentification + "과 겹침");
-            }
-            // 변수 이름만 다른 경로는 같은 요청에 맞으므로 같은 경로로 봄
-            String path = api.getHttpMethod() + " " + PATH_VARIABLE.matcher(api.getRequestPath()).replaceAll("{}");
-            Long samePath = paths.putIfAbsent(path, api.getApiId());
-            if (samePath != null) {
-                violations.add("id=" + api.getApiId() + " 메서드와 경로가 id=" + samePath + "과 겹침");
-            }
-            Api sameService = services.putIfAbsent(api.getServiceName(), api);
-            if (sameService != null && _isServiceUnit(sameService) != _isServiceUnit(api)) {
-                violations.add("id=" + api.getApiId() + " 서비스 단위와 API 단위가 섞임 (id=" + sameService.getApiId() + ")");
+            for (String conflict : _conflicts(api, seen)) {
+                violations.add("id=" + api.getApiId() + " " + conflict);
             }
         }
 
@@ -149,8 +136,43 @@ public class RouteDomainService {
         }
     }
 
-    /** 한 행만 보고 알 수 있는 잘못. 없으면 null */
-    private String _rowViolation(Api api) {
+    /** 앞에서 본 행(seen)과 함께 둘 수 없는 이유를 모두 찾고, 이 행도 본 행에 더함 */
+    private List<String> _conflicts(Api api, Map<String, Api> seen) {
+        List<String> conflicts = new ArrayList<>();
+        Api sameIdentification = _findSameIdentification(api, seen);
+        if (sameIdentification != null) {
+            conflicts.add("api_identification이 id=" + sameIdentification.getApiId() + "과 겹침");
+        }
+        Api samePath = _findSamePath(api, seen);
+        if (samePath != null) {
+            conflicts.add("메서드와 경로가 id=" + samePath.getApiId() + "과 겹침");
+        }
+        Api mixedUnit = _findMixedUnit(api, seen);
+        if (mixedUnit != null) {
+            conflicts.add("서비스 단위와 API 단위가 섞임 (id=" + mixedUnit.getApiId() + ")");
+        }
+        return conflicts;
+    }
+
+    /** 앞에서 본 행 가운데 식별자가 같은 행. 없으면 null이고 이 행을 본 행에 더함 (아래 두 메서드도 같음) */
+    private Api _findSameIdentification(Api api, Map<String, Api> seen) {
+        return seen.putIfAbsent("api_identification " + api.getApiIdentification(), api);
+    }
+
+    /** 메서드와 경로가 같은 행. 변수 이름만 다른 경로는 같은 요청에 맞으므로 같은 경로로 봄 */
+    private Api _findSamePath(Api api, Map<String, Api> seen) {
+        String path = PATH_VARIABLE.matcher(api.getRequestPath()).replaceAll("{}");
+        return seen.putIfAbsent("request_path " + api.getHttpMethod() + " " + path, api);
+    }
+
+    /** 같은 서비스인데 등록 방식(서비스 단위, API 단위)이 다른 행 */
+    private Api _findMixedUnit(Api api, Map<String, Api> seen) {
+        Api sameService = seen.putIfAbsent("service_name " + api.getServiceName(), api);
+        return sameService != null && _isServiceUnit(sameService) != _isServiceUnit(api) ? sameService : null;
+    }
+
+    /** 한 행만 보고 알 수 있는 잘못. 없으면 null. 저장할 때(ApiDomainService)도 같은 규칙을 씀 */
+    public String findFormatViolation(Api api) {
         if (!_matches(API_IDENTIFICATION, api.getApiIdentification())) {
             return "api_identification이 API와 숫자 7자리가 아님";
         }
@@ -177,6 +199,32 @@ public class RouteDomainService {
         } catch (PatternParseException e) {
             return "request_path가 경로 문법에 맞지 않음 (같은 변수 이름을 두 번 쓴 경우 등)";
         }
+    }
+
+    /**
+     * 저장할 행이 이미 있는 활성 행(others, 자신은 뺌)과 함께 둘 수 없는 이유 하나와 입력값. 없으면 null.
+     * 형식이 틀린 행(SQL로 직접 넣은 경우)은 메서드와 경로가 글자까지 같은지만 봄: 그대로 저장하면 유니크 인덱스(apis_ux01)가 거절함
+     */
+    public String findConflictViolation(Api api, List<Api> others) {
+        Map<String, Api> seen = new HashMap<>();
+        boolean sameAsBroken = false;
+        for (Api other : others) {
+            if (findFormatViolation(other) == null) {
+                _conflicts(other, seen);
+            } else if (api.getHttpMethod().equals(other.getHttpMethod()) && api.getRequestPath().equals(other.getRequestPath())) {
+                sameAsBroken = true;
+            }
+        }
+        if (_findSameIdentification(api, seen) != null) {
+            return "이미 등록된 API - " + api.getApiIdentification();
+        }
+        if (_findSamePath(api, seen) != null || sameAsBroken) {
+            return "이미 등록된 API - " + api.getHttpMethod() + " " + api.getRequestPath();
+        }
+        if (_findMixedUnit(api, seen) != null) {
+            return "서비스 단위와 API 단위가 섞임 - " + api.getServiceName();
+        }
+        return null;
     }
 
     private boolean _matches(Pattern pattern, String value) {

@@ -326,14 +326,17 @@ public class AuthenticationDomainService {
 
     /** 정하지 않은 발급처는 _verifyClaims가 이미 거절함 */
     private AuthenticationVerifyDomainServiceOutput _setVerifyDomainServiceOutput(String issuer, Map<String, Object> claims) {
+        AuthenticationVerifyDomainServiceOutput output;
         if (Code.TOKEN_SOURCE_AUTH.equals(issuer)) {
-            return _setAuthVerifyDomainServiceOutput(claims);
+            output = _setAuthVerifyDomainServiceOutput(claims);
+        } else if (Code.TOKEN_SOURCE_SESSION.equals(issuer)) {
+            output = _setSessionVerifyDomainServiceOutput(claims);
+        } else {
+            // 게이트웨이 토큰은 클레임 모양이 common과 같음 (sub = 로그인 아이디, userId)
+            output = _setCommonVerifyDomainServiceOutput(claims);
         }
-        if (Code.TOKEN_SOURCE_SESSION.equals(issuer)) {
-            return _setSessionVerifyDomainServiceOutput(claims);
-        }
-        // 게이트웨이 토큰은 클레임 모양이 common과 같음 (sub = 로그인 아이디, userId)
-        return _setCommonVerifyDomainServiceOutput(claims);
+        output.setIssuer(issuer);
+        return output;
     }
 
     private AuthenticationVerifyDomainServiceOutput _setCommonVerifyDomainServiceOutput(Map<String, Object> claims) {
