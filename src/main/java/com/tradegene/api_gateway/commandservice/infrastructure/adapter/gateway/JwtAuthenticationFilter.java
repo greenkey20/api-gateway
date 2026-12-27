@@ -57,7 +57,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     // auth 발급 토큰 쿠키
     private static final String AUTH_TOKEN_COOKIE = "jwt_token";
 
-    private static final Set<String> CREDENTIAL_COOKIES = Set.of(COMMON_TOKEN_COOKIE, AUTH_TOKEN_COOKIE);
+    static final Set<String> CREDENTIAL_COOKIES = Set.of(COMMON_TOKEN_COOKIE, AUTH_TOKEN_COOKIE);
 
     // 신원 헤더 (기존 MSA와의 약속, CLAUDE.md 4절)
     private static final String USER_ID_HEADER = "user_id";

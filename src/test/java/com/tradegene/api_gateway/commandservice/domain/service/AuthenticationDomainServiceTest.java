@@ -102,6 +102,23 @@ class AuthenticationDomainServiceTest {
         assertThat(domainService.verify(input(token)).getUserId()).isEqualTo(Long.MAX_VALUE);
     }
 
+    static Stream<Arguments> issuers() {
+        return Stream.of(
+                Arguments.of(TOKEN_SOURCE_BEARER, TestJwtTokens.validToken(), TOKEN_SOURCE_COMMON),
+                Arguments.of(TOKEN_SOURCE_BEARER, TestJwtTokens.validAuthToken(), TOKEN_SOURCE_AUTH),
+                Arguments.of(TOKEN_SOURCE_BEARER, TestJwtTokens.validGatewayToken(), TOKEN_SOURCE_GATEWAY),
+                Arguments.of(TOKEN_SOURCE_COMMON, TestJwtTokens.validToken(), TOKEN_SOURCE_COMMON),
+                Arguments.of(TOKEN_SOURCE_AUTH, TestJwtTokens.validAuthToken(), TOKEN_SOURCE_AUTH),
+                Arguments.of(TOKEN_SOURCE_SESSION, TestSessionCookies.validToken(), TOKEN_SOURCE_SESSION));
+    }
+
+    @ParameterizedTest(name = "출처 {0} → {2}")
+    @DisplayName("검증 결과에 어느 발급처의 규칙으로 통과했는지가 들어 있음")
+    @MethodSource("issuers")
+    void 발급처(String source, String token, String issuer) {
+        assertThat(domainService.verify(input(token, source)).getIssuer()).isEqualTo(issuer);
+    }
+
     @Test
     @DisplayName("입력 DTO의 toString에 토큰이 나오지 않음")
     void 입력_toString에_토큰_없음() {

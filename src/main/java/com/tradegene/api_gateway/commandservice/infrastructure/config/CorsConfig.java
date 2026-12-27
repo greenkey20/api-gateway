@@ -3,6 +3,8 @@ package com.tradegene.api_gateway.commandservice.infrastructure.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsWebFilter;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
@@ -28,7 +30,9 @@ public class CorsConfig {
     @Value("${gateway.cors.allowed-origins}")
     private String allowedOrigins;
 
+    /** 순서를 적지 않으면 맨 뒤와 같음 → 관리 API 인증(AdminAuthenticationFilter, 맨 뒤)보다 먼저 봐야 토큰 없는 사전 요청이 401이 되지 않음 */
     @Bean
+    @Order(Ordered.LOWEST_PRECEDENCE - 1)
     public CorsWebFilter corsWebFilter() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(_allowedOrigins());

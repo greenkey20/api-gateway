@@ -27,7 +27,7 @@ import com.tradegene.api_gateway.support.FakeRouteCacheStore;
 
 /**
  * application-dev.properties의 라우트 설정 확인: 서비스 30개가 빠짐·중복 없이 /app/<서비스>/** → http://<서비스>:8000 (앞 두 칸 제거).
- * 이 파일에는 서명 키가 있음 → 라우트 키가 아닌 설정은 읽는 순간 버려 변수·실패 문구에 남지 않게 함.
+ * 이 파일에는 서명 키가 있음 → 확인할 키가 아닌 설정은 읽는 순간 버려 변수·실패 문구에 남지 않게 함.
  * Git 사본에는 파일이 없으므로 그때는 건너뜀.
  */
 class DevRouteConfigTest {
@@ -43,25 +43,41 @@ class DevRouteConfigTest {
             "legacy-interface", "derivative-order", "derivative-execution-result-query",
             "websocket", "krx-bond-market-data-socket");
 
-    /** 라우트 키만 담는 Properties. */
-    private static final class RouteOnlyProperties extends Properties {
+    /** prefix로 시작하는 키만 담는 Properties. */
+    private static final class FilteredProperties extends Properties {
 
         private static final long serialVersionUID = 1L;
 
+        private final String prefix;
+
+        private FilteredProperties(String prefix) {
+            this.prefix = prefix;
+        }
+
         @Override
         public synchronized Object put(Object key, Object value) {
-            return String.valueOf(key).startsWith(ROUTE_PREFIX) ? super.put(key, value) : null;
+            return String.valueOf(key).startsWith(prefix) ? super.put(key, value) : null;
         }
     }
 
     private Properties devRoutes() throws IOException {
+        return devProperties(ROUTE_PREFIX);
+    }
+
+    private Properties devProperties(String prefix) throws IOException {
         InputStream in = getClass().getResourceAsStream("/application-dev.properties");
         assumeTrue(in != null, "application-dev.properties 없음 (Git 사본)");
-        Properties routes = new RouteOnlyProperties();
+        Properties properties = new FilteredProperties(prefix);
         try (in) {
-            routes.load(in);
+            properties.load(in);
         }
-        return routes;
+        return properties;
+    }
+
+    @Test
+    @DisplayName("dev에서는 관리 API를 켜지 않음")
+    void 관리_API는_꺼_둠() throws IOException {
+        assertThat(devProperties("gateway.admin.").getProperty("gateway.admin.enabled", "false")).isEqualTo("false");
     }
 
     @Test
