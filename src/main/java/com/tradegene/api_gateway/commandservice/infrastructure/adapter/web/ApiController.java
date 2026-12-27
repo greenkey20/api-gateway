@@ -1,0 +1,111 @@
+package com.tradegene.api_gateway.commandservice.infrastructure.adapter.web;
+
+import com.tradegene.api_gateway.commandservice.application.dto.*;
+import com.tradegene.api_gateway.commandservice.application.ports.in.ApiUseCase;
+import com.tradegene.api_gateway.commandservice.application.ports.in.RouteUseCase;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.*;
+import com.tradegene.api_gateway.exception.DomainException;
+import com.tradegene.api_gateway.exception.ErrorInfo;
+import com.tradegene.api_gateway.utils.MapperUtil;
+import com.tradegene.api_gateway.web.ApiResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+
+/**
+ * API 목록(라우트) 관리 API. 저장이 끝나면 이 인스턴스의 라우트에 바로 반영함 (ADR-036, ADR-039).
+ * gateway.admin.enabled=true일 때만 만들어짐 (꺼져 있으면 404). 인증은 AdminAuthenticationFilter가 먼저 함.
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/api")
+@ConditionalOnProperty(name = "gateway.admin.enabled", havingValue = "true")
+public class ApiController {
+
+    private final ApiUseCase apiUseCase;
+    private final RouteUseCase routeUseCase;
+
+    @Value("${gateway.admin.timeout}")
+    private Duration timeout;
+
+    @PostMapping("/register")
+    public Mono<ResponseEntity<ApiResponse<ApiRegisterResponse>>> register(@RequestBody ApiRegisterRequest request) {
+        /* =================================================================
+         * UseCase 호출
+         * ================================================================= */
+        return _saveAndReload(apiUseCase.register(_setRegisterUseCaseInput(request)))
+                /* =================================================================
+                 * 출력값 조립
+                 * ================================================================= */
+                .map(output -> ResponseEntity.ok(ApiResponse.success(_setRegisterResponse(output))));
+    }
+
+    @PostMapping("/modify")
+    public Mono<ResponseEntity<ApiResponse<ApiModifyResponse>>> modify(@RequestBody ApiModifyRequest request) {
+        /* =================================================================
+         * UseCase 호출
+         * ================================================================= */
+        return _saveAndReload(apiUseCase.modify(_setModifyUseCaseInput(request)))
+                /* =================================================================
+                 * 출력값 조립
+                 * ================================================================= */
+                .map(output -> ResponseEntity.ok(ApiResponse.success(_setModifyResponse(output))));
+    }
+
+    @PostMapping("/cancel")
+    public Mono<ResponseEntity<ApiResponse<ApiCancelResponse>>> cancel(@RequestBody ApiCancelRequest request) {
+        /* =================================================================
+         * UseCase 호출
+         * ================================================================= */
+        return _saveAndReload(apiUseCase.cancel(_setCancelUseCaseInput(request)))
+                /* =================================================================
+                 * 출력값 조립
+                 * ================================================================= */
+                .map(output -> ResponseEntity.ok(ApiResponse.success(_setCancelResponse(output))));
+    }
+
+    /**
+     * 저장이 커밋된 뒤에 라우트를 다시 적재함.
+     * - 제한 시간은 트랜잭션 바깥인 여기서 저장에만 걺: SQL을 보낸 뒤 DB가 멎으면 SQL 제한 시간(DB가 재는 값)으로는 끊기지 않음.
+     *   시간을 넘기면 저장됐는지 알 수 없음 (9999)
+     * - 적재에 실패해도 저장한 것은 되돌리지 않음 (1008). 원인은 RouteUseCase가 로그로 남김
+     */
+    private <T> Mono<T> _saveAndReload(Mono<T> save) {
+        return save.timeout(timeout)
+                .flatMap(output -> routeUseCase.reload()
+                        .onErrorMap(ex -> new DomainException(ErrorInfo.ERROR_1008, "저장했으나 라우트에 반영하지 못함"))
+                        .thenReturn(output));
+    }
+
+    private ApiRegisterUseCaseInput _setRegisterUseCaseInput(ApiRegisterRequest request) {
+        return MapperUtil.copyProperties(request, ApiRegisterUseCaseInput.class);
+    }
+
+    private ApiRegisterResponse _setRegisterResponse(ApiRegisterUseCaseOutput output) {
+        return MapperUtil.copyProperties(output, ApiRegisterResponse.class);
+    }
+
+    private ApiModifyUseCaseInput _setModifyUseCaseInput(ApiModifyRequest request) {
+        return MapperUtil.copyProperties(request, ApiModifyUseCaseInput.class);
+    }
+
+    private ApiModifyResponse _setModifyResponse(ApiModifyUseCaseOutput output) {
+        return MapperUtil.copyProperties(output, ApiModifyResponse.class);
+    }
+
+    private ApiCancelUseCaseInput _setCancelUseCaseInput(ApiCancelRequest request) {
+        return MapperUtil.copyProperties(request, ApiCancelUseCaseInput.class);
+    }
+
+    private ApiCancelResponse _setCancelResponse(ApiCancelUseCaseOutput output) {
+        return MapperUtil.copyProperties(output, ApiCancelResponse.class);
+    }
+}

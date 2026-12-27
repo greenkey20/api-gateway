@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -15,15 +16,33 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.tradegene.api_gateway.commandservice.application.dto.ApiCancelUseCaseInput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiCancelUseCaseOutput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiModifyUseCaseInput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiModifyUseCaseOutput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiRegisterUseCaseInput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiRegisterUseCaseOutput;
 import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCaseOutput;
+import com.tradegene.api_gateway.commandservice.application.service.ApiService;
 import com.tradegene.api_gateway.commandservice.application.service.AuthenticationService;
 import com.tradegene.api_gateway.commandservice.application.service.UserService;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiCancelDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiModifyDomainServiceInput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiModifyDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiRegisterDomainServiceInput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiRegisterDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.dto.UserLoginDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.model.Api;
+import com.tradegene.api_gateway.commandservice.domain.service.ApiDomainService;
 import com.tradegene.api_gateway.commandservice.domain.service.UserDomainService;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.ApiCancelRequest;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.ApiModifyRequest;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.ApiRegisterRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginRequest;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.web.ApiController;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.web.UserController;
 
 /**
@@ -39,6 +58,9 @@ class DtoCopyTest {
         UserService userService = new UserService(null);
         AuthenticationService authenticationService = new AuthenticationService(null);
         UserDomainService userDomainService = new UserDomainService(null, null, null);
+        ApiController apiController = new ApiController(null, null);
+        ApiService apiService = new ApiService(null);
+        ApiDomainService apiDomainService = new ApiDomainService(null, null, null);
         return Stream.of(
                 // loginIpAddress는 접속 주소, tokenType은 정해 둔 값으로 따로 채움
                 Arguments.of(controller, "_setLoginUseCaseInput", new Object[]{filled(new UserLoginRequest()), HTTP_REQUEST}, "loginIpAddress"),
@@ -50,7 +72,26 @@ class DtoCopyTest {
                 Arguments.of(authenticationService, "_setVerifyUseCaseOutput",
                         new Object[]{filled(new AuthenticationVerifyDomainServiceOutput())}, ""),
                 Arguments.of(userDomainService, "_setIssueDomainServiceInput",
-                        new Object[]{filled(new AuthenticationVerifyDomainServiceOutput())}, ""));
+                        new Object[]{filled(new AuthenticationVerifyDomainServiceOutput())}, ""),
+                Arguments.of(apiController, "_setRegisterUseCaseInput", new Object[]{filled(new ApiRegisterRequest())}, ""),
+                Arguments.of(apiController, "_setRegisterResponse", new Object[]{filled(new ApiRegisterUseCaseOutput())}, ""),
+                Arguments.of(apiService, "_setRegisterDomainServiceInput", new Object[]{filled(new ApiRegisterUseCaseInput())}, ""),
+                Arguments.of(apiService, "_setRegisterUseCaseOutput", new Object[]{filled(new ApiRegisterDomainServiceOutput())}, ""),
+                Arguments.of(apiDomainService, "_setRegisterDomainServiceOutput", new Object[]{filled(new Api())}, ""),
+                Arguments.of(apiController, "_setModifyUseCaseInput", new Object[]{filled(new ApiModifyRequest())}, ""),
+                Arguments.of(apiController, "_setModifyResponse", new Object[]{filled(new ApiModifyUseCaseOutput())}, ""),
+                Arguments.of(apiService, "_setModifyDomainServiceInput", new Object[]{filled(new ApiModifyUseCaseInput())}, ""),
+                Arguments.of(apiService, "_setModifyUseCaseOutput", new Object[]{filled(new ApiModifyDomainServiceOutput())}, ""),
+                Arguments.of(apiDomainService, "_setModifyDomainServiceOutput", new Object[]{filled(new Api())}, ""),
+                Arguments.of(apiController, "_setCancelUseCaseInput", new Object[]{filled(new ApiCancelRequest())}, ""),
+                Arguments.of(apiController, "_setCancelResponse", new Object[]{filled(new ApiCancelUseCaseOutput())}, ""),
+                Arguments.of(apiService, "_setCancelDomainServiceInput", new Object[]{filled(new ApiCancelUseCaseInput())}, ""),
+                Arguments.of(apiService, "_setCancelUseCaseOutput", new Object[]{filled(new ApiCancelDomainServiceOutput())}, ""),
+                Arguments.of(apiDomainService, "_setCancelDomainServiceOutput", new Object[]{filled(new Api())}, ""),
+                // 등록할 때 번호는 DB가 매기고 cancelYn은 N으로 채움. 수정할 때 cancelYn은 조회한 값 그대로 둠
+                Arguments.of(apiDomainService, "_setRegisterApi", new Object[]{filled(new ApiRegisterDomainServiceInput())}, "apiId,cancelYn"),
+                Arguments.of(apiDomainService, "_setModifyApi",
+                        new Object[]{filled(new ApiModifyDomainServiceInput()), new Api()}, "cancelYn"));
     }
 
     @ParameterizedTest(name = "{1}")
@@ -60,7 +101,7 @@ class DtoCopyTest {
         Object target = ReflectionTestUtils.invokeMethod(owner, method, args);
 
         Map<String, Object> copied = values(target);
-        copied.remove(filledSeparately);
+        List.of(filledSeparately.split(",")).forEach(copied::remove);
         Map<String, Object> source = values(args[0]);
         assertThat(copied).isNotEmpty().doesNotContainValue(null)
                 .allSatisfy((name, value) -> assertThat(source).containsEntry(name, value));
