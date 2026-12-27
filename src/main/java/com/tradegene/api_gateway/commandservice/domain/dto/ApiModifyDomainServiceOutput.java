@@ -8,4 +8,8 @@ public class ApiModifyDomainServiceOutput {
     private Long apiId;                  // 라우트 번호
     private String apiIdentification;    // 라우트 식별자
     private String apiName;              // 라우트 이름
+    private String httpMethod;           // HTTP 메서드 (서비스 단위는 ALL)
+    private String requestPath;          // 게이트웨이가 받을 요청 경로
+    private String serviceName;          // 요청을 전달할 하위 서비스 이름
+    private String cancelYn;             // 취소 여부 Y/N
 }

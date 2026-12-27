@@ -11,6 +11,7 @@ import com.tradegene.api_gateway.web.ApiResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,7 +46,7 @@ public class ApiController {
                 /* =================================================================
                  * 출력값 조립
                  * ================================================================= */
-                .map(output -> ResponseEntity.ok(ApiResponse.success(_setRegisterResponse(output))));
+                .map(output -> new ResponseEntity<>(ApiResponse.success(_setRegisterResponse(output)), HttpStatus.OK));
     }
 
     @PostMapping("/modify")
@@ -57,7 +58,7 @@ public class ApiController {
                 /* =================================================================
                  * 출력값 조립
                  * ================================================================= */
-                .map(output -> ResponseEntity.ok(ApiResponse.success(_setModifyResponse(output))));
+                .map(output -> new ResponseEntity<>(ApiResponse.success(_setModifyResponse(output)), HttpStatus.OK));
     }
 
     @PostMapping("/cancel")
@@ -69,7 +70,7 @@ public class ApiController {
                 /* =================================================================
                  * 출력값 조립
                  * ================================================================= */
-                .map(output -> ResponseEntity.ok(ApiResponse.success(_setCancelResponse(output))));
+                .map(output -> new ResponseEntity<>(ApiResponse.success(_setCancelResponse(output)), HttpStatus.OK));
     }
 
     /**

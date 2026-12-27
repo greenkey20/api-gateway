@@ -57,6 +57,8 @@ class ArchitectureRuleSelfTest {
                         ArchitectureRules::infrastructureMustNotUseReaderOrStore),
                 violation("포트를 구현하지 않는 ReaderImpl → Reader", "implreader",
                         ArchitectureRules::infrastructureMustNotUseReaderOrStore),
+                violation("자기 포트가 아닌 Reader를 쓰는 StoreImpl", "otherport",
+                        ArchitectureRules::infrastructureMustNotUseReaderOrStore),
                 violation("domain.service의 @Transactional", "transactionaldomain",
                         ArchitectureRules::transactionsMustOnlyBeUsedInApplicationService),
                 violation("어댑터 클래스의 @Transactional", "transactionaladapter",

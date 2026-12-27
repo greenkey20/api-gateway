@@ -38,6 +38,7 @@ import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.AccessTarget;
+import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaConstructor;
@@ -123,23 +124,27 @@ public final class ArchitectureRules {
 
     /**
      * 어댑터와 설정 클래스 → ports.out의 Reader·Store 금지.
-     * 그 포트를 구현하는 클래스와, 메모리의 라우트 목록을 프레임워크에 이어 주는 RouteConfig·RouteLoadHealthIndicator만 허용함.
+     * 구현 클래스는 자기가 구현한 포트만 쓸 수 있고, 메모리의 라우트 목록을 프레임워크에 이어 주는 RouteConfig·RouteLoadHealthIndicator는 예외로 둠.
      */
     public static ArchRule infrastructureMustNotUseReaderOrStore(String base) {
         String infrastructure = cs(base) + ".infrastructure.";
         DescribedPredicate<JavaClass> readerOrStore = resideInAPackage(cs(base) + ".application.ports.out..")
                 .and(simpleNameEndingWith("Reader").or(simpleNameEndingWith("Store")));
-        DescribedPredicate<JavaClass> implementation = new DescribedPredicate<>("Reader나 Store를 구현하는 클래스") {
+        ArchCondition<JavaClass> condition = new ArchCondition<>("자기가 구현하지 않은 Reader나 Store를 쓰지 않음") {
             @Override
-            public boolean test(JavaClass javaClass) {
-                return javaClass.getAllRawInterfaces().stream().anyMatch(readerOrStore);
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                List<String> places = javaClass.getDirectDependenciesFromSelf().stream()
+                        .filter(dependency -> readerOrStore.test(dependency.getTargetClass()))
+                        .filter(dependency -> !javaClass.getAllRawInterfaces().contains(dependency.getTargetClass()))
+                        .map(Dependency::getDescription)
+                        .toList();
+                events.add(new SimpleConditionEvent(javaClass, places.isEmpty(), "구현하지 않은 포트를 씀: " + places));
             }
         };
-        return noClasses().that().resideInAPackage(infrastructure + ".")
+        return classes().that().resideInAPackage(infrastructure + ".")
                 .and().doNotHaveFullyQualifiedName(infrastructure + "config.RouteConfig")
                 .and().doNotHaveFullyQualifiedName(infrastructure + "adapter.gateway.RouteLoadHealthIndicator")
-                .and(not(implementation))
-                .should().dependOnClassesThat(readerOrStore)
+                .should(condition)
                 .because("조회와 저장은 UseCase와 도메인 서비스를 거침 → 검증과 트랜잭션을 건너뛰지 않게 함");
     }
 

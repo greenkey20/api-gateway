@@ -231,7 +231,7 @@ class ApiControllerTest {
                 Arguments.of("숫자 칸의 글자", "cancel", "{\"api_id\":\"abc\"}", ErrorInfo.ERROR_0003, "본문 형식 오류 - api_id"),
                 Arguments.of("본문 없음", "cancel", "", ErrorInfo.ERROR_0003, "본문 형식 오류"),
                 Arguments.of("이미 있는 경로", "register", body("API0000002", "ALL", "/app/bond-order/**", "bond-order"),
-                        ErrorInfo.ERROR_0002, "이미 등록된 API - 메서드와 경로가 id=<번호>과 겹침"),
+                        ErrorInfo.ERROR_0002, "이미 등록된 API - ALL /app/bond-order/**"),
                 Arguments.of("없는 번호", "cancel", Map.of("api_id", 999_999), ErrorInfo.ERROR_0002, "등록되지 않은 API"));
     }
 
@@ -250,7 +250,7 @@ class ApiControllerTest {
         EntityExchangeResult<String> result = post(action, body);
 
         assertThat(result.getStatus().value()).isEqualTo(400);
-        assertError(result, errorInfo, detail.replace("<번호>", String.valueOf(bondOrderId)));
+        assertError(result, errorInfo, detail);
         assertThat(wholeTable()).isEqualTo(before);
         assertThat(call("/app/bond-order/api/x")).isEqualTo(200);
     }

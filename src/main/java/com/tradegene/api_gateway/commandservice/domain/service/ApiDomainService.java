@@ -134,35 +134,47 @@ public class ApiDomainService {
     }
 
     private void _checkRegisterInput(ApiRegisterDomainServiceInput input) {
-        _checkRequired(input.getApiIdentification(), "라우트 식별자");
-        _checkRequired(input.getApiName(), "라우트 이름");
-        _checkRequired(input.getHttpMethod(), "HTTP 메서드");
-        _checkRequired(input.getRequestPath(), "요청 경로");
-        _checkRequired(input.getServiceName(), "서비스 이름");
-    }
-
-    private void _checkModifyInput(ApiModifyDomainServiceInput input) {
-        _checkApiId(input.getApiId());
-        _checkRequired(input.getApiIdentification(), "라우트 식별자");
-        _checkRequired(input.getApiName(), "라우트 이름");
-        _checkRequired(input.getHttpMethod(), "HTTP 메서드");
-        _checkRequired(input.getRequestPath(), "요청 경로");
-        _checkRequired(input.getServiceName(), "서비스 이름");
-    }
-
-    private void _checkCancelInput(ApiCancelDomainServiceInput input) {
-        _checkApiId(input.getApiId());
-    }
-
-    private void _checkApiId(Long apiId) {
-        if (CommonUtil.isNullOrZero(apiId)) {
-            throw new DomainException(ErrorInfo.ERROR_0001, "라우트 번호");
+        if (CommonUtil.isNullOrBlank(input.getApiIdentification())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "라우트 식별자");
+        }
+        if (CommonUtil.isNullOrBlank(input.getApiName())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "라우트 이름");
+        }
+        if (CommonUtil.isNullOrBlank(input.getHttpMethod())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "HTTP 메서드");
+        }
+        if (CommonUtil.isNullOrBlank(input.getRequestPath())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "요청 경로");
+        }
+        if (CommonUtil.isNullOrBlank(input.getServiceName())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "서비스 이름");
         }
     }
 
-    private void _checkRequired(String value, String name) {
-        if (CommonUtil.isNullOrBlank(value)) {
-            throw new DomainException(ErrorInfo.ERROR_0001, name);
+    private void _checkModifyInput(ApiModifyDomainServiceInput input) {
+        if (CommonUtil.isNullOrZero(input.getApiId())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "라우트 번호");
+        }
+        if (CommonUtil.isNullOrBlank(input.getApiIdentification())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "라우트 식별자");
+        }
+        if (CommonUtil.isNullOrBlank(input.getApiName())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "라우트 이름");
+        }
+        if (CommonUtil.isNullOrBlank(input.getHttpMethod())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "HTTP 메서드");
+        }
+        if (CommonUtil.isNullOrBlank(input.getRequestPath())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "요청 경로");
+        }
+        if (CommonUtil.isNullOrBlank(input.getServiceName())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "서비스 이름");
+        }
+    }
+
+    private void _checkCancelInput(ApiCancelDomainServiceInput input) {
+        if (CommonUtil.isNullOrZero(input.getApiId())) {
+            throw new DomainException(ErrorInfo.ERROR_0001, "라우트 번호");
         }
     }
 
@@ -181,21 +193,25 @@ public class ApiDomainService {
     }
 
     private void _validModify(Api api, Api changed, List<Api> activeApis) {
-        _validNotCancelled(api);
+        _validActive(api);
         _validConflict(changed, activeApis);
     }
 
     private void _validCancel(Api api, List<Api> activeApis) {
-        _validNotCancelled(api);
+        _validActive(api);
         // 활성 행이 없으면 적재가 거절되어, 취소한 라우트가 메모리의 목록에 남아 계속 열림
         if (activeApis.size() == 1) {
             throw new DomainException(ErrorInfo.ERROR_0002, "마지막 API는 취소할 수 없음");
         }
     }
 
-    private void _validNotCancelled(Api api) {
+    private void _validActive(Api api) {
         if (Code.YES.equals(api.getCancelYn())) {
             throw new DomainException(ErrorInfo.ERROR_0002, "이미 취소된 API");
+        }
+        // SQL로 직접 넣어 cancel_yn이 비었거나 다른 값인 행. 라우트로 적재되지 않음
+        if (!Code.NO.equals(api.getCancelYn())) {
+            throw new DomainException(ErrorInfo.ERROR_0002, "활성 상태가 아닌 API");
         }
     }
 
@@ -204,7 +220,7 @@ public class ApiDomainService {
         List<Api> others = activeApis.stream().filter(other -> !other.getApiId().equals(api.getApiId())).toList();
         String violation = routeDomainService.findConflictViolation(api, others);
         if (violation != null) {
-            throw new DomainException(ErrorInfo.ERROR_0002, "이미 등록된 API - " + violation);
+            throw new DomainException(ErrorInfo.ERROR_0002, violation);
         }
     }
 

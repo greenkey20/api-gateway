@@ -197,20 +197,24 @@ class ApiDomainServiceTest {
 
     static Stream<Arguments> conflicts() {
         return Stream.of(
-                Arguments.of("같은 식별자", row(9, "GET", "/app/rule/api/x", "rule"), "api_identification이 id=9과 겹침"),
-                Arguments.of("변수 이름만 다른 경로", row(3, "GET", "/app/rule-query/api/rule/{no}", "rule-query"), "메서드와 경로가 id=3과 겹침"),
-                Arguments.of("같은 서비스가 서비스 단위로 있음", serviceRow(3, "rule-query"), "서비스 단위와 API 단위가 섞임 (id=3)"));
+                Arguments.of("같은 식별자", row(9, "GET", "/app/rule/api/x", "rule"), "이미 등록된 API - API0000009"),
+                Arguments.of("변수 이름만 다른 경로", row(3, "GET", "/app/rule-query/api/rule/{no}", "rule-query"),
+                        "이미 등록된 API - GET /app/rule-query/api/rule/{id}"),
+                Arguments.of("같은 식별자와 같은 경로", row(9, "GET", "/app/rule-query/api/rule/{id}", "rule-query"), "이미 등록된 API - API0000009"),
+                Arguments.of("같은 서비스가 서비스 단위로 있음", serviceRow(3, "rule-query"), "서비스 단위와 API 단위가 섞임 - rule-query"),
+                Arguments.of("같은 식별자이고 서비스 단위", row(9, "ALL", "/app/rule-query/**", "rule-query"),
+                        "이미 등록된 API - API0000009"));
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("활성 행과 함께 둘 수 없으면 0002이고 저장하지 않음. 겹치는 행이 취소됐으면 저장함")
+    @DisplayName("활성 행과 함께 둘 수 없으면 0002이고 저장하지 않음. 문구에는 입력값을 적고, 여러 개가 걸리면 식별자, 메서드와 경로, 등록 방식 순으로 하나만 알림. 그 행이 취소됐으면 저장함")
     @MethodSource("conflicts")
     void 함께_둘_수_없음(String name, Api existing, String message) {
         table.rows.add(existing);
         table.rows.add(row(5, "GET", "/app/portfolio/api/x", "portfolio"));
 
-        assertRejected(apiDomainService.register(registerInput(i -> { })), ErrorInfo.ERROR_0002, "이미 등록된 API - " + message);
-        assertRejected(apiDomainService.modify(modifyInput(5L, i -> { })), ErrorInfo.ERROR_0002, "이미 등록된 API - " + message);
+        assertRejected(apiDomainService.register(registerInput(i -> { })), ErrorInfo.ERROR_0002, message);
+        assertRejected(apiDomainService.modify(modifyInput(5L, i -> { })), ErrorInfo.ERROR_0002, message);
         assertThat(table.calls).doesNotContain("저장");
         assertThat(table.rows.get(1).getServiceName()).isEqualTo("portfolio");
 
@@ -225,6 +229,22 @@ class ApiDomainServiceTest {
         broken.setHttpMethod(null);
         table.rows.add(broken);
 
+        assertThat(apiDomainService.register(registerInput(i -> { })).block().getApiId()).isEqualTo(100L);
+    }
+
+    @Test
+    @DisplayName("형식이 틀린 활성 행과는 메서드와 경로가 글자까지 같은지만 봄: 같으면 0002, 식별자나 등록 방식만 겹치면 저장함")
+    void 틀린_행과_겹침() {
+        Api broken = row(9, "GET", "/app/rule-query/api/rule/{id}", "RULE");
+        table.rows.add(broken);
+        table.rows.add(row(5, "GET", "/app/portfolio/api/x", "portfolio"));
+        String message = "이미 등록된 API - GET /app/rule-query/api/rule/{id}";
+
+        assertRejected(apiDomainService.register(registerInput(i -> { })), ErrorInfo.ERROR_0002, message);
+        assertRejected(apiDomainService.modify(modifyInput(5L, i -> { })), ErrorInfo.ERROR_0002, message);
+        assertThat(table.calls).doesNotContain("저장");
+
+        broken.setRequestPath("/app/rule-query/api/rule/{no}");
         assertThat(apiDomainService.register(registerInput(i -> { })).block().getApiId()).isEqualTo(100L);
     }
 
@@ -252,6 +272,21 @@ class ApiDomainServiceTest {
         assertRejected(apiDomainService.cancel(cancelInput(3L)), ErrorInfo.ERROR_0002, "등록되지 않은 API");
         assertRejected(apiDomainService.modify(modifyInput(2L, i -> { })), ErrorInfo.ERROR_0002, "이미 취소된 API");
         assertRejected(apiDomainService.cancel(cancelInput(2L)), ErrorInfo.ERROR_0002, "이미 취소된 API");
+        assertThat(table.calls).doesNotContain("저장");
+    }
+
+    @Test
+    @DisplayName("수정과 취소: cancel_yn이 비었거나 다른 값인 행(SQL로 직접 넣은 경우)은 0002이고 저장하지 않음")
+    void 활성이_아닌_행() {
+        table.rows.add(serviceRow(1, "bond-order"));
+        table.rows.add(serviceRow(2, "portfolio"));
+        table.rows.add(serviceRow(3, "rule"));
+
+        for (String cancelYn : new String[]{null, "", "n"}) {
+            table.rows.get(2).setCancelYn(cancelYn);
+            assertRejected(apiDomainService.modify(modifyInput(3L, i -> { })), ErrorInfo.ERROR_0002, "활성 상태가 아닌 API");
+            assertRejected(apiDomainService.cancel(cancelInput(3L)), ErrorInfo.ERROR_0002, "활성 상태가 아닌 API");
+        }
         assertThat(table.calls).doesNotContain("저장");
     }
 

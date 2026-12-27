@@ -245,6 +245,27 @@ class ApiManagementTest {
     }
 
     @Test
+    @DisplayName("SQL로 직접 넣은 행: 형식이 틀린 활성 행과 메서드와 경로가 같거나, cancel_yn이 빈 행을 고치면 0002이고 표는 그대로임")
+    void 직접_넣은_행() {
+        register(serviceInput("API0000001", "bond-order"));
+        Long other = register(serviceInput("API0000002", "rule"));
+        sql("INSERT INTO tagw.apis (api_identification, http_method, request_path, service_name, cancel_yn)"
+                + " VALUES ('WRONG', 'ALL', '/app/portfolio/**', 'portfolio', 'N');");
+        Long empty = Long.valueOf(sql("INSERT INTO tagw.apis (api_identification, http_method, request_path, service_name)"
+                + " VALUES ('API0000004', 'ALL', '/app/common/**', 'common') RETURNING id;"));
+        String before = wholeTable();
+
+        for (Mono<?> call : List.of(apiUseCase.register(serviceInput("API0000005", "portfolio")),
+                apiUseCase.modify(modifyInput(other, "API0000002", "ALL", "/app/portfolio/**", "portfolio")),
+                apiUseCase.modify(modifyInput(empty, "API0000004", "ALL", "/app/common/**", "common")),
+                apiUseCase.cancel(cancelInput(empty)))) {
+            assertInvalidTransaction(catchThrowable(() -> as(MODIFIER, call).block(LIMIT)));
+        }
+
+        assertThat(wholeTable()).isEqualTo(before);
+    }
+
+    @Test
     @DisplayName("로그인 아이디 없이 저장소까지 가면 등록, 수정, 취소 모두 0001로 거절되고 표는 그대로임")
     void 로그인_아이디_없음() {
         Long apiId = register(serviceInput("API0000001", "bond-order"));
