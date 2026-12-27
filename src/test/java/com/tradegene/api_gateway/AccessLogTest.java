@@ -14,8 +14,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -37,6 +42,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -46,22 +53,33 @@ import org.springframework.web.reactive.function.server.RequestPredicates;
 import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.RouterFunctions;
 import org.springframework.web.reactive.function.server.ServerResponse;
+import org.springframework.web.server.WebFilter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.support.RawDownstreamServer;
 import com.tradegene.api_gateway.support.RawDownstreamServer.Script;
 import com.tradegene.api_gateway.support.TestJwtTokens;
+import com.tradegene.api_gateway.web.RequestAttributes;
 
 /**
  * 접근 로그 테스트 (TRACE-004·LOG-001·LOG-003·AUTH-018): 요청이 어떻게 끝나도 정확히 1줄이고 칸 값이 맞는지,
  * 비밀번호·토큰·쿠키·쿼리·본문이 남지 않는지, LOG_LEVEL=ERROR에서도 나오는지 확인함.
- * 테스트마다 다른 경로를 써서 그 요청의 줄만 셈.
+ * 앞 테스트의 로그가 늦게 나와도 섞이지 않게, 이 테스트가 보낸 요청의 trace_id가 있는 줄만 셈 (경로가 같은 테스트가 여러 개임).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(OutputCaptureExtension.class)
 class AccessLogTest {
 
-    private static final Duration DEADLINE = Duration.ofSeconds(2);
+    private static final Duration DEADLINE = Duration.ofSeconds(5);
+
+    // 다른 일로 바쁜 PC에서도 기다릴 수 있는 시간. 조건이 맞으면 바로 끝남
+    private static final Duration WAIT = Duration.ofSeconds(20);
+
+    // 요청마다 붙이는 테스트 전용 헤더. 값 = 테스트 하나(반복, 매개변수 경우마다 다름)
+    private static final String TEST_CASE_HEADER = "X-Test-Case";
+
+    // 테스트 → 그 테스트가 보내 게이트웨이에 도착한 요청의 trace_id. 응답을 받지 못하는 요청도 알 수 있음
+    private static final Map<String, Queue<String>> TRACE_IDS = new ConcurrentHashMap<>();
 
     private static final String ROUTE = "access-test";
 
@@ -72,7 +90,7 @@ class AccessLogTest {
     // 응답 헤더와 본문 첫 조각을 보낸 뒤 조각을 0.1초마다 보내 제한 시간을 넘김
     private static final Script DRIP = socket -> {
         RawDownstreamServer.write(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n");
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 150; i++) {
             RawDownstreamServer.write(socket, "1\r\na\r\n");
             Thread.sleep(100);
         }
@@ -86,7 +104,21 @@ class AccessLogTest {
     };
 
     @TestConfiguration
-    static class DefectRoute {
+    static class AccessLogTestConfiguration {
+
+        /** 요청의 trace_id를 보낸 테스트별로 모음. TraceIdFilter(HIGHEST_PRECEDENCE)와 AccessLogFilter(+1) 뒤, CORS 앞 */
+        @Bean
+        @Order(Ordered.HIGHEST_PRECEDENCE + 2)
+        WebFilter traceIdCollector() {
+            return (exchange, chain) -> {
+                String testCase = exchange.getRequest().getHeaders().getFirst(TEST_CASE_HEADER);
+                if (testCase != null) {
+                    TRACE_IDS.computeIfAbsent(testCase, key -> new ConcurrentLinkedQueue<>())
+                            .add(exchange.getRequiredAttribute(RequestAttributes.TRACE_ID));
+                }
+                return chain.filter(exchange);
+            };
+        }
 
         /** 본문을 읽다 끊긴 뒤 게이트웨이 코드에서 결함이 난 상황 */
         @Bean
@@ -108,6 +140,9 @@ class AccessLogTest {
     private ConfigurableEnvironment environment;
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
+
+    // JUnit이 테스트마다 객체를 새로 만들어 값이 겹치지 않음
+    private final String testCase = UUID.randomUUID().toString();
 
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) throws Exception {
@@ -146,7 +181,8 @@ class AccessLogTest {
     /* ===== 보조 ===== */
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(20));
+        return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(20))
+                .header(TEST_CASE_HEADER, testCase);
     }
 
     private HttpRequest.Builder authorized(String path) {
@@ -157,20 +193,38 @@ class AccessLogTest {
         return httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
-    private static List<String> accessLines(CapturedOutput output, String path) {
-        return output.getOut().lines()
+    /** 이 테스트가 보내 게이트웨이에 도착한 요청의 trace_id */
+    private Collection<String> traceIds() {
+        return TRACE_IDS.getOrDefault(testCase, new ConcurrentLinkedQueue<>());
+    }
+
+    /** 이 테스트의 요청이 남긴 줄만 */
+    private Stream<String> ownLines(CapturedOutput output) {
+        Collection<String> traceIds = traceIds();
+        return output.getOut().lines().filter(line -> traceIds.stream().anyMatch(id -> line.contains("] [" + id + "] [")));
+    }
+
+    private List<String> accessLines(CapturedOutput output, String path) {
+        return ownLines(output)
                 .filter(line -> line.contains("] access method=") && line.contains(" uri=" + path + " "))
                 .toList();
     }
 
     /** 전역 예외 처리기가 남긴 줄. 접근 로그보다 늦게 나올 수 있음. */
-    private static List<String> handlerLines(CapturedOutput output, String path) {
-        return output.getOut().lines().filter(line -> line.contains(" path=" + path)).toList();
+    private List<String> handlerLines(CapturedOutput output, String path) {
+        return ownLines(output).filter(line -> line.contains(" path=" + path)).toList();
+    }
+
+    /** 스택이 붙었는지 볼 때 씀. 마지막 줄이면 빈 문자열 */
+    private static String lineAfter(CapturedOutput output, String line) {
+        List<String> lines = output.getOut().lines().toList();
+        int next = lines.indexOf(line) + 1;
+        return next < lines.size() ? lines.get(next) : "";
     }
 
     /** 접근 로그는 응답이 도착한 직후에 찍힐 수 있어 기다린 뒤, 잠시 더 기다려도 2줄이 되지 않는지 봄. */
-    private static String singleLine(CapturedOutput output, String path) throws InterruptedException {
-        await().atMost(Duration.ofSeconds(5)).until(() -> !accessLines(output, path).isEmpty());
+    private String singleLine(CapturedOutput output, String path) throws InterruptedException {
+        await().atMost(WAIT).until(() -> !accessLines(output, path).isEmpty());
         Thread.sleep(300);
         List<String> lines = accessLines(output, path);
         assertThat(lines).hasSize(1);
@@ -198,11 +252,29 @@ class AccessLogTest {
 
     private Socket sendRaw(String method, String path, String connection) throws IOException {
         Socket socket = new Socket("127.0.0.1", port);
-        socket.setSoTimeout(5000);
+        socket.setSoTimeout((int) WAIT.toMillis());
         RawDownstreamServer.write(socket, method + " " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: " + connection
+                + testCaseLine()
                 + "\r\nAuthorization: Bearer " + TestJwtTokens.validToken() + "\r\n\r\n");
-        await().atMost(Duration.ofSeconds(5)).until(() -> downstream.receivedCount() == 1);
+        await().atMost(WAIT).until(() -> downstream.receivedCount() == 1);
         return socket;
+    }
+
+    /**
+     * 연결을 새로 열어 보내고 응답 뒤 닫음. 연결을 다시 쓰면 reactor-netty 결함(reactor-netty 이슈 4361)에 걸릴 수 있음:
+     * 앞 요청이 정리되기 전에 온 요청을 서버가 바로 답하면, 서버가 그 연결을 더 읽지 않아 다음 요청이 시간 초과가 됨
+     */
+    private String getOnNewConnection(String path) throws IOException {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout((int) WAIT.toMillis());
+            RawDownstreamServer.write(socket, "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close" + testCaseLine() + "\r\n\r\n");
+            return new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** 소켓으로 직접 보내는 요청에 붙일 헤더 줄 */
+    private String testCaseLine() {
+        return "\r\n" + TEST_CASE_HEADER + ": " + testCase;
     }
 
     private static void readUntilClosed(Socket socket) {
@@ -348,9 +420,10 @@ class AccessLogTest {
     }
 
     static Stream<Arguments> partialBodies() {
-        return Stream.of("/app/svc/partial", "/api/user/login")
-                .flatMap(path -> Stream.of(false, true)
-                        .flatMap(reset -> Stream.of(0, 300)
+        // RST를 뒤에 둠: RST 뒤에 늦게 나오는 라이브러리 ERROR가 RST가 아닌 경우의 확인에 섞이지 않게 함
+        return Stream.of(false, true)
+                .flatMap(reset -> Stream.of("/app/svc/partial", "/api/user/login")
+                        .flatMap(path -> Stream.of(0, 300)
                                 .flatMap(delay -> Stream.of(1, 2, 3).map(round -> Arguments.of(path, reset, delay, round)))));
     }
 
@@ -358,10 +431,16 @@ class AccessLogTest {
     @DisplayName("요청 본문을 다 보내지 않고 응답 전에 클라이언트가 끊음: 1줄, 상태 -·cancel이고 오류 코드가 섞이지 않음 (요청을 읽기 전의 RST는 0줄일 수 있음)")
     @MethodSource("partialBodies")
     void 요청_본문_중_클라이언트_끊김(String path, boolean reset, int delayMs, int round, CapturedOutput output) throws Exception {
+        int clientPort;
         try (Socket socket = new Socket("127.0.0.1", port)) {
-            RawDownstreamServer.write(socket, "POST " + path + " HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer "
+            clientPort = socket.getLocalPort();
+            RawDownstreamServer.write(socket, "POST " + path + " HTTP/1.1\r\nHost: localhost" + testCaseLine() + "\r\nAuthorization: Bearer "
                     + TestJwtTokens.validToken() + "\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"a\":");
-            Thread.sleep(delayMs);
+            if (delayMs > 0) {
+                // 요청이 도착한 뒤에 끊는 경우 → 바쁜 PC에서 도착 전에 끊지 않게 함
+                await().atMost(WAIT).until(() -> !traceIds().isEmpty());
+                Thread.sleep(delayMs);
+            }
             // RST: 읽지 않은 데이터와 관계없이 바로 끊음
             socket.setSoLinger(reset, 0);
         }
@@ -370,9 +449,7 @@ class AccessLogTest {
         if (reset && delayMs == 0) {
             // 서버가 요청을 읽기 전에 RST가 오면 운영체제가 받은 데이터를 버림 → 요청 자체가 없어 0줄일 수 있음
             Thread.sleep(700);
-            if (accessLines(output, path).isEmpty()) {
-                // 요청이 들어왔는데 접근 로그만 빠진 경우가 아님을 확인함
-                assertThat(output.getAll()).doesNotContain("path=" + path);
+            if (traceIds().isEmpty()) {
                 assertThat(downstream.receivedCount()).isZero();
                 assertThat(common.receivedCount()).isZero();
                 return;
@@ -382,14 +459,17 @@ class AccessLogTest {
                 login ? "-" : TestJwtTokens.USER_ID, "-", "-", "cancel");
         // 게이트웨이 고장이 아니므로 처리기도 ERROR를 남기지 않음. 로그인은 본문을 읽던 오류가 처리기까지 와 WARN 1줄이 남음
         if (login) {
-            await().atMost(Duration.ofSeconds(5)).until(() -> !handlerLines(output, path).isEmpty());
+            await().atMost(WAIT).until(() -> !handlerLines(output, path).isEmpty());
         }
         assertThat(handlerLines(output, path)).noneMatch(line -> line.contains("[ERROR]"));
         if (login) {
             assertThat(handlerLines(output, path)).singleElement().asString().contains("[WARN]", "클라이언트가 먼저 끊음", "method=POST");
             if (!reset) {
                 // RST는 빼고 봄: 끊긴 연결을 정리하며 reactor-netty가 같은 오류를 한 번 더 내보내 "onErrorDropped" ERROR를 스스로 남길 수 있음
-                assertThat(output.getOut().lines().filter(line -> line.contains("[ERROR]") || line.startsWith("\tat "))).isEmpty();
+                assertThat(output.getAll()).doesNotContain("onErrorDropped");
+                // 라이브러리가 남기는 다른 줄에는 trace_id가 없음 → 이 테스트의 클라이언트 포트로 찾음
+                assertThat(output.getOut().lines().filter(line -> line.contains("[ERROR]") && line.contains(":" + clientPort + "]"))).isEmpty();
+                assertThat(lineAfter(output, handlerLines(output, path).get(0))).doesNotStartWith("\t").doesNotContain("Exception");
             }
         }
         assertThat(downstream.receivedCount()).isZero();
@@ -400,12 +480,12 @@ class AccessLogTest {
     @DisplayName("클라이언트가 끊은 뒤라도 연결 오류가 아닌 예외는 처리기가 ERROR로 남김 (게이트웨이 결함을 숨기지 않음)")
     void 끊긴_뒤에_난_결함(CapturedOutput output) throws Exception {
         try (Socket socket = new Socket("127.0.0.1", port)) {
-            RawDownstreamServer.write(socket, "POST /test-defect HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\nabc");
+            RawDownstreamServer.write(socket, "POST /test-defect HTTP/1.1\r\nHost: localhost" + testCaseLine() + "\r\nContent-Length: 100\r\n\r\nabc");
             Thread.sleep(300);
         }
 
         assertThat(singleLine(output, "/test-defect")).endsWith(" end=cancel");
-        await().atMost(Duration.ofSeconds(5)).until(() -> !handlerLines(output, "/test-defect").isEmpty());
+        await().atMost(WAIT).until(() -> !handlerLines(output, "/test-defect").isEmpty());
         assertThat(handlerLines(output, "/test-defect")).singleElement().asString()
                 .contains("[ERROR]", "게이트웨이 내부 오류");
     }
@@ -445,7 +525,7 @@ class AccessLogTest {
             }
         }
 
-        await().atMost(Duration.ofSeconds(5)).until(() -> accessLines(output, "/app/svc/read-close").size() >= count);
+        await().atMost(WAIT).until(() -> accessLines(output, "/app/svc/read-close").size() >= count);
         Thread.sleep(300);
         List<String> lines = accessLines(output, "/app/svc/read-close");
         assertThat(lines).hasSize(count);
@@ -458,10 +538,10 @@ class AccessLogTest {
         int count = 300;
         for (int i = 0; i < count; i++) {
             assertThat(send(authorized("/app/svc/many")).statusCode()).isEqualTo(200);
-            assertThat(send(request("/metrics")).statusCode()).isEqualTo(200);
+            assertThat(getOnNewConnection("/metrics")).startsWith("HTTP/1.1 200 ");
         }
 
-        await().atMost(Duration.ofSeconds(5)).until(() -> accessLines(output, "/app/svc/many").size() >= count);
+        await().atMost(WAIT).until(() -> accessLines(output, "/app/svc/many").size() >= count);
         Thread.sleep(300);
         assertThat(accessLines(output, "/app/svc/many")).hasSize(count).allMatch(line -> line.endsWith(" end=complete"));
         assertThat(accessLines(output, "/metrics")).isEmpty();
@@ -512,8 +592,8 @@ class AccessLogTest {
                 List.of("Set-Cookie: test_token=" + TestJwtTokens.validToken()), "{\"status\":\"success\",\"content\":{}}"));
         String body = "{\"user_defined_field\":\"E1\",\"password\":\"" + PASSWORD + "\"}";
         try (Socket socket = new Socket("127.0.0.1", port)) {
-            socket.setSoTimeout(5000);
-            RawDownstreamServer.write(socket, "POST /api/user/login HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
+            socket.setSoTimeout((int) WAIT.toMillis());
+            RawDownstreamServer.write(socket, "POST /api/user/login HTTP/1.1\r\nHost: localhost\r\nConnection: close" + testCaseLine() + "\r\n"
                     + "Content-Type: application/json\r\nContent-Length: " + body.length() + "\r\n\r\n" + body);
             assertThat(new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8)).startsWith("HTTP/1.1 200");
         }
@@ -594,7 +674,7 @@ class AccessLogTest {
                 "{\"status\":\"error\",\"content\":{\"errorCode\":\"0002\"}}"));
         HttpResponse<String> failure = login("E-TYPED-NUMBER");
         assertThat(failure.statusCode()).isEqualTo(401);
-        await().atMost(Duration.ofSeconds(5)).until(() -> accessLines(output, "/api/user/login").size() == 2);
+        await().atMost(WAIT).until(() -> accessLines(output, "/api/user/login").size() == 2);
         assertLine(accessLines(output, "/api/user/login").get(1), traceId(failure), "POST", "/api/user/login", "-", "401",
                 "-", "1001", "-", "complete");
         assertThat(output.getAll()).doesNotContain("E-TYPED-NUMBER");
@@ -624,10 +704,11 @@ class AccessLogTest {
                     .POST(HttpRequest.BodyPublishers.ofString("request-body-value")));
         }
 
-        await().atMost(Duration.ofSeconds(5)).until(() -> accessLines(output, "/app/svc/secret").size() == 2
+        await().atMost(WAIT).until(() -> accessLines(output, "/app/svc/secret").size() == 2
                 && accessLines(output, "/api/user/login").size() == 2);
-        assertThat(accessLines(output, "/app/svc/secret").get(0)).contains("status=200");
-        assertThat(accessLines(output, "/app/svc/secret").get(1)).contains("reason=SIGNATURE_INVALID");
+        // 접근 로그는 응답이 도착한 뒤에 찍힐 수 있어 두 줄의 순서는 보지 않음
+        assertThat(accessLines(output, "/app/svc/secret"))
+                .anyMatch(line -> line.contains("status=200")).anyMatch(line -> line.contains("reason=SIGNATURE_INVALID"));
         assertThat(output.getAll()).doesNotContain(PASSWORD, commonToken, gatewayToken, badToken, "query-token-value",
                 "cookie-value", "header-value", "request-body-value", "response-body-value", TestJwtTokens.TEST_SECRET,
                 TestJwtTokens.AUTH_TEST_SECRET, TestJwtTokens.GATEWAY_TEST_SECRET);
