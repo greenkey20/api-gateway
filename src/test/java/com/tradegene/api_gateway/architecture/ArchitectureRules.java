@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -30,6 +31,7 @@ import org.springframework.data.relational.core.mapping.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
@@ -110,6 +112,54 @@ public final class ArchitectureRules {
                 .should().dependOnClassesThat(resideInAPackage(cs(base) + ".application.ports.out..")
                         .and(simpleNameEndingWith("Reader").or(simpleNameEndingWith("Store"))))
                 .because("조회와 저장은 도메인 서비스가 하고 application service는 도메인 서비스를 부름 (기존 서비스와 같은 역할)");
+    }
+
+    /** application.service → domain.model 금지. */
+    public static ArchRule applicationServicesMustNotUseEntities(String base) {
+        return noClasses().that().resideInAPackage(cs(base) + ".application.service..")
+                .should().dependOnClassesThat().resideInAPackage(cs(base) + ".domain.model..")
+                .because("엔티티는 도메인 서비스 안에서만 다루고 application service는 DTO로 주고받음 (기존 서비스와 같은 모양)");
+    }
+
+    /**
+     * 어댑터와 설정 클래스 → ports.out의 Reader·Store 금지.
+     * 그 포트를 구현하는 클래스와, 메모리의 라우트 목록을 프레임워크에 이어 주는 RouteConfig·RouteLoadHealthIndicator만 허용함.
+     */
+    public static ArchRule infrastructureMustNotUseReaderOrStore(String base) {
+        String infrastructure = cs(base) + ".infrastructure.";
+        DescribedPredicate<JavaClass> readerOrStore = resideInAPackage(cs(base) + ".application.ports.out..")
+                .and(simpleNameEndingWith("Reader").or(simpleNameEndingWith("Store")));
+        DescribedPredicate<JavaClass> implementation = new DescribedPredicate<>("Reader나 Store를 구현하는 클래스") {
+            @Override
+            public boolean test(JavaClass javaClass) {
+                return javaClass.getAllRawInterfaces().stream().anyMatch(readerOrStore);
+            }
+        };
+        return noClasses().that().resideInAPackage(infrastructure + ".")
+                .and().doNotHaveFullyQualifiedName(infrastructure + "config.RouteConfig")
+                .and().doNotHaveFullyQualifiedName(infrastructure + "adapter.gateway.RouteLoadHealthIndicator")
+                .and(not(implementation))
+                .should().dependOnClassesThat(readerOrStore)
+                .because("조회와 저장은 UseCase와 도메인 서비스를 거침 → 검증과 트랜잭션을 건너뛰지 않게 함");
+    }
+
+    /** @Transactional은 application.service에만 (클래스와 메서드 모두). */
+    public static ArchRule transactionsMustOnlyBeUsedInApplicationService(String base) {
+        ArchCondition<JavaClass> condition = new ArchCondition<>("@Transactional이 없음") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                List<String> places = Stream.concat(
+                                javaClass.isMetaAnnotatedWith(Transactional.class) ? Stream.of(javaClass.getName()) : Stream.empty(),
+                                javaClass.getMethods().stream().filter(method -> method.isMetaAnnotatedWith(Transactional.class))
+                                        .map(JavaMethod::getFullName))
+                        .toList();
+                events.add(new SimpleConditionEvent(javaClass, places.isEmpty(), "@Transactional이 있음: " + places));
+            }
+        };
+        return classes().that().resideInAPackage(base + "..")
+                .and().resideOutsideOfPackage(cs(base) + ".application.service..")
+                .should(condition)
+                .because("트랜잭션은 UseCase 하나를 단위로 엶 (기존 서비스와 같은 위치)");
     }
 
     /** domain.dto·application.dto → domain.model 금지. 목록의 제네릭 인자(List<엔티티>)로 담은 것도 봄. */

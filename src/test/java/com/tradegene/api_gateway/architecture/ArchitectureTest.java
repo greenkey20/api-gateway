@@ -39,6 +39,19 @@ class ArchitectureTest {
     static final ArchRule application_service는_Reader와_Store를_쓰지_않음 =
             ArchitectureRules.applicationServicesMustNotUseReaderOrStore(BASE);
 
+    @ArchTest
+    static final ArchRule application_service는_엔티티를_쓰지_않음 =
+            ArchitectureRules.applicationServicesMustNotUseEntities(BASE);
+
+    // infrastructure에 어댑터와 설정 클래스가 있어 대상이 0건이 아님
+    @ArchTest
+    static final ArchRule 어댑터와_설정은_Reader와_Store를_직접_쓰지_않음 =
+            ArchitectureRules.infrastructureMustNotUseReaderOrStore(BASE);
+
+    @ArchTest
+    static final ArchRule Transactional은_application_service에만 =
+            ArchitectureRules.transactionsMustOnlyBeUsedInApplicationService(BASE);
+
     // domain.dto·application.dto에 클래스가 있어 대상이 0건이 아님
     @ArchTest
     static final ArchRule DTO는_domain_model에_의존하지_않음 =
