@@ -29,7 +29,8 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 하위 요청 전체 시간 제한 130초, 연결 실패와 시간 초과 구분 | 구현됨 |
 | 화면의 웹 세션 쿠키 확인, 허용한 화면 주소만 받기, 웹소켓 | 구현됨 (화면은 아직 연결 전) |
 | DB의 API 목록(`tagw.apis`)으로 라우트 만들기 | 구현됨 (기본은 꺼짐, 켜는 순서 = `guide/runbook.md` 2-2절) |
-| API 목록·권한·정책 관리 API, 관리 화면 | 미구현 |
+| API 목록 관리 API (등록, 수정, 취소) | 구현됨 (기본은 꺼짐, 규격 = `guide/api.md`) |
+| API 목록 조회, 권한·정책 관리 API, 관리 화면 | 미구현 |
 | 사용량 제한·API별 타임아웃·서킷 브레이커 | 미구현 |
 | `trace_id`·접근 로그 | 구현됨 |
 
@@ -84,7 +85,7 @@ cd api_gateway
 ./gradlew test --tests '*ApiGatewayBootTest*'    # 하나만
 ```
 
-- 커밋 전 전체 테스트는 WSL(리눅스)에서 JDK 17로 돌림. DB 테스트(`ApiStoreTest`, `RouteFromDatabaseTest`)가 Docker로 PostgreSQL을 띄우는데, 업무 PC의 Docker는 WSL에만 있음. 서버도 리눅스임
+- 커밋 전 전체 테스트는 WSL(리눅스)에서 JDK 17로 돌림. DB 테스트(`ApiStoreTest`, `ApiControllerTest`, `RouteFromDatabaseTest` 등)가 Docker로 PostgreSQL을 띄우는데, 업무 PC의 Docker는 WSL에만 있음. 서버도 리눅스임
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
@@ -108,19 +109,23 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `DatabaseConfigTest` | DB 접속 설정 확인: 값이 없거나 `DB_URL` 모양이 틀리면 기동 실패, 오류 문구에 비밀번호 없음 |
 | `ApiStoreTest` | API 목록 저장소를 실제 PostgreSQL로 확인: 등록, 수정, 취소, 등록/수정 기록 칸, 중복 거절, 제한 시간 (Docker가 없으면 건너뜀) |
 | `ApiStoreConcurrencyTest` | 서로 다른 사용자의 저장이 겹쳐도 등록자와 수정자가 섞이지 않음, 첫 저장에 블로킹 없음 (Docker가 없으면 건너뜀) |
+| `ApiTransactionTest` | `@Transactional`이 붙은 `Mono` 메서드: 오류면 저장이 되돌려지고, 결과를 받았을 때는 이미 커밋돼 있음. 앱 계정의 권한만으로 표를 잠글 수 있고 잠긴 동안에도 조회가 됨 (Docker가 없으면 건너뜀) |
+| `ApiDomainServiceTest`, `ApiManagementTest` | API 목록의 등록, 수정, 취소: 거절 규칙과 코드, 저장 값과 등록/수정 기록 칸, 겹쳐 온 요청은 하나만 저장됨 (뒤의 것은 Docker가 없으면 건너뜀) |
+| `ApiControllerTest`, `ApiControllerTimeoutTest`, `ApiControllerLockTimeoutTest` | 관리 API를 HTTP로 불러 확인: 저장하면 재시작 없이 라우트에 반영, 입력 오류와 코드, 반영 실패 `1008`, DB가 멎거나 잠금을 기다리다 제한 시간을 넘기면 `9999`이고 연결이 새지 않음 (Docker가 없으면 건너뜀) |
+| `AdminAuthenticationTest` | 관리 API 인증: common Bearer 토큰만 통과, 그 밖의 토큰과 쿠키는 거절, 다르게 적은 경로도 막음 |
 | `CommonUtilTest` | 빈 값 검사 `isNullOrBlank`, `isNullOrZero` |
 | `DatabaseUnavailableTest` | DB가 없어도 기동, 헬스, 로그인, 라우트 전달이 됨 |
 | `RouteDomainServiceTest`, `RouteConfigTest`, `RouteCacheStoreImplTest` | API 목록의 검증 규칙과 라우트 순서, 조회 제한 시간과 목록에 반영하는 방법, 라우트 원천 설정 값, 설정 파일과 비교하는 기준, 갱신 실패 때의 복구 |
 | `DatabaseRouteTest`, `RouteFirstLoadTest`, `RouteCompareTest` | DB 목록으로 만든 라우트의 전달과 404, 재시작 없는 반영, 적재 실패와 동시 적재, 첫 적재 전의 503과 readiness, 설정 파일과의 비교 (DB 조회는 가짜) |
 | `RouteFromDatabaseTest` | 실제 PostgreSQL의 행을 저장, 취소하고 다시 적재하면 반영됨, 응답 없는 DB에서도 연결이 새지 않음 (Docker가 없으면 건너뜀) |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
-| `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (record 금지, 설정 값은 `@Value` 필드, 서비스·어댑터의 그 밖의 필드는 final, private 메서드는 `_`로 시작, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 클래스 위치 (예외는 `exception`에만, `exception`, `web`, `base`, `utils` → `commandservice` 금지), 기존 서비스와 같은 모양 (엔티티는 `BaseEntity` 상속, `save(entity)`, `StoreImpl`은 저장만, `Code`는 상수만 등) |
+| `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (record 금지, 설정 값은 `@Value` 필드, 서비스·어댑터의 그 밖의 필드는 final, private 메서드는 `_`로 시작, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 클래스 위치 (예외는 `exception`에만, `exception`, `web`, `base`, `utils` → `commandservice` 금지), 기존 서비스와 같은 모양 (엔티티는 `BaseEntity` 상속, `save(entity)`, `StoreImpl`은 저장만, `Code`는 상수만, 트랜잭션은 application service에만 등) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
 | `SourceRuleTest` | 컴파일하면 남지 않는 작성 모양을 소스에서 확인 (직접 쓴 생성자, 메서드 설명은 Javadoc이고 필드 설명은 `//`인지, `instanceof` 변수 선언, 화살표 `switch`, 와일드카드 import, 구역 주석, DTO 복사, 쓰지 않는 말). 쓰지 않는 말의 목록은 `.claude/hooks/blocked-terms.json`에서 읽음 |
 | `MapperUtilTest`, `DtoCopyTest` | DTO 복사의 동작, 복사하는 곳마다 모든 칸이 채워지는지 |
 | `JwtAuthenticationFilterTest` | 신원에 사용자 ID나 로그인 아이디가 없으면 `1001`로 거절하고 넘기지 않음 |
 | `RouteReaderImplTest`, `RouteLoadRunnerTest` | 설정 파일의 라우트 읽기, 기동한 뒤 첫 적재를 한 번만 시작하고 실패하면 다시 함 |
-| `GatewayErrorResponseTest` | 공통 응답 형식(`ApiResponse`)·칸 이름, 경로 없음 `1003`, 거절 `1002`, `extraMessage` = 오류 문구·`문구 - 추가`(`0001`), 프레임워크 4xx `1009`(원래 상태), 내부 오류 `9999`(`extraMessage` = 예외 원문, starter와 같음), `DomainException` 생성자 4개, 코드로 찾기(`valueOfCode`) |
+| `GatewayErrorResponseTest` | 공통 응답 형식(`ApiResponse`)·칸 이름, 경로 없음 `1003`, 거절 `1002`, `extraMessage` = 오류 문구·`문구 - 추가`(`0001`), 프레임워크 4xx `1009`(원래 상태), 본문과 질의 파라미터 오류 `0001`·`0003`, 내부 오류 `9999`(`extraMessage` = 예외 원문, starter와 같음), `DomainException` 생성자 4개, 코드로 찾기(`valueOfCode`) |
 | `GatewayErrorLogTest` | 오류 로그 레벨: 4xx 거절·프레임워크 4xx = WARN 한 줄(스택 없음), 5xx = ERROR + 스택, 경로 없음 = 처리기 로그 없음, 토큰·쿠키 값 미기록 |
 | `TraceIdTest` | `trace_id` 덮어쓰기, 하위 요청과 응답 헤더가 같은 값, 오류 응답과 common 로그인 호출에도 있음 |
 | `AccessLogTest` | 요청 1건 = 1줄 (정상, 거절, 시간 초과, 클라이언트 끊김), 인증 실패 사유, 비밀번호와 토큰 미기록, `LOG_LEVEL=ERROR`에서도 출력 |
@@ -135,8 +140,8 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `CommonJwtAuthenticationTest`, `AuthJwtAuthenticationTest`, `GatewayJwtAuthenticationTest` | 발급처별 토큰의 통과와 거절 (만료, 변조, 다른 키, 교차), 신원 헤더 교체 |
 | `SessionCookieAuthenticationTest` | 웹 세션 쿠키의 통과와 거절, 조각 잇기, 인증 순서, `Origin` 없는 요청 거절, 하위로 쿠키를 보내지 않음 |
 | `WebSocketRouteTest` | 웹소켓 연결의 인증과 화면 주소 확인, 메시지 전달과 크기, 시간 제한 뒤 유지 |
-| `UserLoginTest`, `UserLoginConnectFailureTest`, `UserLoginDisabledTest` | SDK 로그인의 성공 응답, 실패 상황별 상태와 코드, common 호출 건수, 로그에 비밀번호와 토큰 없음, 끄면 404 |
-| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 목록, DB 30행으로 만든 라우트와 같은지 (dev 설정 파일이 없으면 건너뜀) |
+| `UserLoginTest`, `UserLoginConnectFailureTest`, `UserLoginDisabledTest` | SDK 로그인의 성공 응답, 실패 상황별 상태와 코드, common 호출 건수, 로그에 비밀번호와 토큰 없음, 끄면 404 (관리 API도 같음) |
+| `ServiceRouteTest`, `DevRouteConfigTest` | `/app/<서비스>/**` 전달, 토큰 없음 401, 없는 서비스 404, dev 설정의 라우트 목록, DB 30행으로 만든 라우트와 같은지, 관리 API가 꺼져 있는지 (dev 설정 파일이 없으면 건너뜀) |
 | `ForwardedHeaderTest` | 외부에서 꾸민 `X-Forwarded-*`가 접속 IP와 경로 판정을 바꾸지 않음 |
 | `RouteDeadlineTest`, `RouteDeadlineRealTimeTest` | 전체 시간 제한과 하위 연결 정리. 뒤의 것은 실제 130초를 재며 평소에는 건너뜀 |
 | `HttpClientRetryTest` | 연결이 끊겨도 게이트웨이가 요청을 다시 보내지 않음 |
@@ -172,7 +177,7 @@ com.tradegene.api_gateway
 | 문서 | 내용 |
 |---|---|
 | `guide/architecture.md` | 구성·요청 흐름·기존 MSA와의 약속 |
-| `guide/authentication.md` | JWT 발급처·검증·신원 헤더, SDK 로그인 |
-| `guide/api.md` | SDK 로그인·하위 서비스 호출·오류 코드·DB 표 |
+| `guide/authentication.md` | JWT 발급처·검증·신원 헤더, SDK 로그인, 관리 API 인증 |
+| `guide/api.md` | SDK 로그인·하위 서비스 호출·관리 API·오류 코드·DB 표 |
 | `guide/configuration.md` | 설정 파일·환경 변수·고정 값 |
-| `guide/runbook.md` | 배포, 새 서비스 연결, 기동 확인, 전환과 되돌리기, 자주 나는 문제, 장애 대응 (초안) |
+| `guide/runbook.md` | 배포, 새 서비스 연결, 기동 확인, 관리 API로 라우트 바꾸기, 전환과 되돌리기, 자주 나는 문제, 장애 대응 (초안) |

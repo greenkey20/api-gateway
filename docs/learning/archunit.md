@@ -27,7 +27,7 @@
 
 ## 5. 관련 코드 (Code Reference)
 
-- 클래스: `src/test/java/com/tradegene/api_gateway/architecture/ArchitectureRules.java` (규칙 43개), 컴파일하면 남지 않는 것을 소스에서 보는 `SourceRules.java` (8가지)
+- 클래스: `src/test/java/com/tradegene/api_gateway/architecture/ArchitectureRules.java` (규칙 46개), 컴파일하면 남지 않는 것을 소스에서 보는 `SourceRules.java` (8가지)
 - 테스트: `ArchitectureTest` (실제 소스, `DoNotIncludeTests`), `ArchitectureRuleSelfTest` (고정 클래스로 위반·준수 확인)
 - 고정 클래스: `src/test/java/com/tradegene/api_gateway/archfixture/**`, `src/test/java/jakarta/servlet/archfixture/FakeServletType.java`·`src/test/java/javax/servlet/archfixture/FakeJavaxServletType.java`·`src/test/java/org/apache/catalina/archfixture/FakeCatalinaType.java` (서블릿 의존 위반 재현용 가짜 형)
 - 작성 관례 규칙 (ADR-018): `recordsMustNotBeUsed`·`noFieldInjection`·`valuesMustBeInjectedIntoFields`·`serviceAndAdapterFieldsMustBeFinal`·`classNamesMustMatchPackageSuffix`·`portsMustBeInterfaces`·`errorInfoMustHaveStarterShape`·`requestResponseMustUseSnakeCase`·`errorDtoMustNotUseJsonNaming`·`noStandardStreamsOrJavaUtilLogging`

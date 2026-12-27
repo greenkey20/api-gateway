@@ -64,7 +64,7 @@
 | R2DBC | 관계형 DB용 논블로킹 접근 표준 (Reactive Relational Database Connectivity) | 게이트웨이 PostgreSQL 접근 방식 (ADR-002, 채택). 요청 경로는 DB를 읽지 않고 관리 API·정책 재적재에서만 씀 | P1 | `docs/learning/r2dbc.md` | R2DBC 명세 |
 | Spring Data R2DBC (`DatabaseClient`) | R2DBC 위의 스프링 데이터 접근 계층. 연관 매핑·지연 로딩 없음 | `adapter/database`의 Reader·Store 구현 (ADR-002) | P1 | `docs/learning/r2dbc.md` | Spring Data R2DBC 문서 |
 | Auditing (`@CreatedBy`, `ReactiveAuditorAware`) | 엔티티를 저장할 때 누가 언제 등록하고 고쳤는지 자동으로 적는 Spring Data 기능 | `BaseEntity`의 등록/수정 기록 칸 4개를 채움. 로그인 아이디가 없으면 저장을 거절 (`AuditConfig`, ADR-002) | P1 | `docs/learning/r2dbc.md` | Spring Data R2DBC 문서 "Auditing" |
-| Reactive Transaction (`@Transactional`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (ADR-002, PAT-014) | P1 | — | Spring Framework 문서 |
+| Reactive Transaction (`@Transactional`) | 스레드 대신 Reactor Context에 트랜잭션 문맥을 싣는 스프링 트랜잭션 방식 | 관리 API 쓰기 트랜잭션 경계 = application service (`ApiService`, ADR-002, PAT-014) | P1 | `docs/learning/r2dbc.md` | Spring Framework 문서 |
 | `Schedulers.boundedElastic()` | 블로킹 작업을 이벤트 루프 밖에서 돌리기 위한, 상한이 있는 Reactor 스레드 풀 | 불가피한 블로킹의 격리 수단 (모듈 `CLAUDE.md` 7절). DB에는 쓰지 않기로 함 (ADR-002 대안 B) | P1 | — | Project Reactor 문서 |
 | Connection Pool (HikariCP·r2dbc-pool) | DB 연결을 미리 만들어 두고 빌려 쓰는 저장소. 크기·대기 시간이 장애 동작을 정함 | r2dbc-pool `maxSize`·`maxAcquireTime`을 설정에 명시 (5개, 3초, `DatabaseConfig`) | P1 | `docs/learning/r2dbc.md` | 각 라이브러리 문서 |
 
@@ -96,6 +96,7 @@
 | Hop-by-hop 헤더 | 연결 구간마다만 의미가 있어 프록시가 전달하지 않는 헤더 (`Connection`·`Transfer-Encoding` 등) | 정적 라우트 테스트의 그대로 전달 비교에서 뺌. 하위로 보낼 `Connection`은 `Upgrade`만 남겨 신원 헤더가 지워지지 않게 함 (ADR-005) | P2 | — | RFC 9110 7.6.1 |
 | Policy Cache (정책 캐시) | 매 요청마다 DB를 읽지 않도록 정책을 메모리에 두는 것 | 원천은 DB, 인스턴스마다 메모리 사본 | P1 | — | — |
 | Redis Pub/Sub | Redis로 메시지를 구독자 전체에 방송하는 기능. 받지 못한 메시지는 다시 오지 않음 | 정책 변경 신호. 유실 대비 주기적 재적재를 함께 둠 | P1 | — | Redis 문서 |
+| 표 잠금 (`LOCK TABLE … SHARE ROW EXCLUSIVE`) | 트랜잭션이 끝날 때까지 다른 트랜잭션이 같은 표에 저장하지 못하게 막는 PostgreSQL 명령. 이 종류는 조회를 막지 않음 | 관리 API가 `tagw.apis`에 저장하기 전에 씀. 겹쳐 온 요청이 서로 맞지 않는 행을 함께 저장하는 것을 막음 | P1 | `docs/learning/r2dbc.md` | PostgreSQL 문서 "Explicit Locking" |
 | Transaction Isolation (`READ COMMITTED`·`REPEATABLE READ`) | 동시에 실행되는 트랜잭션이 서로의 변경을 어디까지 보는지 정하는 수준. PostgreSQL 기본 `READ COMMITTED`는 문장마다, `REPEATABLE READ`는 트랜잭션 전체가 한 스냅샷을 봄 | 정책 재적재가 여러 표를 한 시점 기준으로 읽도록 `REPEATABLE READ` [제안] (ADR-002) | P1 | — | PostgreSQL 문서 "Transaction Isolation" |
 | Last-known-good Snapshot | 재적재가 실패했을 때 유지하는 마지막 정상 정책 사본 | 재적재 실패 때 유지 여부·최대 경과 시간은 미결 (ADR-002 U3) | P1 | — | — |
 | Keyset Pagination | 마지막으로 본 키보다 큰 행을 읽어 다음 페이지를 만드는 방식 (offset 미사용) | 관리 API `scroll` (`last_<키>`·`has_next`, PAT-011) | P1 | — | — |

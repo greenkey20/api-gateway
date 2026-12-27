@@ -50,7 +50,7 @@
 |---|---|---|
 | 기존 패턴 일치 | 낮음. 저장소 사용처 0. `DB_URL`(JDBC 형식)에서 R2DBC 접속 값을 얻는 방식을 새로 정해야 함 (미결 U2) | 중간. 드라이버·`spring.datasource.*`·`DB_URL`·Hikari를 그대로 씀. JPA 엔티티·`BaseEntity`·starter `JPAQueryFactory`는 B에서도 못 씀 (ADR-004, PAT-015·025) |
 | 블로킹 격리 | 격리할 대상 없음. 드라이버가 논블로킹 (가정 — 드라이버·풀 내부에서 BlockHound 검출이 없는지는 모름 → ADR2-001) | DB 호출마다 `Mono.fromCallable(...).subscribeOn(boundedElastic())` 필요. 하나만 빠뜨려도 이벤트 루프가 멈춤. BlockHound는 테스트에서 실행된 경로만 잡음 (Q20) |
-| 트랜잭션 | `R2dbcTransactionManager` + `TransactionalOperator` 또는 `Mono` 반환 메서드의 `@Transactional`. 트랜잭션 문맥이 Reactor Context로 흐름 → 스레드가 바뀌어도 유지 (가정, Spring 공식 문서 기준. Codex 검토도 같은 판정) | 트랜잭션이 스레드에 묶임 → 트랜잭션 하나를 `Callable` 하나 안에서 끝내야 함. application service에서 `TransactionTemplate` + `subscribeOn(boundedElastic())`으로 경계를 구성할 수 있음 → PAT-014 위치는 지킬 수 있으나 블로킹 코드·격리 코드가 application 계층에 들어옴 (추론). `Mono` 반환 메서드의 `@Transactional`은 reactive 트랜잭션 매니저가 없어 쓸 수 없음 (가정) |
+| 트랜잭션 | `R2dbcTransactionManager` + `TransactionalOperator` 또는 `Mono` 반환 메서드의 `@Transactional`. 트랜잭션 문맥이 Reactor Context로 흐름 → 스레드가 바뀌어도 유지. `Mono`를 돌려주는 메서드의 `@Transactional`은 오류면 되돌리고, 부른 쪽이 결과를 받았을 때는 이미 커밋돼 있음 (`ApiTransactionTest`) | 트랜잭션이 스레드에 묶임 → 트랜잭션 하나를 `Callable` 하나 안에서 끝내야 함. application service에서 `TransactionTemplate` + `subscribeOn(boundedElastic())`으로 경계를 구성할 수 있음 → PAT-014 위치는 지킬 수 있으나 블로킹 코드·격리 코드가 application 계층에 들어옴 (추론). `Mono` 반환 메서드의 `@Transactional`은 reactive 트랜잭션 매니저가 없어 쓸 수 없음 (가정) |
 | 감사 칸 작성자 | 검증된 로그인 아이디를 입력값이나 Reactor Context로 넘겨 채움. Spring Data R2DBC에는 Reactor용 `ReactiveAuditorAware`가 있음 (4절에서 이것으로 정함) | 입력값으로 명시적으로 채움. `AuditorAware`는 스레드 문맥 전제 → 쓰지 않음 (스레드용만 해당하고, A의 `ReactiveAuditorAware`는 아님) |
 | keyset `scroll` (PAT-011) | `DatabaseClient`·`R2dbcEntityTemplate`로 `where key > ? order by key limit n+1` | `JdbcClient` SQL로 같음 |
 | 구현 복잡도 | 학습 부담. 연관 매핑·지연 로딩 없음 (표가 작고 단순해 영향 작음, 추론). 스택 추적 읽기 어려움 | SQL은 익숙함. 대신 앱 안에 동시성 모델이 둘 (reactive + 스레드 풀) → 경계 규칙·리뷰 부담 |
@@ -150,8 +150,9 @@
 
 - r2dbc-pool 기본 `maxAcquireTime` = 0(제한 없음, 가정) → 명시하지 않으면 풀이 찼을 때 관리 API·재적재가 매달림
 - 취소·타임아웃 때 서버 쿼리가 계속 돌며 연결을 잡고 있을 수 있음 (모름) → `statement_timeout` + ADR2-010
-- DB가 다시 시작되면 끊긴 연결이 풀에 남아, 2~3개면 첫 호출이, 5개면 처음 두 번이 실패한 뒤 복구됨 (12/25 WSL에서 잼). 시도 횟수를 늘리면 한 번에 기다리는 시간이 짧아져 늘리지 않음 → 부르는 쪽이 이 실패를 견디는지 확인함 (P4-2). 첫 라우트 적재는 5초마다 다시 하므로 견딤 (ADR-039)
-- SQL을 보낸 뒤 DB나 네트워크가 응답 없이 멎으면 `statement_timeout`(DB가 중단하는 방식)으로는 끊지 못함 → 저장소를 부르는 쪽에서 전체 제한 시간을 걸고, 그 뒤 풀의 자리가 돌아오는지 확인함 (P4-2). 라우트 적재는 10초로 제한하고 자리가 돌아오는 것을 확인함 (ADR-039)
+- DB가 다시 시작되면 끊긴 연결이 풀에 남아, 2~3개면 첫 호출이, 5개면 처음 두 번이 실패한 뒤 복구됨 (12/25 WSL에서 잼). 시도 횟수를 늘리면 한 번에 기다리는 시간이 짧아져 늘리지 않음 → 관리 API는 `9999`로 답하고, 부르는 쪽이 저장됐는지 확인한 뒤 다시 보냄. 첫 라우트 적재는 5초마다 다시 하므로 견딤 (ADR-039)
+- SQL을 보낸 뒤 DB나 네트워크가 응답 없이 멎으면 `statement_timeout`(DB가 중단하는 방식)으로는 끊지 못함 → 저장소를 부르는 쪽에서 전체 제한 시간을 걸고, 그 뒤 풀의 자리가 돌아오는지 확인함. 관리 API는 트랜잭션 바깥인 컨트롤러에서 20초로 제한하고 자리가 돌아오는 것을 확인함 (`ApiControllerTimeoutTest`). 라우트 적재는 10초로 제한하고 자리가 돌아오는 것을 확인함 (ADR-039)
+- 저장 도중 네트워크가 끊겨 DB가 끝까지 돌아오지 않으면 되돌리기의 답도 오지 않아, 소켓이 끊길 때까지 풀의 자리가 남을 수 있음 (미확인. 테스트는 DB가 돌아오는 경우만 봄)
 - 연결은 받고 응답하지 않는 DB에 접속하면 드라이버가 소켓을 바로 닫지 않아, 되풀이하면 실제 연결이 5개를 넘을 수 있음 → 재적재 주기를 정할 때 확인함 (P4-6)
 - 커밋 뒤·발행 전 프로세스 종료 또는 신호 유실 → 재적재 주기만큼 인스턴스별 정책이 다를 수 있음 (철회한 권한이 그동안 허용될 수 있음) → 재적재 지연 지표, 주기 값 = U9
 - 재적재 겹침으로 오래된 스냅샷이 새 스냅샷을 덮을 수 있음 → U12
@@ -164,16 +165,16 @@
 
 | ID | 조건 | 기대 결과 | 실제 결과 |
 |---|---|---|---|
-| ADR2-001 | BlockHound 설치 상태에서 관리 API register·modify·cancel·scroll, 기동 적재, 신호 재적재 실행 | 검출 0건 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest` 22건): 저장, 조회, 연결 맺기에서 난수 읽기(4절 표 "BlockHound 예외") 말고는 검출 0건. 관리 API와 재적재는 미확인 |
+| ADR2-001 | BlockHound 설치 상태에서 관리 API register·modify·cancel·scroll, 기동 적재, 신호 재적재 실행 | 검출 0건 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest` 22건): 저장, 조회, 연결 맺기에서 난수 읽기(4절 표 "BlockHound 예외") 말고는 검출 0건. 관리 API의 register, modify, cancel도 검출 0건 (12/27 WSL, `ApiControllerTest`, `ApiManagementTest`). scroll과 신호 재적재는 미확인 |
 | ADR2-002 | DB 없이 기동 | U4 = A: 기동됨, readiness DOWN, 게이트웨이 경로 503 `1008`, DB 복구 뒤 첫 적재 성공 → readiness UP | 확인됨(실행) (2026-12-25 WSL, `RouteFirstLoadTest`). 라우트를 설정 파일에서 가져오면 DB 없이도 readiness UP이고 로그인과 전달이 됨 (`DatabaseUnavailableTest`) |
 | ADR2-003 | 적재 뒤 DB 중단 → 재적재 주기 경과 | U3 결정대로 (제안: 직전 스냅샷 유지 + 실패 지표 증가) | 미확인 |
 | ADR2-004 | 풀 `maxSize`보다 많은 관리 요청 동시 실행 | `maxAcquireTime` 뒤 오류 응답, 같은 시간 게이트웨이 경로 지연 기준 이내 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest`): 풀이 차면 제한 시간 뒤 오류, 연결을 돌려주면 다시 됨. 게이트웨이 경로 지연은 미확인 |
-| ADR2-005 | 트랜잭션 중 제약 위반 | 부분 기록 없음, Redis 신호 미발행 | 미확인 |
+| ADR2-005 | 트랜잭션 중 제약 위반 | 부분 기록 없음, Redis 신호 미발행 | 부분 기록 없음은 확인됨(실행) (2026-12-27 WSL, `ApiTransactionTest`). Redis 신호는 미확인 |
 | ADR2-006 | 커밋 뒤 Redis 발행 실패 | DB 반영 유지, 다른 인스턴스가 재적재 주기 안에 반영 | 미확인 |
 | ADR2-007 | 같은 행 동시 modify | 두 요청 모두 성공, 뒤에 커밋한 값이 남음 (U5 = 마지막 저장 우선) | 미확인 |
-| ADR2-008 | 검증된 로그인 아이디 있음 / 없음 | 등록/수정 기록 칸 = 그 로그인 아이디 / 거절 | 저장소 부분은 확인됨(실행) (2026-12-25 WSL, `ApiStoreTest`, `ApiStoreConcurrencyTest`: 동시에 저장하는 4건이 섞이지 않음, 첫 저장 포함 블로킹 검출 0건). 관리 API에서 로그인 아이디를 Context에 넣는 것은 미확인 (P4-2) |
+| ADR2-008 | 검증된 로그인 아이디 있음 / 없음 | 등록/수정 기록 칸 = 그 로그인 아이디 / 거절 | 저장소 부분은 확인됨(실행) (2026-12-25 WSL, `ApiStoreTest`, `ApiStoreConcurrencyTest`: 동시에 저장하는 4건이 섞이지 않음, 첫 저장 포함 블로킹 검출 0건). 관리 API가 토큰의 로그인 아이디로 저장하는 것도 확인됨(실행) (2026-12-27 WSL, `ApiControllerTest`) |
 | ADR2-009 | `scroll` `page_size + 1` 경계 | `has_next` 정확 | 미확인 |
-| ADR2-010 | DB 응답 지연 주입 (긴 쿼리) | 관리 API 타임아웃 응답, 게이트웨이 경로 영향 없음, 서버 쪽 쿼리 종료(`pg_stat_activity`) 확인, 연결이 풀로 돌아옴 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest`): SQL 제한 시간 뒤 DB가 중단하고 연결을 다시 쓸 수 있음. 관리 API와 게이트웨이 경로는 미확인 |
+| ADR2-010 | DB 응답 지연 주입 (긴 쿼리) | 관리 API 타임아웃 응답, 게이트웨이 경로 영향 없음, 서버 쪽 쿼리 종료(`pg_stat_activity`) 확인, 연결이 풀로 돌아옴 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest`): SQL 제한 시간 뒤 DB가 중단하고 연결을 다시 쓸 수 있음. 관리 API는 제한 시간 뒤 `9999`이고 연결이 풀로 돌아옴 (12/27 WSL, `ApiControllerTimeoutTest`). 그동안 게이트웨이 경로가 받는 영향은 미확인 |
 | ADR2-011 | 재적재 트랜잭션 도중 다른 표 변경 커밋 | `REPEATABLE READ`로 스냅샷이 한 시점 기준으로 일관됨 | 미확인 |
 | ADR2-012 | `./gradlew --offline build` | 성공 (U8 해결 뒤) | 확인됨(실행) 12/14 첫 온라인 빌드 뒤 `--offline clean build` 성공, 12/15 재실행 성공 (P2-1 골격, R2DBC 의존 없는 상태). R2DBC 의존을 더한 뒤 12/25 WSL `--offline build` 성공 (707건 중 실패 0, 건너뜀 1) |
 | ADR2-013 | 잘못되거나 일부만 유효한 정책 데이터 적재 (예: 없는 API를 가리키는 권한) | 스냅샷 교체 안 함, 기존 스냅샷 유지 + ERROR 로그·지표 | 라우트 부분만 확인 (12/25 WSL, `DatabaseRouteTest`): 이전 목록 유지와 ERROR 로그. 권한, 정책 표와 지표는 미확인 |

@@ -86,7 +86,7 @@
 - 사용 범위: starter 사용 모듈. 예외 = common·auth JWT 필터가 HTTP 401에 `ERROR_9999` 코드와 단독 `ErrorDto`(`ApiResponse` 없음)를 반환 (`common/.../JwtAuthenticationFilter.java` 131행, `auth/.../JwtAuthenticationFilter.java` 86행; `auth.md` 2절)
 - 게이트웨이 결정 (2026-12-14 사용자 승인): starter와 분리한 4자리 숫자 코드 `1001`~`1006`을 401·403·404·429·503·504에 각각 배정
 - 게이트웨이 결정 보완 (2026-12-14 사용자 승인, ADR-014·#29): 범용 오류는 starter 값을 같은 뜻으로 재사용 (`0001`·`0002`·`0003` = 400, `9999` = 500, `ErrorInfo`는 고치지 않음). 업무 규칙 위반은 `0002` (12/26 고침). 게이트웨이 고유 상황은 1xxx (`1008` 정책 미적재·DB 불가 503 등). `extraMessage`는 starter와 같게 `DomainException`은 `문구 - 추가`(ADR-019), 그 밖 예외도 `ex.getMessage()`(ADR-020)
-- 게이트웨이 결정 보완 (2026-12-16 사용자 결정, ADR-017·P2-2): 프레임워크가 거절한 404 외 4xx(405·415·400 등)는 원래 상태 + 게이트웨이 코드 `1009`, `extraMessage` = `1009` 문구 (ADR-019, 거절 사유 원문 없음), WARN 한 줄. starter는 입력 해석 실패를 `0003`으로 내므로 관리 API 본문 해석 실패의 코드는 P4-2에서 다시 확인
+- 게이트웨이 결정 보완 (2026-12-16 사용자 결정, ADR-017·P2-2): 프레임워크가 거절한 404 외 4xx(405·415 등)는 원래 상태 + 게이트웨이 코드 `1009`, `extraMessage` = `1009` 문구 (ADR-019, 거절 사유 원문 없음), WARN 한 줄. 본문을 읽지 못한 것은 starter와 같게 `0003`, 필수 질의 파라미터가 없으면 `0001` (ADR-017)
 - 추가 사실 (VERIFIED-SRC, #29 조사): `RestErrorHandler`는 `HttpMessageNotReadableException`·`MethodArgumentTypeMismatchException` → `0003`, `MissingServletRequestParameterException` → `0001`, 그 밖의 `Exception` → `9999`이며 `extraMessage` = `ex.getMessage()`. 참고 모듈(`bond_market_making_order`·`risk_management`)에 409·중복 등록 처리 선례 없음, 업무 규칙 위반 = `ERROR_0002`(400). 화면 `tradegene-web/src/api/common/handler.ts` 42~50은 `errorCode`로 분기하지 않고 그대로 넘김
 
 ## PAT-003 성공 DTO snake_case
@@ -212,7 +212,7 @@
 
 - 사실: `@Transactional`은 application service에 둠, 조회는 `readOnly = true`. 예외 = common `UserDomainService`의 `REQUIRES_NEW` 3곳(로그인 실패 기록용, INFERRED)
 - 근거: common application 17 파일 / domain 1, `common_query/…/application/service/UserService.java` 53 (VERIFIED-SRC)
-- 적용: 적용. application service 메서드에 `@Transactional` (하나은행 123/148, 산업은행 163/176). `Mono`를 돌려주는 메서드에서도 되는지는 P4-2에서 테스트로 확인 (ADR-002). 참고 모듈의 "트랜잭션 안에서 Feign·Kafka 호출"(bond `BondMarketMakingOrderService.java:61·94·100`, VERIFIED-SRC)은 따르지 않음 → 커밋 뒤 신호 발행 [제안]
+- 적용: 적용. application service 메서드에 `@Transactional` (하나은행 123/148, 산업은행 163/176). `Mono`를 돌려주는 메서드에서도 됨 (VERIFIED-RUN, `ApiTransactionTest`, ADR-002). 참고 모듈의 "트랜잭션 안에서 Feign·Kafka 호출"(bond `BondMarketMakingOrderService.java:61·94·100`, VERIFIED-SRC)은 따르지 않음 → 커밋 뒤 신호 발행 [제안]
 
 ## PAT-015 등록/수정 기록 칸 `BaseEntity`
 
@@ -232,7 +232,7 @@
 - 사실: 코드 매핑은 복수형 snake_case 표 이름, 스키마는 `@Table`에 적지 않음, 키는 `GenerationType.IDENTITY`. 팀 DDL은 `CREATE TABLE IF NOT EXISTS <schema>.<table>`, PostgreSQL identity, 인덱스 `*_ix01`·`*_ux01`, `COMMENT ON TABLE/COLUMN` 형식을 사용함. 확인한 0.etc DDL의 schema-qualified CREATE·ALTER·INDEX 대상 590건은 `trg`였음 (확인됨(소스), 2026-12-14 SQL 조사)
 - 근거: `common/…/domain/model/Menu.java` 9~12 `@Table(name = "menus")`; `0.etc/DDL 신청 은행 내부/DDL_20261113_26(algo_schedules 판정 스케줄 테이블 추가).sql`; `0.etc/DDL 신청 은행 내부/DDL_20261115_41(algorithm_product_logs 영업일 이력 테이블 추가).sql` (확인됨(소스)). 예외 표명 `business_open_close`
 - DDL 관례: 등록/수정 기록 칸 `created_by varchar(20)`·`created_at timestamp`·`last_modified_by varchar(20)`·`last_modified_at timestamp` 반복. 확인한 기준 파일은 대부분 컬럼의 `NULL`·`NOT NULL`을 생략하고, 예외적으로 일부 설정 표에만 `NOT NULL`을 명시함. 0.etc SQL에서 FK·CHECK는 검색되지 않음 (확인됨(소스), 2026-12-14)
-- 적용: 게이트웨이 DDL은 팀 관례를 우선해 컬럼 `NULL`·`NOT NULL`·`CHECK` 및 FK를 두지 않음. 필수값과 `cancel_yn='N'`은 관리 API의 도메인 서비스가 보장하고 테스트로 확인함 (P4-2, 저장소는 검사하지 않음). 활성 행 partial UNIQUE 인덱스는 사용자 결정으로 유지. 기존 DDL은 `trg` 중심이나 독립 모듈 스키마명은 사용자 결정 `tagw`; 기존 엔티티와 달리 `@Table`에 `tagw.`을 직접 적음 (ADR-002 U10)
+- 적용: 게이트웨이 DDL은 팀 관례를 우선해 컬럼 `NULL`·`NOT NULL`·`CHECK` 및 FK를 두지 않음. 필수값과 `cancel_yn='N'`은 관리 API의 도메인 서비스(`ApiDomainService`)가 보장함 (`ApiManagementTest`로 확인, 저장소는 검사하지 않음). 활성 행 partial UNIQUE 인덱스는 사용자 결정으로 유지. 기존 DDL은 `trg` 중심이나 독립 모듈 스키마명은 사용자 결정 `tagw`; 기존 엔티티와 달리 `@Table`에 `tagw.`을 직접 적음 (ADR-002 U10)
 
 ## PAT-017 Redis 직렬화·키 이름
 
@@ -361,7 +361,7 @@
 
 - 사실: `@RestController @RequiredArgsConstructor @RequestMapping`, `private final XxxUseCase`, `ResponseEntity<ApiResponse<…>>`, 변환 `_set…`, 구역 주석
 - 근거: code-conventions.md 3.1 (VERIFIED-SRC)
-- 적용: 부분 적용. 반환 `Mono<…>`. DTO 복사는 `MapperUtil` (PAT-045). `@QueryString`은 MVC 전용이라 P4-2에서 정함
+- 적용: 부분 적용. 반환 `Mono<…>`. DTO 복사는 `MapperUtil` (PAT-045). `@QueryString`은 MVC 전용이라 같은 이름의 애너테이션과 WebFlux용 리졸버를 만듦 (P4-3에서 구현)
 
 ## PAT-034 포트 인터페이스·메서드 이름
 
@@ -434,7 +434,7 @@
 
 - 사실: 컨트롤러가 `MapperUtil.copyProperties`·`@QueryString`(starter MVC 리졸버)·`WorkContextUtil`을 씀
 - 근거: BM `…/web/BondMarketMakingOrderController.java` 217·459, `tradegene-starter/…/utils/MapperUtil.java` 33~38 (예외를 삼키고 덜 채운 객체 반환) (VERIFIED-SRC)
-- 적용: 부분 적용. `MapperUtil.copyProperties`는 게이트웨이 `utils`에 같은 코드로 두고 씀. 복사 오류를 넘기는 것은 대체값 금지의 예외 (ADR-018 4-3절). GET 질의 DTO 바인딩은 P4-2에서 정함 (open-questions Q25)
+- 적용: 부분 적용. `MapperUtil.copyProperties`는 게이트웨이 `utils`에 같은 코드로 두고 씀. 복사 오류를 넘기는 것은 대체값 금지의 예외 (ADR-018 4-3절). GET 질의 DTO 바인딩은 P4-3에서 구현 (open-questions Q25)
 - 이유: `@QueryString`과 `WorkContextUtil`은 MVC와 스레드 기준이라 WebFlux에서 쓸 수 없음
 
 ## 모듈 간 차이 요약

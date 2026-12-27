@@ -2,7 +2,7 @@
 
 - 게이트웨이가 하위 서비스로 넘기는 요청을 어떻게 인증하고 신원 헤더를 어떻게 바꾸는지 적습니다.
 - 설계 배경 = [architecture.md](architecture.md), 키 설정 = [configuration.md](configuration.md) 2-3절, 오류 코드 = [api.md](api.md).
-- 상태: common, auth, 게이트웨이 토큰 검증, SDK 로그인, 화면의 웹 세션 쿠키 확인 구현됨 (P3-1, P3-2, P3-6, P3-7). auth 토큰의 로그인 아이디 조회는 미구현 (P3-3) → 그 전까지 auth 토큰은 검증을 통과해도 401. 관리 API(`/admin`·`/api`) 인가는 별도 작업 (ADR-010).
+- 상태: common, auth, 게이트웨이 토큰 검증, SDK 로그인, 화면의 웹 세션 쿠키 확인 구현됨 (P3-1, P3-2, P3-6, P3-7). auth 토큰의 로그인 아이디 조회는 미구현 (P3-3) → 그 전까지 auth 토큰은 검증을 통과해도 401. 관리 API는 common Bearer 토큰 확인까지 구현됨, 역할 확인은 미구현 (6절, ADR-010).
 
 ## 1. 발급처
 
@@ -21,7 +21,7 @@
 
 - 게이트웨이 라우트로 하위 서비스에 넘기는 모든 요청에 적용합니다 (전역 필터 `JwtAuthenticationFilter`, ADR-028). 인증을 건너뛰는 라우트는 없습니다.
 - 예약 경로(`/admin`·`/api`·`/metrics`)는 예약 경로 필터가 먼저 404로 막으므로 이 필터까지 오지 않습니다.
-- 게이트웨이 자신의 지표·헬스(`/metrics/...`)와 관리 API, SDK 로그인(`POST /api/user/login`)은 라우트를 거치지 않아 대상이 아닙니다.
+- 게이트웨이 자신의 지표·헬스(`/metrics/...`)와 SDK 로그인(`POST /api/user/login`)은 라우트를 거치지 않아 대상이 아닙니다. 관리 API(`/api/...`)는 다른 필터가 확인합니다 (6절).
 - `/app/common/api/user/login`은 라우트이므로 토큰이 필요합니다.
 
 ## 3. 처리 순서
@@ -111,21 +111,21 @@
 
 ## 4. 실패 응답
 
-- 화면 주소 확인(3절)에 걸린 요청만 403이고, 모든 인증 실패는 HTTP 401, `{"status":"error","content":{"errorCode":"1001","errorMessage":"인증에 실패했습니다.","extraMessage":"인증에 실패했습니다."}}` 하나입니다. 실패 사유(만료·서명 불일치 등)는 응답에 넣지 않습니다.
+- 화면 주소 확인(3절)에 걸린 요청과 관리 API를 다른 자격 증명으로 부른 요청(6절)만 403이고, 모든 인증 실패는 HTTP 401, `{"status":"error","content":{"errorCode":"1001","errorMessage":"인증에 실패했습니다.","extraMessage":"인증에 실패했습니다."}}` 하나입니다. 실패 사유(만료·서명 불일치 등)는 응답에 넣지 않습니다.
 - 하위 서비스는 호출하지 않습니다.
 - 로그: 전역 예외 처리기가 WARN 한 줄(메서드·경로·코드)만 남깁니다. 토큰·쿠키·클레임은 남기지 않습니다. `LOG_LEVEL`이 `ERROR`이면 이 줄은 보이지 않습니다.
 - 실패 사유는 접근 로그의 `reason` 칸에 남습니다 ([architecture.md](architecture.md) 3-4절).
 
   | `reason` | 뜻 |
   |---|---|
-  | `TOKEN_MISSING` | 토큰이 없거나 빈 값 |
+  | `TOKEN_MISSING` | 토큰이 없거나 빈 값. 관리 API를 쿠키만으로 부름 (403 `1002`) |
   | `CREDENTIAL_DUPLICATED` | `Authorization`이나 토큰 쿠키가 둘 이상. 세션 쿠키가 겹침 (같은 이름, 두 이름, 조각과 한 덩어리) |
   | `AUTHORIZATION_INVALID` | `Authorization`이 `Bearer <토큰>` 모양이 아님 |
   | `TOKEN_MALFORMED` | 토큰을 읽을 수 없음 (형식, 인코딩, 압축). 세션 쿠키의 이름이나 조각이 틀림 |
   | `ALGORITHM_NOT_ALLOWED` | 허용하지 않는 서명, 암호 알고리즘이거나 서명이 없음 |
   | `SIGNATURE_INVALID` | 서명 불일치. 세션 쿠키를 풀지 못함 (다른 키, 변조, 마지막 조각이 빠짐) |
   | `TOKEN_EXPIRED` | 만료 |
-  | `ISSUER_INVALID` | 발급자(`iss`)가 규칙과 다름 |
+  | `ISSUER_INVALID` | 발급자(`iss`)가 규칙과 다름. 관리 API를 auth 토큰이나 게이트웨이 토큰으로 부름 (403 `1002`) |
   | `CLAIM_INVALID` | 만료 시각, 로그인 아이디, 사용자 ID가 없거나 모양이 다름. 아직 유효하지 않은 토큰(`nbf`)도 포함 |
   | `EMPLOYEE_NUMBER_MISSING` | 검증은 통과했으나 로그인 아이디를 알 수 없음 (auth 토큰) |
   | `ORIGIN_MISSING` | 세션 쿠키로 온 POST나 웹소켓에 `Origin`이 없음 (403 `1002`) |
@@ -145,13 +145,30 @@
 - 로그인한 사용자는 연결된 서비스의 API를 모두 부를 수 있습니다. 역할별 API 권한은 미구현입니다 (P4).
 - 비밀번호와 토큰은 로그에 남기지 않습니다.
 
-## 6. 서명 키
+## 6. 관리 API 인증
+
+- `gateway.admin.enabled`가 `true`일 때만 관리 API와 이 필터가 만들어집니다. 기본은 꺼져 있어 404 `1003`입니다.
+- `/api/`로 시작하는 모든 경로에 걸립니다. SDK 로그인(`/api/user/login`)만 뺍니다. 퍼센트 인코딩(`/%61pi/...`)이나 `;`를 넣어 다르게 적은 경로도 컨트롤러가 같은 경로로 보면 막습니다.
+- 토큰은 `Authorization: Bearer <common 토큰>`으로만 받습니다. 쿠키는 다른 웹 페이지가 시킨 요청에도 붙으므로 받지 않습니다.
+
+| 들어온 것 | 결과 |
+|---|---|
+| 유효한 common Bearer 토큰 (쿠키가 함께 있어도 Bearer만 봄) | 통과 |
+| 토큰도 쿠키도 없음, `Authorization`이 Bearer 모양이 아니거나 2개 이상, 검증 실패 (만료, 서명 등 3절의 규칙) | 401 `1001` |
+| 유효한 auth 토큰, 게이트웨이 토큰 | 403 `1002` |
+| `Authorization` 없이 `test_token`, `jwt_token`, 웹 세션 쿠키만 있음 (유효한지는 보지 않음) | 403 `1002` |
+| `Origin`이 `gateway.cors.allowed-origins`에 없음 (인증보다 먼저) | 403 (본문 없음) |
+
+- 통과하면 토큰의 로그인 아이디가 등록자와 수정자로 저장됩니다. 요청 헤더 `employee_number`는 보지 않습니다.
+- 지금은 유효한 common 토큰이 있으면 누구나 부를 수 있습니다. 관리자 역할(유형 `01`) 확인은 미구현입니다 (P4-9, ADR-010) → 그 전에는 켜지 않습니다. `DevRouteConfigTest`가 `dev` 설정에 켜져 있으면 실패합니다.
+
+## 7. 서명 키
 
 - 키 설정 = [configuration.md](configuration.md) 2-3절. common 키가 64바이트 미만, auth 키가 32바이트 미만, 게이트웨이 키가 48바이트 미만이거나, 키·`jwt.auth.issuer`가 없으면 게이트웨이가 기동하지 않습니다.
 - `jwt.web-session.secret`이 없거나 비어도 기동하지 않습니다. 화면의 `NEXTAUTH_SECRET`과 같은 값이어야 하고, 바꿀 때 화면과 함께 바꿉니다.
 - common, auth 키를 바꿀 때는 common·auth·게이트웨이를 함께 바꿉니다 ([runbook.md](runbook.md) 5절). `jwt.gateway.secret`은 게이트웨이만 쓰므로 혼자 바꿀 수 있습니다.
 
-## 7. 확인 상태
+## 8. 확인 상태
 
 | 항목 | 상태 |
 |---|---|
@@ -160,14 +177,16 @@
 | 게이트웨이 토큰 발행과 검증 | 로컬 테스트로 확인 (`UserLoginTest`, `GatewayTokenDomainServiceTest`, `GatewayJwtAuthenticationTest`, `ServiceRouteTest`). 개발 서버에서 실제 common으로 로그인해 조회와 주문 1건이 전달됨 (2026-12-24) |
 | 로그인 이력의 IP | 개발 서버에서 저장됨. 실제 PC의 IP와는 다름 (노드 주소로 추정) |
 | 웹 세션 쿠키 확인, 화면 주소 확인, 웹소켓 | 로컬 테스트로 확인 (`SessionCookieAuthenticationTest`, `CorsTest`, `WebSocketRouteTest`). NextAuth 4.24.14가 만든 쿠키도 해독함 (`JwtConfigTest`). 개발 서버의 실제 쿠키와 브라우저는 서버 미확인 |
+| 관리 API 인증 (6절) | 로컬 테스트로 확인 (`AdminAuthenticationTest`, `ApiControllerTest`, `UserLoginDisabledTest`). 개발 서버에서는 켜지 않아 서버 미확인 |
 | 실제 auth(SSO) 토큰 검증 | 서버 미확인 (로그인 아이디 조회 P3-3 뒤 확인) |
 | 운영 키·클레임이 개발과 같은지 | 모름 |
 
-## 8. 관련 코드
+## 9. 관련 코드
 
 | 역할 | 클래스 (`commandservice` 아래) |
 |---|---|
 | 필터 (자격 증명 고르기·헤더 교체) | `infrastructure/adapter/gateway/JwtAuthenticationFilter` |
+| 관리 API 인증 | `infrastructure/adapter/gateway/AdminAuthenticationFilter` |
 | 웹 세션 쿠키 고르기와 조각 잇기 | `infrastructure/adapter/gateway/WebSessionCookieResolver` |
 | `JwtParser` 설정 (발급처별 키·알고리즘 고정·zip 거절·auth와 게이트웨이 `iss`), 게이트웨이 서명 키 | `infrastructure/config/JwtConfig` |
 | 발급처 분기·Bearer `alg` 판별·클레임 검사 | `domain/service/AuthenticationDomainService` |

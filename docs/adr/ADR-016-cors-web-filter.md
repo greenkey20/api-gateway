@@ -39,6 +39,7 @@
 
 - `CorsWebFilter` 빈 1개를 모든 경로(`/**`)에 적용. 값은 starter와 같게 GET·POST, 모든 헤더, credentials 허용
 - 허용하는 화면 주소는 설정에 적은 것만 (ADR-038)
+- `CorsWebFilter`는 관리 API 인증 필터(`AdminAuthenticationFilter`)보다 먼저 실행함 (`CorsConfig`의 `@Order`) → 사전 요청에는 토큰이 없어, 인증이 먼저면 401로 막힘
 - 기본 필터 `DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST` → 게이트웨이 값(먼저 붙은 것) 하나만 남김
 - `Vary`는 목록 헤더라 중복이어도 동작에 지장이 없어 제거 대상에서 뺌
 
