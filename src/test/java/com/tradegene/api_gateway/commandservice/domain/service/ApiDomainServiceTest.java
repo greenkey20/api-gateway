@@ -15,7 +15,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.data.domain.Slice;
 
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollQueryReaderInput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollQueryReaderOutput;
+import com.tradegene.api_gateway.commandservice.application.ports.out.ApiQueryReader;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiReader;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiStore;
 import com.tradegene.api_gateway.commandservice.domain.dto.ApiCancelDomainServiceInput;
@@ -24,6 +28,8 @@ import com.tradegene.api_gateway.commandservice.domain.dto.ApiModifyDomainServic
 import com.tradegene.api_gateway.commandservice.domain.dto.ApiModifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.dto.ApiRegisterDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.ApiRegisterDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiScrollDomainServiceInput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiScrollDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
@@ -37,10 +43,10 @@ class ApiDomainServiceTest {
     private final FakeTable table = new FakeTable();
 
     private final ApiDomainService apiDomainService =
-            new ApiDomainService(table, table, new RouteDomainService(null, null, null));
+            new ApiDomainService(table, table, table, new RouteDomainService(null, null, null));
 
     /** 부른 순서를 적는 메모리 목록 */
-    private static class FakeTable implements ApiReader, ApiStore {
+    private static class FakeTable implements ApiReader, ApiQueryReader, ApiStore {
 
         private final List<Api> rows = new ArrayList<>();
 
@@ -65,6 +71,12 @@ class ApiDomainServiceTest {
                 calls.add("조회");
                 return Flux.fromIterable(rows);
             }).filter(api -> cancelYn.equals(api.getCancelYn()));
+        }
+
+        @Override
+        public Mono<Slice<ApiScrollQueryReaderOutput>> scroll(ApiScrollQueryReaderInput queryInput) {
+            calls.add("목록 조회");
+            return Mono.error(new UnsupportedOperationException());
         }
 
         @Override
@@ -334,5 +346,19 @@ class ApiDomainServiceTest {
         assertThat(table.calls).startsWith("잠금").endsWith("저장");
         assertThat(table.calls.subList(1, table.calls.size() - 1)).isNotEmpty().containsOnly("조회");
         table.calls.clear();
+    }
+
+    /* ===== 목록 조회 ===== */
+
+    @Test
+    @DisplayName("건수가 없거나 0이면 0001 오류 신호이고 조회하지 않음")
+    void 목록_조회_건수_없음() {
+        Mono<ApiScrollDomainServiceOutput> result = apiDomainService.scroll(new ApiScrollDomainServiceInput());
+
+        assertThatThrownBy(result::block).isInstanceOfSatisfying(DomainException.class, e -> {
+            assertThat(e.getErrorInfo()).isEqualTo(ErrorInfo.ERROR_0001);
+            assertThat(e.getMessage()).endsWith(" - 페이지사이즈");
+        });
+        assertThat(table.calls).isEmpty();
     }
 }

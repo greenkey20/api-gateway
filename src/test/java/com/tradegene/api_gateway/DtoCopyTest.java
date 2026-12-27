@@ -3,25 +3,34 @@ package com.tradegene.api_gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.tradegene.api_gateway.base.BaseEntity;
 import com.tradegene.api_gateway.commandservice.application.dto.ApiCancelUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.ApiCancelUseCaseOutput;
 import com.tradegene.api_gateway.commandservice.application.dto.ApiModifyUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.ApiModifyUseCaseOutput;
 import com.tradegene.api_gateway.commandservice.application.dto.ApiRegisterUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.ApiRegisterUseCaseOutput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollQueryReaderInput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollQueryReaderOutput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollUseCaseInput;
+import com.tradegene.api_gateway.commandservice.application.dto.ApiScrollUseCaseOutput;
 import com.tradegene.api_gateway.commandservice.application.dto.AuthenticationVerifyUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.UserLoginUseCaseOutput;
@@ -33,6 +42,8 @@ import com.tradegene.api_gateway.commandservice.domain.dto.ApiModifyDomainServic
 import com.tradegene.api_gateway.commandservice.domain.dto.ApiModifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.dto.ApiRegisterDomainServiceInput;
 import com.tradegene.api_gateway.commandservice.domain.dto.ApiRegisterDomainServiceOutput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiScrollDomainServiceInput;
+import com.tradegene.api_gateway.commandservice.domain.dto.ApiScrollDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.dto.AuthenticationVerifyDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.dto.UserLoginDomainServiceOutput;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
@@ -41,6 +52,7 @@ import com.tradegene.api_gateway.commandservice.domain.service.UserDomainService
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.ApiCancelRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.ApiModifyRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.ApiRegisterRequest;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.ApiScrollRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.dto.UserLoginRequest;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.web.ApiController;
 import com.tradegene.api_gateway.commandservice.infrastructure.adapter.web.UserController;
@@ -60,7 +72,7 @@ class DtoCopyTest {
         UserDomainService userDomainService = new UserDomainService(null, null, null);
         ApiController apiController = new ApiController(null, null);
         ApiService apiService = new ApiService(null);
-        ApiDomainService apiDomainService = new ApiDomainService(null, null, null);
+        ApiDomainService apiDomainService = new ApiDomainService(null, null, null, null);
         return Stream.of(
                 // loginIpAddress는 접속 주소, tokenType은 정해 둔 값으로 따로 채움
                 Arguments.of(controller, "_setLoginUseCaseInput", new Object[]{filled(new UserLoginRequest()), HTTP_REQUEST}, "loginIpAddress"),
@@ -88,6 +100,13 @@ class DtoCopyTest {
                 Arguments.of(apiService, "_setCancelDomainServiceInput", new Object[]{filled(new ApiCancelUseCaseInput())}, ""),
                 Arguments.of(apiService, "_setCancelUseCaseOutput", new Object[]{filled(new ApiCancelDomainServiceOutput())}, ""),
                 Arguments.of(apiDomainService, "_setCancelOutput", new Object[]{filled(new Api())}, ""),
+                Arguments.of(apiController, "_setScrollUseCaseInput", new Object[]{filled(new ApiScrollRequest())}, ""),
+                Arguments.of(apiController, "_setScrollResponse",
+                        new Object[]{scrollOutput(new ApiScrollUseCaseOutput(), new ApiScrollUseCaseOutput.Row())}, ""),
+                Arguments.of(apiService, "_setScrollDomainServiceInput", new Object[]{filled(new ApiScrollUseCaseInput())}, ""),
+                Arguments.of(apiService, "_setScrollUseCaseOutput",
+                        new Object[]{scrollOutput(new ApiScrollDomainServiceOutput(), new ApiScrollDomainServiceOutput.Row())}, ""),
+                Arguments.of(apiDomainService, "_setScrollQueryInput", new Object[]{filled(new ApiScrollDomainServiceInput())}, ""),
                 // 등록할 때 번호는 DB가 매기고 cancelYn은 N으로 채움. 수정할 때 cancelYn은 조회한 값 그대로 둠
                 Arguments.of(apiDomainService, "_setRegisterApi", new Object[]{filled(new ApiRegisterDomainServiceInput())}, "apiId,cancelYn"),
                 Arguments.of(apiDomainService, "_setModifyApi",
@@ -107,20 +126,62 @@ class DtoCopyTest {
                 .allSatisfy((name, value) -> assertThat(source).containsEntry(name, value));
     }
 
-    /** 모든 칸에 서로 다른 값을 넣음. */
+    @Test
+    @DisplayName("조회한 Slice는 행의 모든 칸, 건수, 다음 여부가 옮겨짐")
+    void 조회한_Slice() {
+        ApiScrollQueryReaderOutput row = new ApiScrollQueryReaderOutput();
+        filled(row);
+
+        Object output = ReflectionTestUtils.invokeMethod(new ApiDomainService(null, null, null, null), "_setScrollOutput",
+                new SliceImpl<>(List.of(row), Pageable.ofSize(1), true));
+
+        assertThat(values(row)).isNotEmpty().doesNotContainValue(null);
+        assertThat(values(output)).isEqualTo(Map.of("grid", List.of(values(row)), "totalElements", 1L, "hasNext", true));
+    }
+
+    /** 목록 조회의 출력. grid에 모든 칸을 채운 행 하나를 넣음 */
+    private static Object scrollOutput(Object output, Object row) {
+        filled(output);
+        ReflectionTestUtils.setField(output, "grid", List.of(filled(row)));
+        return output;
+    }
+
+    /** 모든 칸에 서로 다른 값을 넣음. 목록(grid)은 부르는 쪽이 채움 */
     private static Object filled(Object dto) {
         long number = 1;
-        for (Field field : dto.getClass().getDeclaredFields()) {
-            Object value = field.getType() == Long.class ? (Object) number++ : field.getName();
+        for (Field field : fields(dto)) {
+            Class<?> type = field.getType();
+            if (type == List.class) {
+                continue;
+            }
+            Object value = field.getName();
+            if (type == Long.class || type == long.class) {
+                value = number++;
+            } else if (type == int.class) {
+                value = (int) number++;
+            } else if (type == boolean.class) {
+                value = true;
+            }
             ReflectionTestUtils.setField(dto, field.getName(), value);
         }
         return dto;
     }
 
+    /** 부모 클래스의 칸까지. 등록/수정 기록 칸(BaseEntity)은 옮기는 값이 아니라 저장할 때 채워지므로 뺌 */
+    private static List<Field> fields(Object dto) {
+        List<Field> fields = new ArrayList<>();
+        for (Class<?> type = dto.getClass(); type != Object.class && type != BaseEntity.class; type = type.getSuperclass()) {
+            fields.addAll(List.of(type.getDeclaredFields()));
+        }
+        return fields;
+    }
+
     private static Map<String, Object> values(Object dto) {
         Map<String, Object> values = new LinkedHashMap<>();
-        for (Field field : dto.getClass().getDeclaredFields()) {
-            values.put(field.getName(), ReflectionTestUtils.getField(dto, field.getName()));
+        for (Field field : fields(dto)) {
+            Object value = ReflectionTestUtils.getField(dto, field.getName());
+            // 목록은 행의 칸까지 비교함 (행의 클래스는 계층마다 다름)
+            values.put(field.getName(), value instanceof List<?> rows ? rows.stream().map(DtoCopyTest::values).toList() : value);
         }
         return values;
     }

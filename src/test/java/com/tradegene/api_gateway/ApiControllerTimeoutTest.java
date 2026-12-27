@@ -36,7 +36,7 @@ import reactor.core.publisher.Mono;
 
 /**
  * 저장 도중 DB가 답하지 않을 때: 제한 시간 안에 9999로 끝나고, DB가 돌아오면 풀의 연결 자리가 돌아와 다시 저장됨 (실제 PostgreSQL).
- * 라우트 원천은 properties라 저장만 함.
+ * 목록 조회도 제한 시간 안에 9999로 끝남. 라우트 원천은 properties라 저장만 함.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"gateway.admin.enabled=true",
         "gateway.route.source=properties", "gateway.admin.timeout=8s", "gateway.database.statement-timeout=3s",
@@ -92,6 +92,12 @@ class ApiControllerTimeoutTest {
         return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 
+    private CompletableFuture<HttpResponse<String>> scroll() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/api/scroll?page_size=10"))
+                .header("Authorization", "Bearer " + TestJwtTokens.validToken()).timeout(LIMIT).GET().build();
+        return httpClient.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
     private List<HttpResponse<String>> registerTogether(int count) throws Exception {
         List<CompletableFuture<HttpResponse<String>>> requests = new ArrayList<>();
         for (int i = 1; i <= count; i++) {
@@ -128,6 +134,24 @@ class ApiControllerTimeoutTest {
         assertThat(rowCount()).isEqualTo("0");
         assertThat(registerTogether(5)).extracting(HttpResponse::statusCode).containsOnly(200);
         assertThat(rowCount()).isEqualTo("5");
+    }
+
+    @Test
+    @DisplayName("DB가 멎으면 목록 조회도 제한 시간(8초) 무렵 500·9999이고, DB가 풀리면 다시 조회됨")
+    void DB가_멎은_목록_조회() throws Exception {
+        assertThat(scroll().get(LIMIT.toSeconds(), TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+
+        PostgresTestContainer.pause();
+        try {
+            long start = System.nanoTime();
+            assertSystemError(scroll().get(LIMIT.toSeconds(), TimeUnit.SECONDS));
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofSeconds(7), Duration.ofSeconds(16));
+        } finally {
+            PostgresTestContainer.resume();
+        }
+
+        await().atMost(LIMIT).untilAsserted(() -> assertThat(connectionPool.getMetrics().orElseThrow().acquiredSize()).isZero());
+        assertThat(scroll().get(LIMIT.toSeconds(), TimeUnit.SECONDS).statusCode()).isEqualTo(200);
     }
 
     @Test
