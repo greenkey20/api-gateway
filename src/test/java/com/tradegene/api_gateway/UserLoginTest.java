@@ -188,9 +188,9 @@ class UserLoginTest {
     }
 
     @Test
-    @DisplayName("JSON이 아닌 본문은 400·1009, common 호출 0건, 응답·로그에 본문 내용 없음")
-    void 깨진_본문_1009(CapturedOutput output) throws Exception {
-        assertError(login("{\"password\":\"" + PASSWORD), 400, "1009", 0);
+    @DisplayName("JSON이 아닌 본문은 400·0003, common 호출 0건, 응답·로그에 본문 내용 없음")
+    void 깨진_본문_0003(CapturedOutput output) throws Exception {
+        assertError(login("{\"password\":\"" + PASSWORD), 400, "0003", 0);
 
         assertThat(output.getAll()).doesNotContain(PASSWORD);
     }
