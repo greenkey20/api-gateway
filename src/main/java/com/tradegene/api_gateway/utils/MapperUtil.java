@@ -30,4 +30,19 @@ public class MapperUtil {
 
         return (T) target;
     }
+
+    /** 있는 객체에 덮어씀. 원본에 없는 칸은 그대로 두고, 넘긴 객체를 돌려줌. 오류는 위와 같이 넘김 */
+    public static Object copyProperties(Object source, Object target) {
+        try {
+            if (source == null) {
+                return target;
+            }
+
+            BeanUtils.copyProperties(source, target);
+        } catch (Exception ex) {
+            log.error(ex.getMessage());
+        }
+
+        return target;
+    }
 }

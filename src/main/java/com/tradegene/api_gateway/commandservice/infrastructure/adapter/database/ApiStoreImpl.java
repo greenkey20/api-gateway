@@ -13,6 +13,11 @@ public class ApiStoreImpl implements ApiStore {
     private final ApiRepository apiRepository;
 
     @Override
+    public Mono<Void> lock() {
+        return apiRepository.lock();
+    }
+
+    @Override
     public Mono<Api> save(Api api) {
         return apiRepository.save(api);
     }
