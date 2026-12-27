@@ -57,13 +57,14 @@ common은 비밀번호가 5회 틀리면 계정을 잠급니다. 게이트웨이
 
 ## 관리 API
 
-라우트 목록(`tagw.apis`)을 등록, 수정, 취소합니다. 설정 `gateway.admin.enabled`가 `true`인 환경에서만 열리고, 기본은 꺼져 있어 404 `1003`입니다. common Bearer 토큰이 필요합니다 ([authentication.md](authentication.md) 6절). 목록 조회 API는 아직 없습니다.
+라우트 목록(`tagw.apis`)을 등록, 수정, 취소, 조회합니다. 설정 `gateway.admin.enabled`가 `true`인 환경에서만 열리고, 기본은 꺼져 있어 404 `1003`입니다. common Bearer 토큰이 필요합니다 ([authentication.md](authentication.md) 6절).
 
 | 요청 | 하는 일 |
 |---|---|
 | `POST /api/api/register` | 라우트 등록 |
 | `POST /api/api/modify` | 라우트 수정. 모든 칸을 보냄 (보낸 값으로 모두 바뀜) |
 | `POST /api/api/cancel` | 라우트 취소. 행은 남고 `cancel_yn`이 `Y`가 됨 |
+| `GET /api/api/scroll` | 취소하지 않은 라우트를 번호 순으로 나눠 조회 |
 
 등록 요청. 칸의 뜻과 규칙은 아래 "DB 표"의 `tagw.apis`에 있습니다.
 
@@ -73,7 +74,7 @@ common은 비밀번호가 5회 틀리면 계정을 잠급니다. 게이트웨이
 
 수정 요청은 여기에 `"api_id": 1`(라우트 번호)을 더하고, 취소 요청은 `{"api_id": 1}`만 보냅니다. `api_id`에 소수를 보내면 기존 서비스와 같게 소수점 아래를 버립니다 (`3.9` → `3`).
 
-응답 (200, 세 API가 같음)
+등록, 수정, 취소의 응답 (200, 세 API가 같음)
 
 ```json
 {"status":"success","content":{"api_id":1,"api_identification":"API0000001","api_name":"채권 주문"}}
@@ -99,6 +100,36 @@ common은 비밀번호가 5회 틀리면 계정을 잠급니다. 게이트웨이
 - `1008`과 `9999`를 받았을 때 할 일은 [runbook.md](runbook.md) 2-4절에 있습니다.
 - 등록, 수정, 취소는 한 번에 하나씩 처리합니다. 겹쳐 온 요청은 앞의 저장이 끝날 때까지 기다렸다가 그 결과를 보고 판단하고, 5초를 넘기면 `9999`이며 저장되지 않습니다. 기다리는 동안에도 라우트 적재와 요청 전달은 그대로 됩니다.
 - 한 서비스에 활성 행이 하나뿐이면 수정으로 등록 단위를 바꿀 수 있습니다. 서비스 단위 1행을 API 단위 여러 행으로 한 번에 바꾸는 API는 미구현입니다 (P4-5).
+
+### 목록 조회
+
+`GET /api/api/scroll?page_size=20&last_api_id=0&service_name=bond`
+
+| 질의 | 필수 | 뜻 |
+|---|---|---|
+| `page_size` | 필수 | 한 번에 받을 건수 |
+| `last_api_id` | 선택 | 앞에서 받은 마지막 행의 `api_id`. 그보다 큰 번호부터 돌려줌. 없거나 0이면 처음부터 |
+| `api_identification`, `api_name`, `service_name` | 선택 | 이 글자가 들어 있는 행. 대소문자를 가리지 않고, `%`와 `_`도 글자로 찾음 |
+| `http_method` | 선택 | 값이 똑같은 행. 대소문자를 가림 |
+
+```json
+{"status":"success","content":{"total_elements":1,"has_next":false,"grid":[{"api_id":1,"api_identification":"API0000001","api_name":"채권 주문","http_method":"ALL","request_path":"/app/bond-order/**","service_name":"bond-order"}]}}
+```
+
+- 번호 오름차순입니다. `has_next`가 `true`면 마지막 행의 `api_id`를 `last_api_id`로 보내 이어 받습니다.
+- `total_elements`는 이번 응답의 건수입니다. 전체 건수가 아닙니다 (기존 서비스와 같음).
+- `page_size`의 상한은 없습니다 (기존 서비스와 같음).
+- 조건을 여러 개 보내면 모두 맞는 행만 나옵니다. 값이 비어 있으면 그 조건은 걸지 않습니다.
+- DB의 목록을 보여 줍니다. 저장했으나 반영하지 못한(`1008`) 행도 나오므로, 지금 전달되는 라우트와 다를 수 있습니다.
+- 등록자와 수정자는 나오지 않습니다. 찾는 방법은 [runbook.md](runbook.md) 2-4절에 있습니다.
+
+| 상황 | 응답 | `extraMessage`의 추가 정보 |
+|---|---|---|
+| `page_size`가 없거나 0 | 400 `0001` | `페이지사이즈` |
+| 숫자 칸에 글자가 있음 | 400 `0003` | `칸 형식 오류 - last_api_id` |
+| `=`가 없는 질의 | 400 `0003` | `질의 형식 오류 - last_api_id ('=' 없음)` |
+| 질의에 잘못된 `%` 표기가 있음 (예: `%zz`) | 400, 본문 없음 | 없음. 서버가 주소를 읽다가 먼저 거절함 |
+| `page_size`가 음수, DB 오류, 20초 안에 조회가 끝나지 않음 | 500 `9999` | 예외 원문 |
 
 ## 게이트웨이 오류 응답
 

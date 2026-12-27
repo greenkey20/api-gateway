@@ -11,6 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** API 목록 UseCase 구현. 메서드 하나가 트랜잭션 하나이고, 돌려준 Mono가 끝날 때 커밋하거나 되돌림. */
 @Slf4j
 @Service
@@ -64,6 +67,21 @@ public class ApiService implements ApiUseCase {
                 .map(this::_setCancelUseCaseOutput);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Mono<ApiScrollUseCaseOutput> scroll(ApiScrollUseCaseInput input) {
+
+        /* =================================================================
+         * DomainService 호출
+         * ================================================================= */
+        ApiScrollDomainServiceInput domainServiceInput = _setScrollDomainServiceInput(input);
+        return apiDomainService.scroll(domainServiceInput)
+                /* =================================================================
+                 * 출력값 조립
+                 * ================================================================= */
+                .map(this::_setScrollUseCaseOutput);
+    }
+
     private ApiRegisterDomainServiceInput _setRegisterDomainServiceInput(ApiRegisterUseCaseInput input) {
         return MapperUtil.copyProperties(input, ApiRegisterDomainServiceInput.class);
     }
@@ -86,5 +104,33 @@ public class ApiService implements ApiUseCase {
 
     private ApiCancelUseCaseOutput _setCancelUseCaseOutput(ApiCancelDomainServiceOutput domainServiceOutput) {
         return MapperUtil.copyProperties(domainServiceOutput, ApiCancelUseCaseOutput.class);
+    }
+
+    private ApiScrollDomainServiceInput _setScrollDomainServiceInput(ApiScrollUseCaseInput input) {
+        return MapperUtil.copyProperties(input, ApiScrollDomainServiceInput.class);
+    }
+
+    private ApiScrollUseCaseOutput _setScrollUseCaseOutput(ApiScrollDomainServiceOutput domainServiceOutput) {
+        /* =================================================================
+         * DTO 선언 & Copy
+         * ================================================================= */
+        ApiScrollUseCaseOutput output = MapperUtil.copyProperties(domainServiceOutput, ApiScrollUseCaseOutput.class);
+
+        /* =================================================================
+         * Inner DTO 선언 & Copy
+         * ================================================================= */
+        List<ApiScrollUseCaseOutput.Row> grid = new ArrayList<>();
+        for (ApiScrollDomainServiceOutput.Row temp : domainServiceOutput.getGrid()) {
+            ApiScrollUseCaseOutput.Row row = new ApiScrollUseCaseOutput.Row();
+            MapperUtil.copyProperties(temp, row);
+            grid.add(row);
+        }
+
+        output.setGrid(grid);
+
+        /* =================================================================
+         * DTO return
+         * ================================================================= */
+        return output;
     }
 }

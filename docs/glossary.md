@@ -99,7 +99,7 @@
 | 표 잠금 (`LOCK TABLE … SHARE ROW EXCLUSIVE`) | 트랜잭션이 끝날 때까지 다른 트랜잭션이 같은 표에 저장하지 못하게 막는 PostgreSQL 명령. 이 종류는 조회를 막지 않음 | 관리 API가 `tagw.apis`에 저장하기 전에 씀. 겹쳐 온 요청이 서로 맞지 않는 행을 함께 저장하는 것을 막음 | P1 | `docs/learning/r2dbc.md` | PostgreSQL 문서 "Explicit Locking" |
 | Transaction Isolation (`READ COMMITTED`·`REPEATABLE READ`) | 동시에 실행되는 트랜잭션이 서로의 변경을 어디까지 보는지 정하는 수준. PostgreSQL 기본 `READ COMMITTED`는 문장마다, `REPEATABLE READ`는 트랜잭션 전체가 한 스냅샷을 봄 | 정책 재적재가 여러 표를 한 시점 기준으로 읽도록 `REPEATABLE READ` [제안] (ADR-002) | P1 | — | PostgreSQL 문서 "Transaction Isolation" |
 | Last-known-good Snapshot | 재적재가 실패했을 때 유지하는 마지막 정상 정책 사본 | 재적재 실패 때 유지 여부·최대 경과 시간은 미결 (ADR-002 U3) | P1 | — | — |
-| Keyset Pagination | 마지막으로 본 키보다 큰 행을 읽어 다음 페이지를 만드는 방식 (offset 미사용) | 관리 API `scroll` (`last_<키>`·`has_next`, PAT-011) | P1 | — | — |
+| Keyset Pagination | 마지막으로 본 키보다 큰 행을 읽어 다음 페이지를 만드는 방식 (offset 미사용) | 관리 API `scroll` (`last_api_id`, `has_next`, `ApiQueryReaderImpl`, PAT-011) | P1 | — | — |
 | Optimistic Locking | 버전 값 비교로 동시 수정 충돌을 감지하고 한쪽을 거절하는 방식 | 관리 API 동시 수정 규칙 후보였으나 쓰지 않기로 함 → 마지막 저장 우선 (ADR-002 U5, P1-2 결정 1B) | P1 | — | — |
 
 ### 관측성

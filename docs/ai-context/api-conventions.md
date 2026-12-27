@@ -48,7 +48,7 @@
 
 | 항목 | 판정 | 이유 |
 |---|---|---|
-| `register/modify/cancel/scroll` 경로·`cancel_yn` | REUSE | 관리 API, 이후 화면 편입 비용 최소. 앞의 셋은 `ApiController`에 구현됨 (규격 = `guide/api.md` "관리 API"), `scroll`은 P4-3 |
+| `register/modify/cancel/scroll` 경로·`cancel_yn` | REUSE | 관리 API, 이후 화면 편입 비용 최소. `ApiController`에 구현됨 (규격 = `guide/api.md` "관리 API") |
 | snake_case 성공 DTO | REUSE | 화면 기대 형식 |
 | 계층·이름 규칙 | ADAPT | reactive 반환형 (`Mono`/`Flux`) |
 | DomainService 수동 검증 | REUSE | `ApiDomainService`의 `_check…Input`. Bean Validation은 쓰지 않음 |

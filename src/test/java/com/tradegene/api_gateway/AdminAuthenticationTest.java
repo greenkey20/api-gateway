@@ -201,7 +201,8 @@ class AdminAuthenticationTest {
                 .flatMap(mapping -> mapping.getPatternsCondition().getPatterns().stream())
                 .map(pattern -> pattern.getPatternString())
                 .filter(pattern -> pattern.startsWith("/api")).toList();
-        assertThat(paths).contains(PATH, "/api/user/login", "/api/api/register", "/api/api/modify", "/api/api/cancel");
+        assertThat(paths).contains(PATH, "/api/user/login", "/api/api/register", "/api/api/modify", "/api/api/cancel",
+                "/api/api/scroll");
 
         for (String path : Stream.concat(paths.stream(), Stream.of("/api", "/api/none", "/api/user/login/x", "/api/user/login/")).toList()) {
             for (String method : List.of("GET", "POST", "PUT", "DELETE")) {

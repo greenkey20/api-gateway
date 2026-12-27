@@ -97,6 +97,8 @@
 
 - `Mono`와 `Flux` 반환, WebClient를 쓰는 `CommonClientImpl`, R2DBC 저장소와 엔티티, `AuditConfig`
 - 게이트웨이 필터 5개와 관리 API 인증 필터(`AdminAuthenticationFilter`), 요청에 값을 붙이는 `RequestAttributes` (스레드에 값을 묶어 둘 수 없음)
+- 질의 문자열을 받는 `@QueryString`의 리졸버와 이를 등록하는 `WebConfig` (starter의 리졸버는 MVC용)
+- 목록 조회 `ApiQueryReaderImpl`: QueryDSL 대신 `Criteria`를 쓰고, QueryDSL이 해 주던 `%`와 `_` 처리를 직접 함
 - `RouteCacheStoreImpl`, `RouteService`가 직접 구독하는 것 (ADR-039)
 - 기존에 없는 기능: 로그인 API와 관리 API 켜고 끄기, `no-store`, 지표의 메서드 묶기, 준비 상태. 하나은행과 산업은행의 소스와 설정에서 찾아 모두 0개임을 확인함
 

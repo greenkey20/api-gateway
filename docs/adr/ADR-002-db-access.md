@@ -165,7 +165,7 @@
 
 | ID | 조건 | 기대 결과 | 실제 결과 |
 |---|---|---|---|
-| ADR2-001 | BlockHound 설치 상태에서 관리 API register·modify·cancel·scroll, 기동 적재, 신호 재적재 실행 | 검출 0건 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest` 22건): 저장, 조회, 연결 맺기에서 난수 읽기(4절 표 "BlockHound 예외") 말고는 검출 0건. 관리 API의 register, modify, cancel도 검출 0건 (12/27 WSL, `ApiControllerTest`, `ApiManagementTest`). scroll과 신호 재적재는 미확인 |
+| ADR2-001 | BlockHound 설치 상태에서 관리 API register·modify·cancel·scroll, 기동 적재, 신호 재적재 실행 | 검출 0건 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest` 22건): 저장, 조회, 연결 맺기에서 난수 읽기(4절 표 "BlockHound 예외") 말고는 검출 0건. 관리 API의 register, modify, cancel도 검출 0건 (12/27 WSL, `ApiControllerTest`, `ApiManagementTest`). scroll도 검출 0건 (12/28 WSL, `ApiScrollTest`). `R2dbcEntityTemplate`의 `.as(DTO)`는 첫 조회 때 클래스 파일을 읽어 검출됨 → 쓰지 않고 엔티티로 읽어 옮김. 신호 재적재는 미확인 |
 | ADR2-002 | DB 없이 기동 | U4 = A: 기동됨, readiness DOWN, 게이트웨이 경로 503 `1008`, DB 복구 뒤 첫 적재 성공 → readiness UP | 확인됨(실행) (2026-12-25 WSL, `RouteFirstLoadTest`). 라우트를 설정 파일에서 가져오면 DB 없이도 readiness UP이고 로그인과 전달이 됨 (`DatabaseUnavailableTest`) |
 | ADR2-003 | 적재 뒤 DB 중단 → 재적재 주기 경과 | U3 결정대로 (제안: 직전 스냅샷 유지 + 실패 지표 증가) | 미확인 |
 | ADR2-004 | 풀 `maxSize`보다 많은 관리 요청 동시 실행 | `maxAcquireTime` 뒤 오류 응답, 같은 시간 게이트웨이 경로 지연 기준 이내 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest`): 풀이 차면 제한 시간 뒤 오류, 연결을 돌려주면 다시 됨. 게이트웨이 경로 지연은 미확인 |
@@ -173,8 +173,8 @@
 | ADR2-006 | 커밋 뒤 Redis 발행 실패 | DB 반영 유지, 다른 인스턴스가 재적재 주기 안에 반영 | 미확인 |
 | ADR2-007 | 같은 행 동시 modify | 두 요청 모두 성공, 뒤에 커밋한 값이 남음 (U5 = 마지막 저장 우선) | 미확인 |
 | ADR2-008 | 검증된 로그인 아이디 있음 / 없음 | 등록/수정 기록 칸 = 그 로그인 아이디 / 거절 | 저장소 부분은 확인됨(실행) (2026-12-25 WSL, `ApiStoreTest`, `ApiStoreConcurrencyTest`: 동시에 저장하는 4건이 섞이지 않음, 첫 저장 포함 블로킹 검출 0건). 관리 API가 토큰의 로그인 아이디로 저장하는 것도 확인됨(실행) (2026-12-27 WSL, `ApiControllerTest`) |
-| ADR2-009 | `scroll` `page_size + 1` 경계 | `has_next` 정확 | 미확인 |
-| ADR2-010 | DB 응답 지연 주입 (긴 쿼리) | 관리 API 타임아웃 응답, 게이트웨이 경로 영향 없음, 서버 쪽 쿼리 종료(`pg_stat_activity`) 확인, 연결이 풀로 돌아옴 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest`): SQL 제한 시간 뒤 DB가 중단하고 연결을 다시 쓸 수 있음. 관리 API는 제한 시간 뒤 `9999`이고 연결이 풀로 돌아옴 (12/27 WSL, `ApiControllerTimeoutTest`). 그동안 게이트웨이 경로가 받는 영향은 미확인 |
+| ADR2-009 | `scroll` `page_size + 1` 경계 | `has_next` 정확 | 확인됨(실행) (2026-12-28 WSL, `ApiScrollTest`): 행 수가 `page_size`와 같음, 1건 많음, 1건 적음, 이어 읽기 |
+| ADR2-010 | DB 응답 지연 주입 (긴 쿼리) | 관리 API 타임아웃 응답, 게이트웨이 경로 영향 없음, 서버 쪽 쿼리 종료(`pg_stat_activity`) 확인, 연결이 풀로 돌아옴 | 저장소 부분만 확인 (12/25 WSL, `ApiStoreTest`): SQL 제한 시간 뒤 DB가 중단하고 연결을 다시 쓸 수 있음. 관리 API는 제한 시간 뒤 `9999`이고 연결이 풀로 돌아옴 (저장 12/27, 목록 조회 12/28 WSL, `ApiControllerTimeoutTest`). 그동안 게이트웨이 경로가 받는 영향은 미확인 |
 | ADR2-011 | 재적재 트랜잭션 도중 다른 표 변경 커밋 | `REPEATABLE READ`로 스냅샷이 한 시점 기준으로 일관됨 | 미확인 |
 | ADR2-012 | `./gradlew --offline build` | 성공 (U8 해결 뒤) | 확인됨(실행) 12/14 첫 온라인 빌드 뒤 `--offline clean build` 성공, 12/15 재실행 성공 (P2-1 골격, R2DBC 의존 없는 상태). R2DBC 의존을 더한 뒤 12/25 WSL `--offline build` 성공 (707건 중 실패 0, 건너뜀 1) |
 | ADR2-013 | 잘못되거나 일부만 유효한 정책 데이터 적재 (예: 없는 API를 가리키는 권한) | 스냅샷 교체 안 함, 기존 스냅샷 유지 + ERROR 로그·지표 | 라우트 부분만 확인 (12/25 WSL, `DatabaseRouteTest`): 이전 목록 유지와 ERROR 로그. 권한, 정책 표와 지표는 미확인 |
