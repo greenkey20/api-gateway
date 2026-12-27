@@ -121,8 +121,11 @@ public class ApiService implements ApiUseCase {
          * ================================================================= */
         List<ApiScrollUseCaseOutput.Row> grid = new ArrayList<>();
         for (ApiScrollDomainServiceOutput.Row temp : domainServiceOutput.getGrid()) {
-            grid.add(MapperUtil.copyProperties(temp, ApiScrollUseCaseOutput.Row.class));
+            ApiScrollUseCaseOutput.Row row = new ApiScrollUseCaseOutput.Row();
+            MapperUtil.copyProperties(temp, row);
+            grid.add(row);
         }
+
         output.setGrid(grid);
 
         /* =================================================================

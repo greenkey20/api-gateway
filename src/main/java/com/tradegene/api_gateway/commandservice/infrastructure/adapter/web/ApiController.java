@@ -166,8 +166,11 @@ public class ApiController {
          * ================================================================= */
         List<ApiScrollResponse.Row> grid = new ArrayList<>();
         for (ApiScrollUseCaseOutput.Row temp : useCaseOutput.getGrid()) {
-            grid.add(MapperUtil.copyProperties(temp, ApiScrollResponse.Row.class));
+            ApiScrollResponse.Row row = new ApiScrollResponse.Row();
+            MapperUtil.copyProperties(temp, row);
+            grid.add(row);
         }
+
         response.setGrid(grid);
 
         /* =================================================================
