@@ -26,10 +26,11 @@
 | 위치 | 포트는 `ports/out`, 구현은 `adapter/database`. 키는 도메인 서비스가 `Code.REDIS_…` 상수로 만듦 | `bond_market_making_order` `KrxMarketOrderCacheDomainService` |
 
 - BM과 RM에는 읽기만 있음. 저장은 common, data_management, rule에서 찾음. `…CacheStore` 10개는 모두 Redis
-- 게이트웨이의 `RouteCacheStore`는 이름의 모양만 같고 Redis가 아니라 게이트웨이 메모리의 목록임 (ADR-039). 이 패턴을 따라 쓰는 것은 Redis를 쓰기 시작하는 P4-6부터
+- 게이트웨이의 `RouteCacheStore`는 이름의 모양만 같고 Redis가 아니라 게이트웨이 메모리의 목록임 (ADR-039). 게이트웨이는 Redis를 신호(P4-6)에만 쓰고 값을 저장하지 않음
 
 ## 3. Pub/Sub (VERIFIED-SRC)
 
+- 하나은행과 산업은행 저장소에도 Redis 발행과 구독이 0개. `convertAndSend`는 하나은행 6개, 산업은행 7개 파일이고 모두 STOMP
 - Redis Pub/Sub (`RedisMessageListenerContainer`·`convertAndSend` on Redis) 사용처 없음
 - `websocket`의 `convertAndSend`는 STOMP `SimpMessageSendingOperations` (`MessagePublisherImpl.java` 9·16행)로, Redis가 아님
 
@@ -39,5 +40,5 @@
 |---|---|---|
 | String 키 + JSON 값 직렬화 | ADAPT | reactive 클라이언트로 같은 직렬화 [제안] |
 | 키 이름 `<종류>:<대상>` | REUSE | 기존 키와 같은 모양, 게이트웨이 접두 필요 [제안] |
-| Pub/Sub 정책 갱신 신호 | INVESTIGATE | 저장소 선례 없음 → 게이트웨이가 처음 도입, 신호 누락 대비 주기적 재적재 함께 [제안] |
-| 오류·재연결 처리 | INVESTIGATE | 기존 관례 확인 안 함 |
+| Pub/Sub 정책 갱신 신호 | 게이트웨이가 처음 만듦 | 모양은 Kafka의 `…Producer`, `…ProducerImpl`, `…Consumer`를 따름 (ADR-040). 30초 주기 재적재를 함께 둠 |
+| 오류·재연결 처리 | 게이트웨이가 처음 만듦 | 제한 시간 500ms, 끊긴 동안은 바로 실패 (ADR-040). 산업은행 저장소의 Redis 설정은 주소와 포트뿐 |

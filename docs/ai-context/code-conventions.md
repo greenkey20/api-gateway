@@ -69,7 +69,7 @@
 | 웹 요청·응답, 하위 호출 응답 = `@Data` + `@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)` | BM `adapter/dto/BondMarketMakingOrderRegisterRequest.java` 9~10, RM `adapter/dto/FimsSendAllResponse.java` 9~10 | 적용 [A]. `ErrorDto`는 `exception` 패키지 (camelCase, PAT-002, ADR-019) |
 | 목록 = 중첩 `public static class Row` (각자 `@Data`·`@JsonNaming`), 칸 `List<Row> grid` | BM `adapter/dto/BondMarketMakingOrderRegisterMultiRequest.java` 44~54 | 적용 |
 | scroll DTO = starter `ScrollRequestDto`·`ScrollPagingResponseDto` 상속 | RM `application/dto/FimsScrollUseCaseInput.java` 7 | 적용: `base`에 같은 이름의 클래스를 두고 상속함. 상속하는 DTO 하나은행 472개, 산업은행 692개 |
-| Kafka DTO = `@Data @NoArgsConstructor @AllArgsConstructor` | BM `application/dto/BondMarketMakingOrderRegisterAckProducerDto.java` 9~11 | 해당 없음. Redis 신호 DTO가 생기면 같은 모양 [제안] |
+| Kafka 발행 DTO = `@Data`만 (하나은행 77/89, 산업은행 96/105). 나머지는 `@Data @NoArgsConstructor @AllArgsConstructor` | BM `application/dto/BondMarketMakingOrderRegisterAckProducerDto.java` 9~11 | `RouteReloadProducerDto`는 `@Data`만 붙임 |
 | 이름: adapter.dto `…Request`·`…Response`·`…ConsumerDto` / application.dto `…UseCaseInput/Output`·`…ProducerDto`·하위 호출 응답 `…Response`·`…QueryReaderInput/Output` / domain.dto `…DomainServiceInput/Output` | 위 파일들, RM `adapter/dto/FimsSendAckConsumerDto.java` 8 | 적용 [A]. `…ConsumerDto` 위치는 BM(`application/dto`)·RM(`adapter/dto`)이 다름 → `adapter/dto` |
 | 칸 뒤 한글 `//` 주석 | BM RegisterUseCaseInput 27~55 | 적용 (선택) |
 | DTO에 엔티티(`domain/model`)를 담지 않음 | `application/dto`는 다른 서비스 40개 모두, `domain/dto`는 38개 중 35개 (12/25 집계). 담는 것은 `fix_engine_interface`, `krx_bond_interface`, `market_indicator_management`의 파일 4개 | 적용 [A]. application service도 엔티티를 쓰지 않음 (쓰는 곳 하나은행 0/98, 산업은행 1/116) [A] |

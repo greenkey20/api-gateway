@@ -94,11 +94,12 @@
 | 경로 매개변수 (matrix variable) | 경로 조각 뒤 `;` 다음에 붙는 값 (`/api;x=1`). 경로 매칭 때는 떼고 봄 | 예약 경로 판정 우회 수단이라 떼고 판정 (ADR-024) | P2 | — | RFC 3986 3.3, Spring `PathContainer` |
 | 점 조각 (dot segment) | 경로의 `.`·`..` 조각. 서버가 정규화하면 앞 조각을 지움 | 게이트웨이는 정규화하지 않고 거절 (ADR-024) | P2 | — | RFC 3986 5.2.4 |
 | Hop-by-hop 헤더 | 연결 구간마다만 의미가 있어 프록시가 전달하지 않는 헤더 (`Connection`·`Transfer-Encoding` 등) | 정적 라우트 테스트의 그대로 전달 비교에서 뺌. 하위로 보낼 `Connection`은 `Upgrade`만 남겨 신원 헤더가 지워지지 않게 함 (ADR-005) | P2 | — | RFC 9110 7.6.1 |
-| Policy Cache (정책 캐시) | 매 요청마다 DB를 읽지 않도록 정책을 메모리에 두는 것 | 원천은 DB, 인스턴스마다 메모리 사본 | P1 | — | — |
-| Redis Pub/Sub | Redis로 메시지를 구독자 전체에 방송하는 기능. 받지 못한 메시지는 다시 오지 않음 | 정책 변경 신호. 유실 대비 주기적 재적재를 함께 둠 | P1 | — | Redis 문서 |
+| Policy Cache (정책 캐시) | 매 요청마다 DB를 읽지 않도록 정책을 메모리에 두는 것 | 원천은 DB, 인스턴스마다 메모리 사본 | P1 | `docs/learning/policy-sync.md` | — |
+| Redis Pub/Sub | Redis로 메시지를 구독자 전체에 방송하는 기능. 받지 못한 메시지는 다시 오지 않음 | 라우트가 바뀌었다는 신호 (`RouteProducerImpl`, `RouteConsumer`). 놓칠 때를 대비해 30초마다 다시 적재함 (ADR-040) | P1 | `docs/learning/policy-sync.md` | Redis 문서 |
+| keepalive (TCP) | 오가는 것이 없는 연결에 가끔 신호를 보내 상대 호스트가 살아 있는지 보는 운영체제 기능. 프로그램이 답하는지는 보지 않음 | 게이트웨이의 DB 연결에 켬. 사라진 DB 호스트를 기다리는 접속이 끝나게 함. 호스트가 살아 있고 DB만 멎은 경우는 풀지 못함 (ADR-040) | P1 | `docs/learning/policy-sync.md` | Linux `tcp(7)` |
 | 표 잠금 (`LOCK TABLE … SHARE ROW EXCLUSIVE`) | 트랜잭션이 끝날 때까지 다른 트랜잭션이 같은 표에 저장하지 못하게 막는 PostgreSQL 명령. 이 종류는 조회를 막지 않음 | 관리 API가 `tagw.apis`에 저장하기 전에 씀. 겹쳐 온 요청이 서로 맞지 않는 행을 함께 저장하는 것을 막음 | P1 | `docs/learning/r2dbc.md` | PostgreSQL 문서 "Explicit Locking" |
 | Transaction Isolation (`READ COMMITTED`·`REPEATABLE READ`) | 동시에 실행되는 트랜잭션이 서로의 변경을 어디까지 보는지 정하는 수준. PostgreSQL 기본 `READ COMMITTED`는 문장마다, `REPEATABLE READ`는 트랜잭션 전체가 한 스냅샷을 봄 | 정책 재적재가 여러 표를 한 시점 기준으로 읽도록 `REPEATABLE READ` [제안] (ADR-002) | P1 | — | PostgreSQL 문서 "Transaction Isolation" |
-| Last-known-good Snapshot | 재적재가 실패했을 때 유지하는 마지막 정상 정책 사본 | 재적재 실패 때 유지 여부·최대 경과 시간은 미결 (ADR-002 U3) | P1 | — | — |
+| Last-known-good Snapshot | 재적재가 실패했을 때 유지하는 마지막 정상 정책 사본 | 다시 적재하지 못하면 이전 라우트 목록을 기한 없이 쓰고 지표로 알림 (ADR-040) | P1 | `docs/learning/policy-sync.md` | — |
 | Keyset Pagination | 마지막으로 본 키보다 큰 행을 읽어 다음 페이지를 만드는 방식 (offset 미사용) | 관리 API `scroll` (`last_api_id`, `has_next`, `ApiQueryReaderImpl`, PAT-011) | P1 | — | — |
 | Optimistic Locking | 버전 값 비교로 동시 수정 충돌을 감지하고 한쪽을 거절하는 방식 | 관리 API 동시 수정 규칙 후보였으나 쓰지 않기로 함 → 마지막 저장 우선 (ADR-002 U5, P1-2 결정 1B) | P1 | — | — |
 

@@ -28,7 +28,7 @@
 | PAT-015 | 등록/수정 기록 칸 `BaseEntity` | 부분 적용 | persistence.md 3절 |
 | PAT-016 | 표 이름·키 | 적용 | persistence.md 2절 |
 | PAT-017 | Redis 직렬화·키 이름 | 부분 적용 | redis.md |
-| PAT-018 | Redis Pub/Sub | 조사 | redis.md 3절 |
+| PAT-018 | Redis Pub/Sub | 선례 없음 (게이트웨이가 처음, ADR-040) | redis.md 3절 |
 | PAT-019 | common JWT (발급·쿠키) | 적용 (형식 해석) | auth.md 1.2·2절 |
 | PAT-020 | auth JWT (발급·쿠키) | 적용 (형식 해석) | auth.md 1.3·2절 |
 | PAT-021 | 기존 JWT 검증 필터 | 미적용 | auth.md 1.4 |
@@ -244,7 +244,7 @@
 
 - 사실: 저장소에 Redis Pub/Sub 사용처 없음 (websocket의 `convertAndSend`는 STOMP)
 - 근거: 검색 0건, `websocket/…/MessagePublisherImpl.java` 9·16·27 (VERIFIED-SRC)
-- 적용: 조사. 게이트웨이가 처음 도입 → 신호 누락 대비 주기적 재적재 함께 [결정됨: 모듈 CLAUDE.md 7절]
+- 적용: 게이트웨이가 처음 만듦. 클래스 모양은 Kafka의 `…Producer`, `…ProducerImpl`, `…Consumer`를 따르고 주기적 재적재를 함께 둠 (ADR-040)
 
 ## PAT-019 common JWT
 

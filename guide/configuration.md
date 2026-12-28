@@ -29,6 +29,7 @@
 | `DB_URL` | PostgreSQL 주소. `jdbc:postgresql://<호스트>:<포트>/<DB>` 모양만 받음 | 기동 실패 | `application.properties` `gateway.database.url` |
 | `DB_USER` | PostgreSQL 사용자 | 기동 실패 | `gateway.database.username` |
 | `DB_PASSWORD` | PostgreSQL 비밀번호 | 기동 실패 | `gateway.database.password` |
+| `REDIS_HOST`, `REDIS_PORT` | Redis 주소. 기존 서비스와 같은 이름 | 미검증 (프로필 설정 파일에 넣은 뒤 확인) | `spring.data.redis.host`, `spring.data.redis.port`. 로컬 실행은 `localhost`, `6379` |
 
 - DB 값 세 개는 기존 서비스와 같은 이름이고, 모든 프로필과 로컬 실행에서 필요합니다. 다른 값으로 대신하지 않습니다 (ADR-002).
 - `DB_URL`에 `?` 뒤 파라미터, `%` 문자, 사용자 정보, 여러 호스트가 있거나 포트가 빠지면 기동하지 않습니다. 로그에는 설정 이름만 남습니다. 다만 `DB_URL`이나 `DB_USER` 값 안에 풀리지 않는 `${…}`가 있으면 Spring의 오류 문구에 그 값이 나올 수 있습니다. 비밀번호는 나오지 않습니다.
@@ -43,7 +44,6 @@
 
 | 이름 | 쓰게 될 곳 |
 |---|---|
-| `REDIS_HOST`·`REDIS_PORT` | 정책 변경 신호·사용량 제한 (작성 예정) |
 | `KAFKA_SERVERS` | 쓰지 않음 (게이트웨이는 Kafka 미사용) |
 | `SQL_LOG_LEVEL`·`KAFKA_LOG_LEVEL`·`IO_LOG_LEVEL` | 쓰지 않음 |
 
@@ -103,13 +103,35 @@
 |---|---|---|
 | `gateway.database.pool.max-size` | `5` | 게이트웨이 1대가 맺는 최대 연결 수. 개발 DB를 다른 서비스와 함께 쓰므로 작게 둠 |
 | `gateway.database.pool.max-acquire-time` | `3s` | 풀에서 연결을 얻을 때까지의 제한 시간. 두 번까지 시도하고 한 번에 절반(1.5초)씩 기다림 |
-| `gateway.database.connect-timeout` | `3s` | DB에 접속하고 로그인하는 제한 시간 |
+| `gateway.database.connect-timeout` | `3s` | DB 서버와 TCP 연결을 맺는 제한 시간. 연결된 뒤 로그인 응답을 기다리는 시간은 제한하지 않음 (아래) |
 | `gateway.database.statement-timeout` | `5s` | SQL 한 문장의 실행 제한 시간 (DB가 중단함) |
 | `management.health.r2dbc.enabled` | `false` | 헬스 상태에 DB를 넣지 않음. DB가 멈춰도 전달과 로그인은 됨 |
 | `spring.sql.init.mode` | `never` | 기동할 때 SQL 파일을 실행하지 않음 |
 
 - DB가 다시 시작되면 쉬고 있던 연결이 끊깁니다. 끊긴 연결이 1개면 바로 복구되고, 여러 개면 처음 한두 번의 호출이 실패한 뒤 복구됩니다.
+- DB가 접속만 받고 응답하지 않으면 그 접속이 자리를 차지한 채 남습니다. 연결이 5개를 넘어 쌓이지 않게 하려는 것입니다 (ADR-040). 5자리가 다 차면 라우트 재적재와 관리 API는 실패하고, 전달은 이전 목록으로 계속됩니다.
+- DB 연결에는 TCP keepalive(`SO_KEEPALIVE`)를 켭니다. 간격은 게이트웨이가 정하지 않고 파드의 운영체제 값을 따릅니다.
+  - 리눅스 기본값: `tcp_keepalive_time` 7200초, `tcp_keepalive_intvl` 75초, `tcp_keepalive_probes` 9번 → 사라진 상대를 약 2시간 11분 뒤에 알아챔
+  - 개발 서버와 운영 파드의 실제 값: 미확인. 파드 안에서 `cat /proc/sys/net/ipv4/tcp_keepalive_time`(`_intvl`, `_probes`도 같음)으로 봅니다.
+  - DB 호스트가 살아 있고 PostgreSQL만 답하지 않는 경우는 간격을 줄여도 끊기지 않습니다 (ADR-040).
 - 연결 수와 시간은 1 이상(시간은 1ms 이상)이어야 하고, 아니면 기동하지 않습니다.
+
+### 3-2. Redis 연결과 라우트 재적재
+
+라우트를 DB에서 가져올 때(`gateway.route.source=database`)만 Redis에 접속합니다. 라우트가 바뀌었다는 신호를 주고받는 데 씁니다.
+
+| 설정 | 값 | 뜻 |
+|---|---|---|
+| 재적재 주기 | 30초 | 코드 `RouteSchedulerImpl` (설정 파일 아님). 신호를 놓쳐도 이 주기로 맞춤 |
+| `gateway.route.reload-timeout` | `15s` | 적재 하나(조회, 검증, 교체)의 전체 제한 시간. `gateway.route.load-timeout`보다 길게 둠 |
+| `gateway.route.signal-timeout` | `1s` | 신호를 보내는 전체 제한 시간. Redis 때문에 관리 API가 늦어지는 시간의 상한 |
+| `spring.data.redis.timeout` | `500ms` | Redis 명령 하나의 제한 시간 |
+| `spring.data.redis.connect-timeout` | `500ms` | Redis 접속 제한 시간 |
+| `management.health.redis.enabled` | `false` | 헬스 상태에 Redis를 넣지 않음. Redis가 멈춰도 전달은 됨 |
+| `management.metrics.enable.lettuce` | `false` | Redis 클라이언트의 명령 지표를 끔. 태그에 Redis 주소가 붙어 지표 응답에 나옴 |
+
+- Redis 연결이 끊긴 동안의 명령은 기다리지 않고 바로 실패합니다 (코드 `RedisConfig`).
+- Redis 클라이언트의 로그(`io.lettuce`)는 `logback-spring.xml`에서 끕니다. 그 로그에 Redis 주소가 나오기 때문입니다. DNS 조회 로그(`io.netty.resolver.dns`)도 같은 이유로 `LOG_LEVEL`이 DEBUG여도 남기지 않습니다. 연결 실패는 게이트웨이가 주소 없이 남깁니다 ([runbook.md](runbook.md) 6절).
 
 ## 4. 관리 API와 정책 설정 값
 
@@ -144,8 +166,8 @@
   | 값 | 요청을 처리하는 라우트 | DB의 `tagw.apis` | 준비 상태(readiness) |
   |---|---|---|---|
   | `properties` | 설정 파일 | 읽지 않음 | 기동하면 UP |
-  | `compare` | 설정 파일 | 기동한 뒤 읽어서 비교만 하고 결과를 로그에 남김 | 기동하면 UP |
-  | `database` | `tagw.apis`의 활성 행. 설정 파일의 라우트는 쓰지 않음 | 기동한 뒤 읽음 | 첫 적재가 끝나야 UP |
+  | `compare` | 설정 파일 | 기동한 뒤와 30초마다 읽어서 비교만 하고 결과를 로그에 남김 | 기동하면 UP |
+  | `database` | `tagw.apis`의 활성 행. 설정 파일의 라우트는 쓰지 않음 | 기동한 뒤, 신호를 받을 때, 30초마다 읽음 | 첫 적재가 끝나야 UP |
 
 - 설정 파일의 서비스 라우트는 `application-dev.properties`에만 있습니다. `test`, `prod`에는 라우트가 없고 로그인도 꺼져 있습니다.
 - 서비스 하나에 4줄이고, 번호(`[0]`)는 0부터 빠짐없이 이어야 합니다.
