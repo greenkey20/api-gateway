@@ -29,7 +29,7 @@
 | `DB_URL` | PostgreSQL 주소. `jdbc:postgresql://<호스트>:<포트>/<DB>` 모양만 받음 | 기동 실패 | `application.properties` `gateway.database.url` |
 | `DB_USER` | PostgreSQL 사용자 | 기동 실패 | `gateway.database.username` |
 | `DB_PASSWORD` | PostgreSQL 비밀번호 | 기동 실패 | `gateway.database.password` |
-| `REDIS_HOST`, `REDIS_PORT` | Redis 주소. 기존 서비스와 같은 이름 | 미검증 (프로필 설정 파일에 넣은 뒤 확인) | `spring.data.redis.host`, `spring.data.redis.port`. 로컬 실행은 `localhost`, `6379` |
+| `REDIS_HOST`, `REDIS_PORT` | Redis 주소. 기존 서비스와 같은 이름 | dev, test, prod에서 기동 실패 (로컬 확인, 개발 서버 미검증) | `spring.data.redis.host`, `spring.data.redis.port`. 로컬 실행은 `localhost`, `6379` |
 
 - DB 값 세 개는 기존 서비스와 같은 이름이고, 모든 프로필과 로컬 실행에서 필요합니다. 다른 값으로 대신하지 않습니다 (ADR-002).
 - `DB_URL`에 `?` 뒤 파라미터, `%` 문자, 사용자 정보, 여러 호스트가 있거나 포트가 빠지면 기동하지 않습니다. 로그에는 설정 이름만 남습니다. 다만 `DB_URL`이나 `DB_USER` 값 안에 풀리지 않는 `${…}`가 있으면 Spring의 오류 문구에 그 값이 나올 수 있습니다. 비밀번호는 나오지 않습니다.

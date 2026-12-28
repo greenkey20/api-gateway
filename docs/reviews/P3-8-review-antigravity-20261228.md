@@ -1,9 +1,12 @@
-# P3-8 교차 리뷰 — Antigravity (요청문만 있음)
+# P3-8 교차 리뷰 — Antigravity
 
 | 항목 | 내용 |
 |---|---|
 | 작업 | P3-8 (인증 감사에서 찾은 것 고치기) |
-| 상태 | 검토 전. 2026-12-28 14:45 뒤 사용자가 실행하고, SVN 커밋 전에 마침 |
+| 상태 | 2026-12-28 검토 마침. 배포(r17845) 뒤의 사후 검토 |
+| 결과 | `APPROVE`, 지적 0건 |
+| 호출 | 사용자가 직접 실행하고 결과를 전달함. 도구 버전은 모름 |
+| 파일 변경 | 없음 (검토 뒤 `git status --short`가 검토 전과 같음) |
 | 실행 방법 | Windows 앱에서 모듈 폴더를 열고 아래 요청문을 붙여 넣음. 앞뒤로 `git status --short`를 비교함 |
 
 ## 0. 요청문
@@ -77,3 +80,30 @@ APPROVE / APPROVE WITH COMMENTS / REQUEST CHANGES 중 하나와 한 줄 이유
 ### 확인했지만 문제 없던 것
 ### 확인하지 못한 것
 ````
+
+## 1. Antigravity 검토 원문
+
+도구의 출력을 그대로 옮김.
+
+### 판정
+APPROVE — 승인된 요구(A1~A3, `AccessLogTest` 안정화)를 최소 변경으로 충족하며, 보안·로그·WebFlux·모듈 규칙상 결함이 없다.
+
+### 지적
+| ID | 심각도(High/Medium/Low) | 파일:줄 | 재현 조건 | 원인 | 권고 |
+|---|---|---|---|---|---|
+| - | - | - | - | 지적 사항 없음 | - |
+
+### 확인했지만 문제 없던 것
+- **보안 (`JwtAuthenticationFilter.java`)**: `HttpHeaders`는 대소문자를 구분하지 않으므로 `headers.remove(CLIENT_IP_HEADER)`가 `HTTP_CLIENT_IP`의 대소문자 변형과 중복 헤더를 모두 제거함. `_setForwardConnection`은 `headers.remove(HttpHeaders.CONNECTION)` 후 `Upgrade` 토큰이 있을 때만 `Connection: Upgrade`를 다시 설정하므로, 따옴표가 포함된 값이나 변형된 헤더 이름으로 `RemoveHopByHopHeadersFilter`를 우회해 `user_id`, `employee_number`, `trace_id`, `entity_id`, `portfolio_id`를 지우는 경로가 차단됨.
+- **요구 충족 (`CommonJwtAuthenticationTest`, `WebSocketRouteTest`, `ForwardedHeaderTest`, `GatewayErrorLogTest`)**: HTTP·웹소켓 환경에서 `Connection` 변형·대소문자·따옴표 포함 값에 대해 신원·추적·작업 대상 헤더 유지 및 101 업그레이드를 검증함. `HTTP_CLIENT_IP` 미전달을 검증함. 하위 실패(1005·1006·9999), 비표준 메서드(`get`, `M-SEARCH`), 응답 중 오류에서 쿼리 미기록과 예외 1회 출력을 검증함.
+- **로그 (`logback-spring.xml`)**: `%replace(%msg%n%ex){'(HTTP [^ "]+ "[^"?]*)\?[^"]*"', '$1"'}%nopex`로 메시지·예외의 `HTTP <method> "<path>?<query>"`에서 쿼리만 제거하고 `%nopex`로 예외 중복 출력을 막음.
+- **WebFlux·테스트 안정성 (`AccessLogTest`)**: 필터(`Ordered.HIGHEST_PRECEDENCE + 10`)에 블로킹 호출이 없음. `X-Test-Case`와 `TRACE_IDS`로 테스트별 `trace_id`를 분리해 앞 테스트 로그 혼입을 막고, `WAIT`(20초) 및 `/metrics` 별도 연결 호출로 타이밍·연결 이슈를 완화함.
+- **모듈 규칙 (`CLAUDE.md` 3, 4, 7, 8절)**: 신원 헤더 교체, 로그 한 줄 형식, 비블로킹 규칙, 테스트 격리 규칙에 위배되는 부분 없음.
+
+### 확인하지 못한 것
+- **빌드·테스트 실행**: 본 검토 세션에서는 `git diff`와 `git show`만 실행 가능하여 전체 빌드 및 테스트를 직접 재실행하지 않음(미실행, 제시된 WSL JDK 17 결과 기준).
+- **개발 서버 동작**: 제시된 내용과 같이 개발 서버 환경에서는 확인되지 않음.
+
+## 2. 지적 처리
+
+지적이 없어 고친 코드가 없음. 검토에서 테스트는 실행하지 않음.
