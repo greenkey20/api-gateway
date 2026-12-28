@@ -23,12 +23,14 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.tradegene.api_gateway.commandservice.application.ports.in.RouteUseCase;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiReader;
 import com.tradegene.api_gateway.commandservice.application.ports.out.ApiStore;
 import com.tradegene.api_gateway.commandservice.domain.model.Api;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.scheduler.RouteSchedulerImpl;
 import com.tradegene.api_gateway.support.MockDownstreamServer;
 import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
 import com.tradegene.api_gateway.support.MockServiceAddressFilter;
@@ -53,6 +55,10 @@ class RouteFromDatabaseTest {
 
     @LocalServerPort
     private int port;
+
+    // 30초마다의 재적재가 끼어들지 않게 함. 이 컨텍스트는 다른 테스트가 도는 동안에도 남아 있어 그쪽 로그에도 섞임
+    @MockitoBean
+    private RouteSchedulerImpl routeScheduler;
 
     @Autowired
     private ApiStore apiStore;
@@ -128,7 +134,7 @@ class RouteFromDatabaseTest {
         assertThat(status("/app/rule/api/x")).isEqualTo(404);
         assertThat(status("/app/bond-order/api/x")).isEqualTo(200);
 
-        // 풀의 최대 연결 수(5)보다 많이 시간을 넘겨도 연결 자리가 돌아와, DB가 풀리면 다시 적재됨
+        // 풀의 최대 연결 수(5)보다 많이 시간을 넘겨도 DB가 풀리면 다시 적재됨
         PostgresTestContainer.pause();
         try {
             for (int i = 0; i < 7; i++) {

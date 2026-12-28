@@ -175,13 +175,15 @@ public final class ArchitectureRules {
                 .because("엔티티를 DTO에 담지 않고 필요한 칸만 옮김 (기존 서비스와 같은 모양)");
     }
 
-    /** 들어오는 어댑터(web·gateway) → application.service 직접 의존 금지. */
+    /** 들어오는 어댑터(web, gateway, messaging.in, scheduler) → application.service 직접 의존 금지. */
     public static ArchRule inboundAdaptersMustNotDependOnApplicationService(String base) {
         return noClasses().that().resideInAnyPackage(
                         cs(base) + ".infrastructure.adapter.web..",
-                        cs(base) + ".infrastructure.adapter.gateway..")
+                        cs(base) + ".infrastructure.adapter.gateway..",
+                        cs(base) + ".infrastructure.adapter.messaging.in..",
+                        cs(base) + ".infrastructure.adapter.scheduler..")
                 .should().dependOnClassesThat().resideInAPackage(cs(base) + ".application.service..")
-                .because("웹 어댑터·게이트웨이 필터는 application.ports.in(UseCase)으로만 부름");
+                .because("들어오는 어댑터는 application.ports.in(UseCase)으로만 부름");
     }
 
     /** commandservice 아래 클래스는 뼈대 패키지에만 둠. */
@@ -204,6 +206,7 @@ public final class ArchitectureRules {
                         c + ".infrastructure.adapter.database..",
                         c + ".infrastructure.adapter.messaging.in..",
                         c + ".infrastructure.adapter.messaging.out..",
+                        c + ".infrastructure.adapter.scheduler..",
                         c + ".infrastructure.adapter.dto..")
                 .because("패키지 뼈대는 command 모듈 표준을 따름");
     }
@@ -345,6 +348,7 @@ public final class ArchitectureRules {
         suffixes.put(c + ".infrastructure.adapter.proxy", "ClientImpl");
         suffixes.put(c + ".infrastructure.adapter.messaging.out", "ProducerImpl");
         suffixes.put(c + ".infrastructure.adapter.messaging.in", "Consumer");
+        suffixes.put(c + ".infrastructure.adapter.scheduler", "SchedulerImpl");
         return suffixes;
     }
 

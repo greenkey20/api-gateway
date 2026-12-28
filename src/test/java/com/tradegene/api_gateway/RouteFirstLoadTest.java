@@ -26,8 +26,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.scheduler.RouteSchedulerImpl;
 import com.tradegene.api_gateway.support.FakeApiReader;
 import com.tradegene.api_gateway.support.MockDownstreamServer;
 import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
@@ -54,6 +56,10 @@ class RouteFirstLoadTest {
 
     @LocalServerPort
     private int port;
+
+    // 30초마다의 재적재가 끼어들지 않게 함. 이 컨텍스트는 다른 테스트가 도는 동안에도 남아 있어 그쪽 로그에도 섞임
+    @MockitoBean
+    private RouteSchedulerImpl routeScheduler;
 
     @Autowired
     private FakeApiReader apiReader;

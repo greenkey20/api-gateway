@@ -27,12 +27,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradegene.api_gateway.commandservice.application.ports.in.RouteUseCase;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.scheduler.RouteSchedulerImpl;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.support.MockDownstreamServer;
 import com.tradegene.api_gateway.support.MockDownstreamServer.Stub;
@@ -56,6 +58,10 @@ class ApiControllerTest {
 
     @LocalServerPort
     private int port;
+
+    // 30초마다의 재적재가 끼어들지 않게 함. 이 컨텍스트는 다른 테스트가 도는 동안에도 남아 있어 그쪽 로그에도 섞임
+    @MockitoBean
+    private RouteSchedulerImpl routeScheduler;
 
     @Autowired
     private RouteUseCase routeUseCase;

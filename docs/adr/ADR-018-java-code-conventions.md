@@ -86,6 +86,15 @@
 | 등록, 수정, 취소 때 `tagw.apis`를 잠금 (`LOCK TABLE … IN SHARE ROW EXCLUSIVE MODE`) | 서로 맞지 않는 행이 하나라도 있으면 라우트 목록 전체를 새로 바꾸지 못하고, 그 상태로 다시 시작하면 모든 라우트 요청이 503이 됨 (ADR-039). 동시에 온 요청이 그런 행을 함께 저장하지 못하게 함. 조회는 막지 않음. 기존 서비스에는 DB 잠금이 없음 |
 | `ApiDomainService`가 다른 도메인 서비스(`RouteDomainService`)의 검사를 쓰고, 저장하기 전에 활성 행 전체와 비교함 | 저장할 때와 적재할 때의 규칙을 한 곳에 둠. 변수 이름만 다른 경로와 섞인 등록 방식은 1건 조회로 찾지 못함 |
 | 하나 남은 활성 행은 취소하지 못함 | 활성 행이 0개면 적재가 거절돼 취소한 라우트가 계속 열림 (ADR-039) |
+| 라우트 신호를 커밋한 뒤 `RouteUseCase.reloadAll()`에서 보내고, 보내지 못해도 요청은 성공함 | Redis 신호는 커밋할 때까지 숨겨 둘 수 없음. 놓친 신호는 주기가 맞춤 (ADR-013, ADR-040) |
+| Redis가 끊긴 동안의 명령을 바로 실패시킴 (`REJECT_COMMANDS`), Redis 제한 시간을 정함 | WebFlux는 기다리는 스레드가 없어 쌓이는 명령에 끝이 없음 |
+| 기다리는 적재를 하나로 합침, 적재와 발행의 지표를 남김 | 신호가 몰려도 반영 시간의 상한을 지킴, 실패를 알림 |
+| `RouteSchedulerImpl`이 돌 때마다 로그를 남기지 않고 오류를 여기서 끝냄 | 30초마다 같은 줄이 쌓이지 않게 함. 결과와 실패는 `RouteService`가 이미 남김 |
+| Redis 오류를 종류의 이름으로만 남기고, 라이브러리(Lettuce, Netty DNS 조회)의 로그를 끄고 연결 실패를 직접 남김 | 예외 문구와 라이브러리 로그에 Redis 주소가 나옴 (ADR-040 4-3절) |
+| Redis 설정 오류의 기동 실패 안내를 바꾸는 `RedisFailureAnalyzer`와 `META-INF/spring.factories` | Spring Boot의 기본 안내가 틀린 값(주소일 수 있음)을 로그에 적음 (ADR-040 4-3절) |
+| `RouteSchedulerImpl`이 `_call…` 메서드를 두지 않고 UseCase를 바로 부름 | 넘길 값이 없어 호출 한 줄뿐임 |
+| Redis 클라이언트 지표를 끔 (`management.metrics.enable.lettuce=false`) | 지표 응답의 태그에 Redis 주소가 나옴 (ADR-040 4-3절) |
+| DB 연결 풀에 keepalive를 켜고 접속을 포기하는 시간을 두지 않음 | 응답 없는 DB에 연결이 5개를 넘어 쌓이지 않게 함 (ADR-040 4-4절) |
 
 - 대체값 금지(모듈 `CLAUDE.md` 2절)의 예외: `MapperUtil.copyProperties`는 기존 서비스처럼 복사 오류를 로그만 남기고 넘김. 받은 쪽이 필수 값을 검사함
   - `JwtAuthenticationFilter`는 사용자 ID나 로그인 아이디가 비면 `1001`로 거절함

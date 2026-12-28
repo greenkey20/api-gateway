@@ -29,6 +29,7 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 하위 요청 전체 시간 제한 130초, 연결 실패와 시간 초과 구분 | 구현됨 |
 | 화면의 웹 세션 쿠키 확인, 허용한 화면 주소만 받기, 웹소켓 | 구현됨 (화면은 아직 연결 전) |
 | DB의 API 목록(`tagw.apis`)으로 라우트 만들기 | 구현됨 (기본은 꺼짐, 켜는 순서 = `guide/runbook.md` 2-2절) |
+| 라우트 변경을 모든 게이트웨이에 반영 (Redis 신호, 30초 주기) | 구현됨 (라우트를 DB에서 가져올 때만, ADR-040) |
 | API 목록 관리 API (등록, 수정, 취소, 목록 조회) | 구현됨 (기본은 꺼짐, 규격 = `guide/api.md`) |
 | 권한·정책 관리 API, 관리 화면 | 미구현 |
 | 사용량 제한·API별 타임아웃·서킷 브레이커 | 미구현 |
@@ -42,9 +43,10 @@ tradeGene 화면·외부 호출과 기존 MSA 사이에 서는 API Gateway 모�
 | 프레임워크 | Spring Boot 3.5.16, Spring Cloud 2025.0.3 (`spring-cloud-starter-gateway-server-webflux`) |
 | 웹 서버 | Reactor Netty (서블릿·Tomcat 없음) |
 | DB 접근 | Spring Data R2DBC, `r2dbc-postgresql` (JPA·JDBC 드라이버 없음, ADR-002) |
+| Redis | Spring Data Redis Reactive (Lettuce). 라우트가 바뀌었다는 신호에만 씀 (ADR-040) |
 | 관측 | Spring Boot Actuator, Micrometer Prometheus |
 | 코드 생성 | Lombok (기존 MSA와 같게 `compileOnly`·`annotationProcessor`, 버전은 Spring Boot 관리) |
-| 테스트 | JUnit 5, Spring Boot Test, Reactor Test, ArchUnit, BlockHound, Testcontainers (PostgreSQL) |
+| 테스트 | JUnit 5, Spring Boot Test, Reactor Test, ArchUnit, BlockHound, Testcontainers (PostgreSQL, Redis) |
 | 공통 라이브러리 | `tradegene-starter` 사용 안 함 (MVC 전용) |
 
 ## 실행
@@ -117,7 +119,11 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `DatabaseUnavailableTest` | DB가 없어도 기동, 헬스, 로그인, 라우트 전달이 됨 |
 | `RouteDomainServiceTest`, `RouteConfigTest`, `RouteCacheStoreImplTest` | API 목록의 검증 규칙과 라우트 순서, 조회 제한 시간과 목록에 반영하는 방법, 라우트 원천 설정 값, 설정 파일과 비교하는 기준, 갱신 실패 때의 복구 |
 | `DatabaseRouteTest`, `RouteFirstLoadTest`, `RouteCompareTest` | DB 목록으로 만든 라우트의 전달과 404, 재시작 없는 반영, 적재 실패와 동시 적재, 첫 적재 전의 503과 readiness, 설정 파일과의 비교 (DB 조회는 가짜) |
-| `RouteFromDatabaseTest` | 실제 PostgreSQL의 행을 저장, 취소하고 다시 적재하면 반영됨, 응답 없는 DB에서도 연결이 새지 않음 (Docker가 없으면 건너뜀) |
+| `RouteFromDatabaseTest` | 실제 PostgreSQL의 행을 저장, 취소하고 다시 적재하면 반영됨 (Docker가 없으면 건너뜀) |
+| `DatabaseStallTest` | 응답 없는 DB에 재적재를 되풀이해도 연결이 5개를 넘지 않음 (Docker가 없으면 건너뜀) |
+| `RouteSyncTest`, `RouteSignalTest`, `RouteConsumerTest`, `RouteProducerImplTest`, `RouteServiceTest` | 게이트웨이 여러 대에 라우트 변경이 신호와 주기로 반영됨, Redis나 DB 장애 중의 동작, 신호를 보내는 조건, 적재 합치기 (Docker가 없으면 일부를 건너뜀) |
+| `RedisConnectionTest`, `RedisUnavailableTest`, `RedisGuardTest` | Redis가 끊기고 다시 이어질 때의 동작, Redis가 없어도 기동, 외부 Redis 주소 차단 (Docker가 없으면 일부를 건너뜀) |
+| `RedisFailureAnalyzerTest` | Redis 설정 값이 틀려 기동에 실패할 때 안내에 값이 나오지 않음, 다른 설정의 안내는 그대로임 |
 | `ActuatorEndpointTest` | readiness·liveness·Prometheus 200, 노출하지 않은 관리 엔드포인트 404 |
 | `ArchitectureTest` | 패키지 의존 규칙 (domain → infrastructure 금지 등), 작성 관례 규칙 (record 금지, 설정 값은 `@Value` 필드, 서비스·어댑터의 그 밖의 필드는 final, private 메서드는 `_`로 시작, 이름 접미사, 포트 = 인터페이스, `ErrorInfo`·`DomainException` 모양, 요청·응답 DTO snake_case, 표준 출력 금지), 공통 클래스 위치 (예외는 `exception`에만, `exception`, `web`, `base`, `utils` → `commandservice` 금지), 기존 서비스와 같은 모양 (엔티티는 `BaseEntity` 상속, `save(entity)`, `StoreImpl`은 저장만, `Code`는 상수만, 트랜잭션은 application service에만 등) |
 | `ArchitectureRuleSelfTest` | 위반 고정 클래스로 규칙이 실제로 위반을 잡는지 확인 |
@@ -130,7 +136,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
 | `TraceIdTest` | `trace_id` 덮어쓰기, 하위 요청과 응답 헤더가 같은 값, 오류 응답과 common 로그인 호출에도 있음 |
 | `AccessLogTest` | 요청 1건 = 1줄 (정상, 거절, 시간 초과, 클라이언트 끊김), 인증 실패 사유, 비밀번호와 토큰 미기록, `LOG_LEVEL=ERROR`에서도 출력 |
 | `RouteMetricsTest` | 라우트별 요청 수와 오류 수, 요청 전체 시간과 하위 서비스 시간의 구분, 지연 구간, 지표에 경로와 토큰 없음 |
-| `LogFormatTest` | 로그 한 줄 = `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지` |
+| `LogFormatTest` | 로그 한 줄 = `시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지`. `LOG_LEVEL`이 DEBUG여도 Redis 주소가 나오는 라이브러리 로그는 찍히지 않음 |
 | `CorsTest`, `CorsConfigTest` | 허용한 화면 주소만 통과, 틀린 설정이면 기동 실패, 사전 요청 허용·거절, 하위 CORS 헤더 중복 없음, 게이트웨이 오류 응답에도 CORS 헤더 (목 하위 서버 사용) |
 | `StaticRouteForwardingTest` | 정적 라우트 → 목 서버: 본문·상태·업무 헤더 그대로, 하위 404·500 그대로, 하위 중지·응답 시간 초과 = 5xx 공통 오류 형식 |
 | `ReservedPathFilterTest` | 예약 경로(`/admin`·`/api`·`/metrics`)와 우회 형태(`;`·점 조각·`%2F`·`%5C`·대소문자·인코딩) 404 `1003`·하위 0건, `/apix`·actuator 정상 |
@@ -153,7 +159,7 @@ cmd.exe /c "gradlew.bat --offline test --tests *CorsTest*"
   ```
 
 - 테스트는 외부 통신 없이 로컬에서만 돎 (임의 포트로 기동, 하위 서비스는 테스트 안에서 띄운 목 서버 `support/MockDownstreamServer`)
-  - 테스트 전용 외부 연결 차단기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이의 라우트와 common 호출 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). DB 접속 주소가 `127.0.0.1`이 아니면 테스트가 뜨지 않음 (`support/LoopbackOnlyConnectionFactoryConfiguration`). Redis 클라이언트는 아직 감시 대상이 아님
+  - 테스트 전용 외부 연결 차단기(`support/LoopbackOnlyHttpClientConfiguration`, 테스트 자동 설정)가 게이트웨이의 라우트와 common 호출 연결 중 loopback 밖 대상을 막음 → 그런 테스트는 실패함 (ADR-025). DB 접속 주소가 `127.0.0.1`이 아니면 테스트가 뜨지 않음 (`support/LoopbackOnlyConnectionFactoryConfiguration`). Redis 접속 주소도 `127.0.0.1`이 아니면 테스트가 뜨지 않음 (`support/LoopbackOnlyRedisConfiguration`)
 - BlockHound가 모든 테스트에서 자동으로 켜짐 (`blockhound-junit-platform`, 테스트 JVM 옵션 `-XX:+AllowRedefinitionToAddDeleteMethods`) → 이벤트 루프에서 블로킹 호출이 있으면 테스트가 실패함. 예외는 리눅스의 난수 읽기 메서드 1개 (`support/SecureRandomBlockHoundIntegration`, ADR-002)
 
 ## 패키지 구조
