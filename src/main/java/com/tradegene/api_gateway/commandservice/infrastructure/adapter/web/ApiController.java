@@ -22,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * API 목록(라우트) 관리 API. 저장이 끝나면 이 인스턴스의 라우트에 바로 반영함 (ADR-036, ADR-039).
+ * API 목록(라우트) 관리 API. 저장이 끝나면 다른 인스턴스에 신호를 보내고 이 인스턴스의 라우트에 바로 반영함 (ADR-036, ADR-040).
  * gateway.admin.enabled=true일 때만 만들어짐 (꺼져 있으면 404). 인증은 AdminAuthenticationFilter가 먼저 함.
  */
 @RestController
@@ -115,14 +115,14 @@ public class ApiController {
     }
 
     /**
-     * 저장이 커밋된 뒤에 라우트를 다시 적재함.
+     * 저장이 커밋된 뒤에 모든 인스턴스의 라우트를 다시 적재함.
      * - 제한 시간은 트랜잭션 바깥인 여기서 저장에만 걺: SQL을 보낸 뒤 DB가 멎으면 SQL 제한 시간(DB가 재는 값)으로는 끊기지 않음.
      *   시간을 넘기면 저장됐는지 알 수 없음 (9999)
-     * - 적재에 실패해도 저장한 것은 되돌리지 않음 (1008). 원인은 RouteUseCase가 로그로 남김
+     * - 자기 목록을 적재하지 못해도 저장한 것은 되돌리지 않음 (1008). 원인은 RouteUseCase가 로그로 남김
      */
     private <T> Mono<T> _saveAndReload(Mono<T> save) {
         return save.timeout(timeout)
-                .flatMap(output -> routeUseCase.reload()
+                .flatMap(output -> routeUseCase.reloadAll()
                         .onErrorMap(ex -> new DomainException(ErrorInfo.ERROR_1008, "저장했으나 라우트에 반영하지 못함"))
                         .thenReturn(output));
     }

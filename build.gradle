@@ -56,6 +56,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-r2dbc'
     implementation 'org.postgresql:r2dbc-postgresql'
 
+    // Redis: 라우트 목록이 바뀌었다는 신호 (reactive). 신호의 JSON은 기존 ProducerImpl과 같은 Gson으로 만듦
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'com.google.code.gson:gson:2.9.0'
+
     // 지표
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 

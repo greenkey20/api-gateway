@@ -74,14 +74,14 @@ public class RouteDomainService {
 
     /**
      * 메모리 목록을 바꾸거나(database) 설정 파일의 라우트와 비교하고(compare), DB에서 만든 라우트를 돌려줌.
-     * - 실패하면 오류 신호로 끝나고 메모리 목록은 이전 그대로임
+     * - 실패하면 오류 신호로 끝나고 메모리 목록은 이전 그대로임. RouteService의 전체 제한 시간이 교체 도중에 끝나면 새 목록일 수 있고 다음 주기가 바로잡음 (ADR-040)
      * - RouteService만 부름: 겹쳐 부르는 것과 원천이 properties인 경우는 거기서 막음
      */
     public Mono<RouteLoadDomainServiceOutput> load() {
         /* =================================================================
          * 2. 선조회
          * ================================================================= */
-        // 제한 시간은 조회에만 걸어 교체 도중에 끊기지 않게 함. 교체는 스레드를 막을 수 있어 이벤트 루프 밖에서 함
+        // 여기의 제한 시간은 조회에만 걸림. 교체는 스레드를 막을 수 있어 이벤트 루프 밖에서 함
         return apiReader.findByCancelYn(Code.NO)
                 .collectList()
                 .timeout(loadTimeout)

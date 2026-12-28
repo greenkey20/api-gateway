@@ -17,6 +17,12 @@
     <!-- 라우트 적재 결과(RouteService): 서버에서도 적재한 개수가 보이게 INFO로 고정 -->
     <logger name="route-load" level="INFO"/>
 
+    <!-- Redis 클라이언트의 로그에는 Redis 주소가 나와 끔. 연결 실패는 RedisConfig가 주소 없이 남김 -->
+    <logger name="io.lettuce" level="OFF"/>
+
+    <!-- DNS 조회의 DEBUG 로그에는 Redis 호스트 이름과 DNS 서버 주소가 나와, LOG_LEVEL이 DEBUG여도 남기지 않음 -->
+    <logger name="io.netty.resolver.dns" level="INFO"/>
+
     <root level="${LOG_LEVEL:-INFO}">
         <appender-ref ref="CONSOLE"/>
     </root>

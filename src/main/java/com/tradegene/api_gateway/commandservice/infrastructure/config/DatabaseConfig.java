@@ -85,6 +85,7 @@ public class DatabaseConfig {
                 .applicationName(APPLICATION_NAME)
                 .connectTimeout(connectTimeout)
                 .statementTimeout(statementTimeout)
+                .tcpKeepAlive(true)
                 .build();
 
         return new ConnectionPool(ConnectionPoolConfiguration.builder(new PostgresqlConnectionFactory(connectionConfiguration))
@@ -93,9 +94,9 @@ public class DatabaseConfig {
                 // DB가 끊은 연결을 받으면 한 번 더 시도함 (끊긴 연결이 여러 개면 처음 한두 번의 호출은 실패할 수 있음). 제한 시간은 시도마다 따로 재므로 설정 값을 나눠, 합쳐서 설정 값을 넘지 않게 함
                 .acquireRetry(ACQUIRE_ATTEMPTS - 1)
                 .maxAcquireTime(maxAcquireTime.dividedBy(ACQUIRE_ATTEMPTS))
-                // connectTimeout은 TCP 연결까지만 봄. 연결은 받고 응답하지 않는 DB에 풀의 자리가 계속 묶이지 않게 로그인까지의 시간도 제한함.
-                // 이때 드라이버가 소켓은 닫지 않아, 그 연결은 DB나 운영체제가 끊을 때까지 남음
-                .maxCreateConnectionTime(connectTimeout)
+                // connectTimeout은 TCP 연결까지만 봄. 연결은 받고 응답하지 않는 DB면 그 접속이 풀의 자리를 차지한 채 남음 → 연결이 maxSize를 넘지 않음.
+                // 여기서 만드는 시간을 제한하면 자리만 비고 드라이버가 소켓은 닫지 않아, 다시 부를 때마다 연결이 쌓임.
+                // 자리는 DB가 답하거나 끊을 때, 또는 상대 호스트가 사라져 keepalive가 실패할 때(간격은 운영체제 설정, 리눅스 기본값이면 약 2시간 11분) 풀림. 호스트가 살아 있는 채 답만 없으면 keepalive로는 풀리지 않음 (ADR-040 4-4절)
                 .build());
     }
 

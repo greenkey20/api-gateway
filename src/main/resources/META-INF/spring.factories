@@ -1,0 +1,3 @@
+# 기동에 실패했을 때의 안내에서 Redis 설정 값을 뺌
+org.springframework.boot.diagnostics.FailureAnalyzer=\
+  com.tradegene.api_gateway.commandservice.infrastructure.config.RedisFailureAnalyzer
