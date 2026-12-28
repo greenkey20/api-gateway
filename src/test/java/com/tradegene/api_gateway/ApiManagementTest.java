@@ -25,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.tradegene.api_gateway.commandservice.application.dto.ApiCancelUseCaseInput;
 import com.tradegene.api_gateway.commandservice.application.dto.ApiModifyUseCaseInput;
@@ -32,6 +33,7 @@ import com.tradegene.api_gateway.commandservice.application.dto.ApiRegisterUseCa
 import com.tradegene.api_gateway.commandservice.application.dto.ApiRegisterUseCaseOutput;
 import com.tradegene.api_gateway.commandservice.application.ports.in.ApiUseCase;
 import com.tradegene.api_gateway.commandservice.application.ports.in.RouteUseCase;
+import com.tradegene.api_gateway.commandservice.infrastructure.adapter.scheduler.RouteSchedulerImpl;
 import com.tradegene.api_gateway.exception.DomainException;
 import com.tradegene.api_gateway.exception.ErrorInfo;
 import com.tradegene.api_gateway.support.PostgresTestContainer;
@@ -60,6 +62,10 @@ class ApiManagementTest {
     private static final String REGISTRANT = "E10001";
 
     private static final String MODIFIER = "E20002";
+
+    // 30초마다의 재적재가 끼어들지 않게 함. 이 컨텍스트는 다른 테스트가 도는 동안에도 남아 있어 그쪽 로그에도 섞임
+    @MockitoBean
+    private RouteSchedulerImpl routeScheduler;
 
     @Autowired
     private ApiUseCase apiUseCase;

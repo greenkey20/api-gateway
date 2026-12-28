@@ -30,10 +30,20 @@ class RouteLoadRunnerTest {
     private final AtomicInteger loads = new AtomicInteger();
 
     private ConfigurableApplicationContext start(Mono<Void> result) {
-        RouteUseCase routeUseCase = () -> Mono.defer(() -> {
-            loads.incrementAndGet();
-            return result;
-        });
+        RouteUseCase routeUseCase = new RouteUseCase() {
+            @Override
+            public Mono<Void> reload() {
+                return Mono.defer(() -> {
+                    loads.incrementAndGet();
+                    return result;
+                });
+            }
+
+            @Override
+            public Mono<Void> reloadAll() {
+                return Mono.error(new UnsupportedOperationException());
+            }
+        };
         return new SpringApplicationBuilder(App.class).web(WebApplicationType.NONE)
                 .initializers(context -> context.getBeanFactory().registerSingleton("routeUseCase", routeUseCase))
                 .run("--gateway.route.load-retry-interval=50ms", "--spring.main.banner-mode=off");

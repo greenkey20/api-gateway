@@ -250,7 +250,7 @@ class DatabaseConfigTest {
     }
 
     @Test
-    @DisplayName("연결은 받고 응답하지 않는 DB: 제한 시간 뒤 오류가 나고 풀의 자리를 돌려줌")
+    @DisplayName("연결은 받고 응답하지 않는 DB: 제한 시간 뒤 오류가 나고, 답 없는 접속이 풀의 자리를 차지한 채라 다시 불러도 연결이 늘지 않음")
     void 응답하지_않는_DB() throws IOException {
         // accept하지 않아도 운영체제가 TCP 연결은 받음
         try (ServerSocket silent = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))) {
@@ -263,14 +263,14 @@ class DatabaseConfigTest {
             runner(env).run(context -> {
                 ConnectionPool pool = context.getBean(ConnectionPool.class);
 
-                assertThatThrownBy(() -> pool.create().block(Duration.ofSeconds(5)))
-                        .hasStackTraceContaining("Connection acquisition timed out");
-
                 PoolMetrics metrics = pool.getMetrics().orElseThrow();
-                await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-                    assertThat(metrics.allocatedSize()).isZero();
-                    assertThat(metrics.pendingAcquireSize()).isZero();
-                });
+                for (int i = 0; i < 2; i++) {
+                    assertThatThrownBy(() -> pool.create().block(Duration.ofSeconds(5)))
+                            .hasStackTraceContaining("Connection acquisition timed out");
+                    await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(metrics.pendingAcquireSize()).isZero());
+                }
+                // 접속 제한 시간(500ms)이 지난 뒤에도 자리가 비지 않음
+                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> metrics.allocatedSize() == 1);
             });
         }
     }

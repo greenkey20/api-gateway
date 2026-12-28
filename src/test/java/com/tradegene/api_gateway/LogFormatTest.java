@@ -21,6 +21,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import ch.qos.logback.classic.Level;
+
 /**
  * 로그 한 줄 형식 테스트: logback-spring.xml이 적용된 Spring 컨텍스트에서
  * "시각(KST, 마이크로초) [레벨] [traceId] [스레드] 메시지" 형식으로 찍히는지 확인함.
@@ -75,5 +77,20 @@ class LogFormatTest {
         assertThat(line).matches(
                 "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{6} \\[INFO\\] \\[\\] \\[[^\\]]+\\] "
                         + Pattern.quote(message) + "$");
+    }
+
+    @Test
+    @DisplayName("LOG_LEVEL이 DEBUG여도 Redis 주소가 나오는 라이브러리 로그는 찍히지 않음")
+    void Redis_주소가_나오는_로그() {
+        ch.qos.logback.classic.Logger root = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        Level level = root.getLevel();
+        root.setLevel(Level.DEBUG);
+        try {
+            assertThat(LoggerFactory.getLogger("io.netty.handler").isDebugEnabled()).isTrue();
+            assertThat(LoggerFactory.getLogger("io.lettuce.core.protocol.ConnectionWatchdog").isErrorEnabled()).isFalse();
+            assertThat(LoggerFactory.getLogger("io.netty.resolver.dns.DnsNameResolver").isDebugEnabled()).isFalse();
+        } finally {
+            root.setLevel(level);
+        }
     }
 }
