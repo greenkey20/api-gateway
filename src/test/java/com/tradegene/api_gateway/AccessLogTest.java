@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
@@ -21,6 +22,7 @@ import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -41,6 +43,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.embedded.netty.NettyReactiveWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -60,6 +64,10 @@ import com.tradegene.api_gateway.support.RawDownstreamServer;
 import com.tradegene.api_gateway.support.RawDownstreamServer.Script;
 import com.tradegene.api_gateway.support.TestJwtTokens;
 import com.tradegene.api_gateway.web.RequestAttributes;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import io.netty.channel.ChannelOption;
 
 /**
  * 접근 로그 테스트 (TRACE-004·LOG-001·LOG-003·AUTH-018): 요청이 어떻게 끝나도 정확히 1줄이고 칸 값이 맞는지,
@@ -120,6 +128,12 @@ class AccessLogTest {
             };
         }
 
+        /** 운영체제의 보내기 버퍼를 작게 고정함 → 받는 쪽이 느리면 보내지 못한 본문이 게이트웨이 안에 남음 (기본값은 PC마다 달라 1MB 넘게 받아 줌) */
+        @Bean
+        WebServerFactoryCustomizer<NettyReactiveWebServerFactory> smallSendBuffer() {
+            return factory -> factory.addServerCustomizers(server -> server.childOption(ChannelOption.SO_SNDBUF, 8192));
+        }
+
         /** 본문을 읽다 끊긴 뒤 게이트웨이 코드에서 결함이 난 상황 */
         @Bean
         RouterFunction<ServerResponse> defectRoute() {
@@ -138,6 +152,9 @@ class AccessLogTest {
 
     @Autowired
     private ConfigurableEnvironment environment;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
@@ -272,9 +289,69 @@ class AccessLogTest {
         }
     }
 
+    /** 응답을 Content-Length만큼 받고 서버가 닫기를 기다리지 않고 바로 닫음. */
+    private void closeAfterBody(String path) throws IOException {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout((int) WAIT.toMillis());
+            RawDownstreamServer.write(socket, "GET " + path + " HTTP/1.1\r\nHost: localhost\r\nConnection: close" + testCaseLine()
+                    + "\r\nAuthorization: Bearer " + TestJwtTokens.validToken() + "\r\n\r\n");
+            assertThat(readRawResponse(socket.getInputStream())).startsWith("HTTP/1.1 200 ");
+        }
+    }
+
+    /** 같은 TCP 연결에 두 요청을 한 번에 보내 앞 응답 정리 중 다음 요청이 도착하는 상황을 만듦. */
+    private List<String> getPipelinedResponses(String firstPath, String secondPath, String thirdPath) throws IOException {
+        try (Socket socket = new Socket("127.0.0.1", port)) {
+            socket.setSoTimeout((int) WAIT.toMillis());
+            String first = "GET " + firstPath + " HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive" + testCaseLine()
+                    + "\r\nAuthorization: Bearer " + TestJwtTokens.validToken() + "\r\n\r\n";
+            String second = "GET " + secondPath + " HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive" + testCaseLine()
+                    + "\r\nAuthorization: Bearer " + TestJwtTokens.validToken() + "\r\n\r\n";
+            RawDownstreamServer.write(socket, first + second);
+            InputStream in = socket.getInputStream();
+            String firstResponse = readRawResponse(in);
+            String secondResponse = readRawResponse(in);
+
+            String third = "GET " + thirdPath + " HTTP/1.1\r\nHost: localhost\r\nConnection: close" + testCaseLine()
+                    + "\r\nAuthorization: Bearer " + TestJwtTokens.validToken() + "\r\n\r\n";
+            RawDownstreamServer.write(socket, third);
+            return List.of(firstResponse, secondResponse, readRawResponse(in));
+        }
+    }
+
+    /** HTTP/1.1 응답 헤더와 Content-Length만큼의 본문을 읽음. */
+    private static String readRawResponse(InputStream in) throws IOException {
+        StringBuilder headers = new StringBuilder();
+        while (!headers.toString().endsWith("\r\n\r\n")) {
+            int value = in.read();
+            if (value < 0 || headers.length() > 8192) {
+                throw new IOException("HTTP 응답 헤더가 끝나기 전에 연결이 닫힘");
+            }
+            headers.append((char) value);
+        }
+        String headerText = headers.toString();
+        int contentLength = 0;
+        for (String line : headerText.split("\r\n")) {
+            if (line.regionMatches(true, 0, "Content-Length:", 0, "Content-Length:".length())) {
+                contentLength = Integer.parseInt(line.substring("Content-Length:".length()).trim());
+            }
+        }
+        byte[] body = in.readNBytes(contentLength);
+        if (body.length != contentLength) {
+            throw new IOException("HTTP 응답 본문이 끝나기 전에 연결이 닫힘");
+        }
+        return headerText + new String(body, StandardCharsets.UTF_8);
+    }
+
     /** 소켓으로 직접 보내는 요청에 붙일 헤더 줄 */
     private String testCaseLine() {
         return "\r\n" + TEST_CASE_HEADER + ": " + testCase;
+    }
+
+    /** 이 라우트의 지표 api-gateway.requests 건수. 접근 로그와 같은 시점에 기록됨 */
+    private long requestCount(String status, String end) {
+        return meterRegistry.find("api-gateway.requests").tag("route", ROUTE).tag("status", status).tag("end", end)
+                .timers().stream().mapToLong(Timer::count).sum();
     }
 
     private static void readUntilClosed(Socket socket) {
@@ -394,28 +471,71 @@ class AccessLogTest {
         }
     }
 
-    @RepeatedTest(3)
-    @DisplayName("응답 전에 클라이언트가 끊음: 1줄, 상태 -·cancel")
-    void 응답_전_클라이언트_끊김(CapturedOutput output) throws Exception {
-        downstream.script(RawDownstreamServer.SILENT);
-
-        sendRaw("/app/svc/client-gone").close();
-
-        assertLine(singleLine(output, "/app/svc/client-gone"), null, "GET", "/app/svc/client-gone", ROUTE, "-",
-                TestJwtTokens.USER_ID, "-", "-", "cancel");
+    static Stream<Arguments> goneBeforeResponse() {
+        return Stream.of("GET", "HEAD").flatMap(method -> Stream.of("keep-alive", "close")
+                .flatMap(connection -> Stream.of(1, 2, 3).map(round -> Arguments.of(method, connection, round))));
     }
 
-    @RepeatedTest(5)
-    @DisplayName("응답을 받던 중 클라이언트가 끊음: 1줄, 200·cancel")
-    void 응답_중_클라이언트_끊김(CapturedOutput output) throws Exception {
-        downstream.script(DRIP);
+    @ParameterizedTest(name = "{0} {1} {2}회")
+    @DisplayName("응답 전에 클라이언트가 끊음: 1줄, 상태 -·cancel이고 지표도 cancel")
+    @MethodSource("goneBeforeResponse")
+    void 응답_전_클라이언트_끊김(String method, String connection, int round, CapturedOutput output) throws Exception {
+        downstream.script(RawDownstreamServer.SILENT);
+        long cancelled = requestCount("-", "cancel");
 
-        try (Socket socket = sendRaw("/app/svc/client-gone-body")) {
+        sendRaw(method, "/app/svc/client-gone", connection).close();
+
+        assertLine(singleLine(output, "/app/svc/client-gone"), null, method, "/app/svc/client-gone", ROUTE, "-",
+                TestJwtTokens.USER_ID, "-", "-", "cancel");
+        assertThat(requestCount("-", "cancel")).isEqualTo(cancelled + 1);
+    }
+
+    static Stream<Arguments> goneWhileReceiving() {
+        return Stream.of("keep-alive", "close")
+                .flatMap(connection -> Stream.of(1, 2, 3, 4, 5).map(round -> Arguments.of(connection, round)));
+    }
+
+    @ParameterizedTest(name = "{0} {1}회")
+    @DisplayName("응답을 받던 중 클라이언트가 끊음: 응답 뒤 연결을 닫는 요청(Connection: close)도 1줄, 200·cancel이고 지표도 cancel")
+    @MethodSource("goneWhileReceiving")
+    void 응답_중_클라이언트_끊김(String connection, int round, CapturedOutput output) throws Exception {
+        downstream.script(DRIP);
+        long cancelled = requestCount("200", "cancel");
+
+        try (Socket socket = sendRaw("GET", "/app/svc/client-gone-body", connection)) {
             InputStream in = socket.getInputStream();
             assertThat(in.readNBytes(20)).hasSize(20);
         }
 
         assertLine(singleLine(output, "/app/svc/client-gone-body"), null, "GET", "/app/svc/client-gone-body", ROUTE, "200",
+                TestJwtTokens.USER_ID, "-", "-", "cancel");
+        assertThat(requestCount("200", "cancel")).isEqualTo(cancelled + 1);
+    }
+
+    /** 300,000바이트 = 게이트웨이가 하위에서 다 받았지만 보내지 못한 것이 남는 크기, 5,000,000바이트 = 하위에서 다 받지 못하는 크기 */
+    static Stream<Arguments> slowReceivers() {
+        return Stream.of("keep-alive", "close")
+                .flatMap(connection -> Stream.of(300_000, 5_000_000).map(size -> Arguments.of(connection, size)));
+    }
+
+    @ParameterizedTest(name = "{0} {1}바이트")
+    @DisplayName("하위가 큰 본문을 한 번에 주고 클라이언트가 조금만 읽다가 끊음: 1줄, 200·cancel")
+    @MethodSource("slowReceivers")
+    void 느리게_받다가_끊음(String connection, int size, CapturedOutput output) throws Exception {
+        downstream.script(socket -> RawDownstreamServer.write(socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: " + size + "\r\n\r\n" + "x".repeat(size)));
+
+        try (Socket socket = new Socket()) {
+            // 받는 쪽 버퍼를 작게 해 게이트웨이에 보내지 못한 본문이 쌓이게 함
+            socket.setReceiveBufferSize(4096);
+            socket.connect(new InetSocketAddress("127.0.0.1", port));
+            RawDownstreamServer.write(socket, "GET /app/svc/slow-receiver HTTP/1.1\r\nHost: localhost\r\nConnection: " + connection + testCaseLine()
+                    + "\r\nAuthorization: Bearer " + TestJwtTokens.validToken() + "\r\n\r\n");
+            assertThat(socket.getInputStream().readNBytes(20)).hasSize(20);
+            Thread.sleep(500);
+        }
+
+        assertLine(singleLine(output, "/app/svc/slow-receiver"), null, "GET", "/app/svc/slow-receiver", ROUTE, "200",
                 TestJwtTokens.USER_ID, "-", "-", "cancel");
     }
 
@@ -538,13 +658,41 @@ class AccessLogTest {
         int count = 300;
         for (int i = 0; i < count; i++) {
             assertThat(send(authorized("/app/svc/many")).statusCode()).isEqualTo(200);
+            closeAfterBody("/app/svc/many-close");
             assertThat(getOnNewConnection("/metrics")).startsWith("HTTP/1.1 200 ");
         }
 
         await().atMost(WAIT).until(() -> accessLines(output, "/app/svc/many").size() >= count);
         Thread.sleep(300);
         assertThat(accessLines(output, "/app/svc/many")).hasSize(count).allMatch(line -> line.endsWith(" end=complete"));
+        // 마지막 바이트를 받자마자 닫음 → 게이트웨이에서는 본문이나 필터가 끝나기 전에 연결이 닫힐 수 있음
+        await().atMost(WAIT).until(() -> accessLines(output, "/app/svc/many-close").size() >= count);
+        assertThat(accessLines(output, "/app/svc/many-close")).hasSize(count).allMatch(line -> line.endsWith(" end=complete"));
         assertThat(accessLines(output, "/metrics")).isEmpty();
+    }
+
+    /** 접근 로그만 확인함. 세 요청이 모두 하위 서비스를 거쳐 getOnNewConnection에 적은 reactor-netty 결함의 조건(바로 답하는 요청)은 만들지 않음 */
+    @RepeatedTest(5)
+    @DisplayName("같은 연결에 겹쳐 보낸 하위 서비스 요청도 요청마다 1줄이고 complete")
+    void 같은_연결의_겹친_요청도_완료(CapturedOutput output) throws Exception {
+        String firstPath = "/app/svc/pipeline-first";
+        String secondPath = "/app/svc/pipeline-second";
+        String thirdPath = "/app/svc/pipeline-third";
+        AtomicInteger downstreamRequestCount = new AtomicInteger();
+        downstream.script(socket -> {
+            if (downstreamRequestCount.getAndIncrement() == 0) {
+                Thread.sleep(50);
+            }
+            RawDownstreamServer.respond(socket, "{\"status\":\"success\",\"content\":{}}");
+        });
+
+        List<String> responses = getPipelinedResponses(firstPath, secondPath, thirdPath);
+
+        assertThat(responses).hasSize(3).allMatch(response -> response.startsWith("HTTP/1.1 200 "));
+        await().atMost(WAIT).until(() -> downstream.receivedCount() == 3);
+        assertThat(singleLine(output, firstPath)).endsWith(" end=complete");
+        assertThat(singleLine(output, secondPath)).endsWith(" end=complete");
+        assertThat(singleLine(output, thirdPath)).endsWith(" end=complete");
     }
 
     static Stream<Arguments> bodyShapes() {
@@ -554,6 +702,7 @@ class AccessLogTest {
                 Arguments.of("GET", 200, "Transfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n"),
                 Arguments.of("GET", 200, "Content-Length: 200000\r\n\r\n" + "x".repeat(200000)),
                 Arguments.of("GET", 204, "\r\n"),
+                Arguments.of("GET", 205, "Content-Length: 0\r\n\r\n"),
                 Arguments.of("GET", 304, "\r\n"),
                 Arguments.of("HEAD", 200, "Content-Length: 2\r\n\r\n"));
     }
@@ -566,6 +715,7 @@ class AccessLogTest {
 
         for (String connection : List.of("close", "keep-alive")) {
             downstream.clear();
+            long completed = requestCount(String.valueOf(status), "complete");
             String path = "/app/svc/shape-" + connection;
             try (Socket socket = sendRaw(method, path, connection)) {
                 assertThat(new String(socket.getInputStream().readNBytes(12), StandardCharsets.US_ASCII))
@@ -581,6 +731,7 @@ class AccessLogTest {
                 }
                 assertLine(singleLine(output, path), null, method, path, ROUTE, String.valueOf(status),
                         TestJwtTokens.USER_ID, "-", "-", "complete");
+                assertThat(requestCount(String.valueOf(status), "complete")).isEqualTo(completed + 1);
             }
         }
     }
