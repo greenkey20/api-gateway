@@ -53,6 +53,12 @@
   - 관리 API 입력 오류(`ServerWebInputException` 계열)도 여기서 `0001`·`0003`으로 바꿈 (구현 P4)
   - 처리기 로그 레벨: 4xx(`DomainException` 업무 거절·프레임워크 4xx) = WARN 한 줄(메서드·경로·코드, 스택 없음), 5xx(`DomainException` 5xx·처리하지 못한 예외) = ERROR + 스택, 경로 없음(404) = 로그 없음 (12/16 사용자 선택: A 4xx WARN·5xx ERROR (추천, 선택) / B 전부 ERROR(starter AOP와 같음) / C A + 처리기 logger만 WARN 고정)
   - 서버(`LOG_LEVEL=ERROR`)에서 4xx 거절은 처리기 WARN이 아니라 접근 로그로 봄. ERROR = 고장만 남김
+- 정상 완료와 클라이언트 끊김의 구분 (P5-3): 응답을 소켓에 다 썼으면 `complete`, 쓰지 못한 것이 남은 채 연결이 닫혔으면 `cancel`. 지표 `api-gateway.requests`도 같은 값을 씀
+  - 다 썼다 = 본문을 끝까지 넘겼고(완료 신호 또는 `Content-Length`만큼의 바이트), 연결이 닫힐 때 Netty의 보내기 대기열(`ChannelOutboundBuffer`)에 남은 바이트가 없음
+  - 신호와 연결 상태만으로는 구분되지 않음. 클라이언트는 마지막 바이트를 받자마자 닫을 수 있어, 정상 응답도 본문 완료나 필터 완료보다 연결 종료가 먼저 올 수 있음. reactor-netty는 그때 도중에 끊긴 것과 같은 취소 신호를 줌
+  - 요청의 `Connection: close`를 보고 `complete`로 정해도 틀림: 본문을 받던 중에 끊은 요청이 `complete`로 남음 (로컬 `AccessLogTest`에서 5회 중 5회)
+  - 응답 쓰기 오류(`AbortedException`)는 쓰지 못했다는 뜻이므로 늘 `cancel`
+  - 본문이 없는 응답(`HEAD`, 204, 205, 304, `Content-Length: 0`)은 헤더를 보내면 끝이므로, 응답이 확정됐으면 `complete`
 - 인증 거절 사유는 `DomainException`의 원인(cause)에 `FailureReasonException`으로 담아 접근 로그까지 넘김
   - 기존 서비스의 업무 예외는 `DomainException` 하나뿐이라 게이트웨이에만 있는 클래스임
   - 이유: `DomainException`은 starter와 같은 모양(ADR-019)이라 사유 칸을 더할 수 없고, 사유를 `extraMessage`에 넣으면 응답에 나감
@@ -80,9 +86,8 @@
 
 - 클라이언트가 로그인 본문을 보내다 끊은 것은 처리기가 WARN 1줄로 남김 (`AccessLogFilter`가 표시, P5-1). 다만 강제 종료(RST)면 reactor-netty가 연결을 정리하며 `Operator called default onErrorDropped` ERROR + 스택을 스스로 남길 수 있음 (라우트 요청도 같음). 전역 훅으로 막으면 다른 오류까지 가려지므로 두었음 → ERROR 건수로 알림을 만들 때 이 문구를 뺌
 - 하위가 응답을 시작한 뒤 클라이언트가 요청 본문을 보내다 강제로 끊으면 `cancel` 대신 `aborted`로 남을 수 있음 (드묾, 미확인)
-- 응답을 다 보냈는데 `complete` 대신 `cancel`로 남을 수 있음 (지표 `api-gateway.requests`도 같음)
-  - 본문이 짧고 `Connection: close`인 요청에서, PC가 바빠 필터가 끝나기 전에 연결이 먼저 닫힌 경우 (로컬 `AccessLogTest`, 코어 2개와 부하)
-  - `AccessLogFilter`가 필터가 끝날 때 연결이 닫혀 있으면 클라이언트가 끊은 것으로 보기 때문임. 응답 자체는 정상으로 감. 고치는 것은 미결
+- 운영체제의 보내기 버퍼에 다 쓴 뒤 클라이언트가 그것을 다 받기 전에 끊으면 `complete`로 남음. 그 뒤에 어디까지 받았는지는 게이트웨이가 알 수 없음. 버퍼 크기는 서버마다 다름 (로컬 PC에서는 조금만 읽고 끊은 1.5MB 응답까지 다 쓴 것으로 남음)
+- 본문의 마지막 조각이 하위 연결의 스레드에서 클라이언트 연결의 스레드로 넘어가는 짧은 사이에 클라이언트가 끊으면 `complete`로 남을 수 있음 (소스로 추론, 재현하지 않음)
 - 접근 로그는 요청을 처리하는 스레드가 표준 출력에 바로 씀 → 표준 출력이 밀리면 요청도 느려질 수 있음. 부하 테스트(목 서버) 때 확인
 - 접근 로그 logger 레벨을 `LOG_LEVEL`과 분리하지 않으면 서버에서 접근 로그가 사라짐 → LOG-003 테스트로 막음
 

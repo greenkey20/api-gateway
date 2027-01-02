@@ -6,13 +6,16 @@ import com.tradegene.api_gateway.web.RequestAttributes;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelOutboundBuffer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.reactivestreams.Publisher;
 import org.slf4j.MDC;
 import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -66,12 +69,14 @@ public class AccessLogFilter implements WebFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         return Mono.defer(() -> {
-            RequestLog requestLog = new RequestLog(exchange, _clientChannel(exchange.getResponse()), System.nanoTime());
+            Channel channel = _clientChannel(exchange.getResponse());
+            RequestLog requestLog = new RequestLog(exchange, channel, channel == null ? null : channel.unsafe().outboundBuffer(),
+                    System.nanoTime());
             // doFinally는 오류가 바깥(전역 예외 처리기)으로 나간 뒤에 불려 응답 확정 전후를 구분하지 못함 → 신호마다 나눠 받음
-            return chain.filter(_withBodyFailureMark(requestLog))
+            return chain.filter(_withBodyMarks(requestLog))
                     .doOnSuccess(ignored -> _onComplete(requestLog))
                     .doOnError(ex -> _onError(requestLog, ex))
-                    .doOnCancel(() -> _write(requestLog, END_CANCEL));
+                    .doOnCancel(() -> _onCancel(requestLog));
         });
     }
 
@@ -81,17 +86,52 @@ public class AccessLogFilter implements WebFilter, Ordered {
     }
 
     /**
-     * 요청 본문을 읽다가 난 오류인지 표시함. 강제 종료(RST)는 채널이 닫힌 것으로 바뀌기 전에 본문 오류가 먼저 와 연결 상태로는 알 수 없음.
-     * 본문 내용은 보지 않음
+     * 본문 내용은 보지 않고 두 가지만 표시함
+     * - 요청 본문을 읽다가 난 오류인지: 강제 종료(RST)는 채널이 닫힌 것으로 바뀌기 전에 본문 오류가 먼저 와 연결 상태로는 알 수 없음
+     * - 응답 본문을 끝까지 보냈는지: 다 받은 클라이언트가 필터가 끝나기 전에 연결을 닫을 수 있어 연결 상태로는 도중에 끊긴 것과 구분되지 않음
      */
-    private ServerWebExchange _withBodyFailureMark(RequestLog requestLog) {
+    private ServerWebExchange _withBodyMarks(RequestLog requestLog) {
         ServerHttpRequest request = new ServerHttpRequestDecorator(requestLog.getExchange().getRequest()) {
             @Override
             public Flux<DataBuffer> getBody() {
                 return super.getBody().doOnError(ex -> requestLog.getBodyFailed().set(true));
             }
         };
-        return requestLog.getExchange().mutate().request(request).build();
+        ServerHttpResponse response = new ServerHttpResponseDecorator(requestLog.getExchange().getResponse()) {
+            @Override
+            public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
+                // Mono는 그대로 Mono로 넘김 → Spring이 본문을 만든 뒤에 응답을 확정하는 처리를 유지함
+                return super.writeWith(body instanceof Mono
+                        ? Mono.from(body).doOnSuccess(ignored -> requestLog.getBodyPassed().set(true))
+                        : _withSentMark(requestLog, Flux.from(body).doOnNext(buffer -> _onBodyBuffer(requestLog, buffer))));
+            }
+
+            @Override
+            public Mono<Void> writeAndFlushWith(Publisher<? extends Publisher<? extends DataBuffer>> body) {
+                return super.writeAndFlushWith(_withSentMark(requestLog, Flux.from(body)));
+            }
+        };
+        return requestLog.getExchange().mutate().request(request).response(response).build();
+    }
+
+    /** 연결이 닫히면 reactor-netty가 본문에 취소를 보냄 (본문이 이미 끝났어도) → 소켓에 쓰지 못한 것이 남았는지 그때 봄 */
+    private <T> Flux<T> _withSentMark(RequestLog requestLog, Flux<T> body) {
+        return body.doOnComplete(() -> requestLog.getBodyPassed().set(true))
+                .doOnCancel(() -> requestLog.getBodyUnsent().set(_hasPendingWrite(requestLog)));
+    }
+
+    /** 클라이언트는 Content-Length만큼 받으면 바로 닫을 수 있음 → 하위 응답의 완료 신호를 기다리지 않고 바이트 수로도 끝을 앎 */
+    private void _onBodyBuffer(RequestLog requestLog, DataBuffer buffer) {
+        long contentLength = requestLog.getExchange().getResponse().getHeaders().getContentLength();
+        if (requestLog.getBodyBytes().addAndGet(buffer.readableByteCount()) == contentLength) {
+            requestLog.getBodyPassed().set(true);
+        }
+    }
+
+    /** 응답을 다 받은 클라이언트가 바로 닫으면 필터가 끝나기 전에 취소가 먼저 올 수 있음 */
+    private void _onCancel(RequestLog requestLog) {
+        boolean sent = requestLog.getExchange().getResponse().isCommitted() && _isResponseSent(requestLog);
+        _write(requestLog, sent ? END_COMPLETE : END_CANCEL);
     }
 
     private void _onComplete(RequestLog requestLog) {
@@ -102,8 +142,8 @@ public class AccessLogFilter implements WebFilter, Ordered {
             return;
         }
         if (requestLog.getExchange().getResponse().isCommitted()) {
-            // 응답을 보내던 중 클라이언트가 끊으면 reactor-netty가 취소가 아니라 완료 신호를 줌 → 연결 상태로 구분함
-            _write(requestLog, _isClientGone(requestLog) ? END_CANCEL : END_COMPLETE);
+            // 응답을 보내던 중 클라이언트가 끊으면 reactor-netty가 취소가 아니라 완료 신호를 줌 → 보낸 정도와 연결 상태로 구분함
+            _write(requestLog, _isClientGone(requestLog) && !_isResponseSent(requestLog) ? END_CANCEL : END_COMPLETE);
             return;
         }
         // 본문 없이 끝난 응답(CORS 거절 등)은 필터가 모두 끝난 뒤에 확정됨
@@ -147,9 +187,12 @@ public class AccessLogFilter implements WebFilter, Ordered {
                 attributes.put(RequestAttributes.FAILURE_REASON, reason);
             }
         }
-        // 클라이언트가 먼저 끊은 것이 응답 쓰기 오류(AbortedException)로 올 수도 있음
-        boolean clientGone = ex instanceof AbortedException || _isClientGone(requestLog);
-        _write(requestLog, clientGone ? END_CANCEL : END_ABORTED);
+        // 클라이언트가 먼저 끊은 것이 응답 쓰기 오류(AbortedException)로 올 수도 있음. 쓰지 못한 것이므로 넘긴 정도는 보지 않음
+        if (ex instanceof AbortedException || _isClientGone(requestLog)) {
+            _write(requestLog, END_CANCEL);
+            return;
+        }
+        _write(requestLog, END_ABORTED);
     }
 
     /** 응답이 끝나면 reactor-netty가 응답 객체의 채널을 늘 닫힌 것으로 보이는 가짜로 바꿈 → 요청을 받을 때 실제 채널을 잡아 둠 */
@@ -163,13 +206,29 @@ public class AccessLogFilter implements WebFilter, Ordered {
         }
     }
 
-    /**
-     * 하위 응답을 전달하던 중 클라이언트와의 연결이 닫혔는지. 전달 응답은 필터가 끝난 뒤에 마무리되므로 이 시점에 닫혀 있으면 상대가 끊은 것임.
-     * 게이트웨이가 직접 만든 응답(로그인·지표)은 필터가 끝나기 전에 마무리되어 Connection: close면 정상이어도 닫혀 있을 수 있음 → 보지 않음
-     */
+    /** 하위 응답을 전달하던 중 클라이언트와의 연결이 닫혔는지. 게이트웨이가 직접 만든 응답(로그인·지표)은 짧아 보지 않음 */
     private boolean _isClientGone(RequestLog requestLog) {
         return requestLog.getExchange().getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR) != null
                 && _isClientDisconnected(requestLog);
+    }
+
+    /** 확정된 응답을 소켓에 다 썼는지. 본문이 없는 응답은 헤더를 보내면 끝이라 본문을 넘기기 전에 연결이 닫힐 수 있음 */
+    private boolean _isResponseSent(RequestLog requestLog) {
+        if (requestLog.getBodyUnsent().get() || _hasPendingWrite(requestLog)) {
+            return false;
+        }
+        ServerHttpResponse response = requestLog.getExchange().getResponse();
+        HttpStatusCode status = response.getStatusCode();
+        return requestLog.getBodyPassed().get()
+                || requestLog.getExchange().getRequest().getMethod() == HttpMethod.HEAD
+                || status == HttpStatus.NO_CONTENT || status == HttpStatus.RESET_CONTENT || status == HttpStatus.NOT_MODIFIED
+                || response.getHeaders().getContentLength() == 0;
+    }
+
+    /** 연결의 보내기 대기열에 아직 소켓에 쓰지 못한 것이 있는지. 알 수 없으면 있는 것으로 봄 */
+    private boolean _hasPendingWrite(RequestLog requestLog) {
+        ChannelOutboundBuffer outboundBuffer = requestLog.getOutboundBuffer();
+        return outboundBuffer == null || outboundBuffer.totalPendingWriteBytes() > 0;
     }
 
     private boolean _isClientDisconnected(RequestLog requestLog) {
